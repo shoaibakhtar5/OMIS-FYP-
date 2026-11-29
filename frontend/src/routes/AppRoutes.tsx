@@ -26,7 +26,8 @@ function SignedInLayout() {
 
 /** "/" sends signed-in users to their role's home page, others to login. */
 function HomeRedirect() {
-  const { user } = useCurrentUser()
+  const { user, checking } = useCurrentUser()
+  if (checking) return null
   return <Navigate to={user ? homePathForRole(user.role) : '/login'} replace />
 }
 

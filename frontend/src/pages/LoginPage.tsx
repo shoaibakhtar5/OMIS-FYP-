@@ -23,9 +23,9 @@ export default function LoginPage() {
 
   const from = (location.state as { from?: string } | null)?.from
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    signIn(MOCK_USERS[role])
+    await signIn(MOCK_USERS[role].email, 'mock-password', false)
     navigate(from ?? homePathForRole(role), { replace: true })
   }
 

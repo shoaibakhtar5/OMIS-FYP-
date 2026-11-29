@@ -7,10 +7,10 @@ import { MOCK_MEETINGS, MOCK_TASKS, MOCK_TRANSCRIPTS } from './data'
 import { mockSettings, resetMockData } from './handlers'
 import { MOCK_ORG_ID } from './users'
 
-beforeEach(() => {
+beforeEach(async () => {
   mockSettings.delayMs = 0
   resetMockData()
-  logout()
+  await logout()
 })
 
 describe('mock data', () => {
@@ -52,7 +52,7 @@ describe('mock API rules', () => {
     await expect(
       callEndpoint(ENDPOINTS.joinMeeting, { params: { id: 'm-4' } }),
     ).rejects.toMatchObject({ status: 404 })
-    logout()
+    await logout()
     await login('employee@omis.test', 'x')
     const join = await callEndpoint(ENDPOINTS.joinMeeting, { params: { id: 'm-4' } })
     expect(join.token).toContain('m-4')
@@ -126,7 +126,7 @@ describe('mock API rules', () => {
     await login('admin@omis.test', 'x')
     const page = await callEndpoint(ENDPOINTS.getAuditLog, { input: {} })
     expect(page.total).toBeGreaterThan(0)
-    logout()
+    await logout()
     await login('ceo@omis.test', 'x')
     await expect(callEndpoint(ENDPOINTS.getAuditLog)).rejects.toMatchObject({ status: 403 })
   })

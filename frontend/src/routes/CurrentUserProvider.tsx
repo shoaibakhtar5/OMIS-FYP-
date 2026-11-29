@@ -1,62 +1,80 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { login, logout, register as registerApi, restoreSession } from '../api/auth'
+import { isRemembered, onSessionEnd } from '../api/tokens'
 import { MOCK_USERS } from '../mocks/users'
-import { isRole, type Role, type User } from '../types'
+import type { RegisterRequest, Role, User } from '../types'
 import { CurrentUserContext } from './currentUserContext'
-
-const STORAGE_KEY = 'omis-mock-role'
-
-/*
-  Mock current user until the backend auth endpoints exist (A-02 with B).
-  Only the role is kept in sessionStorage so a page refresh keeps you signed in
-  as the same mock user. Real tokens are handled in src/api/tokens.ts.
-*/
-function readSavedUser(): User | null {
-  try {
-    const role = sessionStorage.getItem(STORAGE_KEY)
-    return isRole(role) ? MOCK_USERS[role] : null
-  } catch {
-    return null
-  }
-}
-
-function saveRole(role: Role | null) {
-  try {
-    if (role) sessionStorage.setItem(STORAGE_KEY, role)
-    else sessionStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // Storage blocked: the user simply has to sign in again after a refresh.
-  }
-}
 
 interface CurrentUserProviderProps {
   children: ReactNode
-  /** Start signed in as this user (used by tests). */
+  /** Start signed in as this user and skip restoring a session (used by tests). */
   initialUser?: User | null
 }
 
+/*
+  Holds the signed-in user for the whole app.
+  - On load it restores a saved session from the refresh token.
+  - It listens for the session ending (logout, or expiry when a refresh
+    fails) so every page reacts and the route guard redirects to /login.
+*/
 export default function CurrentUserProvider({ children, initialUser }: CurrentUserProviderProps) {
-  const [user, setUser] = useState<User | null>(() =>
-    initialUser !== undefined ? initialUser : readSavedUser(),
+  const skipRestore = initialUser !== undefined
+  const [user, setUser] = useState<User | null>(initialUser ?? null)
+  const [checking, setChecking] = useState(!skipRestore)
+  const [sessionExpired, setSessionExpired] = useState(false)
+
+  useEffect(() => {
+    return onSessionEnd((reason) => {
+      setUser(null)
+      setSessionExpired(reason === 'expired')
+    })
+  }, [])
+
+  useEffect(() => {
+    if (skipRestore) return
+    let active = true
+    restoreSession()
+      .then((restored) => {
+        if (active && restored) setUser(restored)
+      })
+      .finally(() => {
+        if (active) setChecking(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [skipRestore])
+
+  const signIn = useCallback(async (email: string, password: string, remember: boolean) => {
+    const signedIn = await login(email, password, remember)
+    setUser(signedIn)
+    setSessionExpired(false)
+    return signedIn
+  }, [])
+
+  const register = useCallback(async (input: RegisterRequest) => {
+    const created = await registerApi(input)
+    setUser(created)
+    setSessionExpired(false)
+    return created
+  }, [])
+
+  const signOut = useCallback(async () => {
+    await logout()
+    setUser(null)
+  }, [])
+
+  const switchRole = useCallback(
+    async (role: Role) => {
+      // Mock users accept any password.
+      await signIn(MOCK_USERS[role].email, 'mock-password', isRemembered())
+    },
+    [signIn],
   )
 
-  const signIn = useCallback((next: User) => {
-    setUser(next)
-    saveRole(next.role)
-  }, [])
-
-  const signOut = useCallback(() => {
-    setUser(null)
-    saveRole(null)
-  }, [])
-
-  const switchRole = useCallback((role: Role) => {
-    setUser(MOCK_USERS[role])
-    saveRole(role)
-  }, [])
-
   const value = useMemo(
-    () => ({ user, signIn, signOut, switchRole }),
-    [user, signIn, signOut, switchRole],
+    () => ({ user, checking, sessionExpired, signIn, register, signOut, switchRole }),
+    [user, checking, sessionExpired, signIn, register, signOut, switchRole],
   )
 
   return <CurrentUserContext.Provider value={value}>{children}</CurrentUserContext.Provider>

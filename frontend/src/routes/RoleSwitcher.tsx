@@ -19,8 +19,7 @@ export default function RoleSwitcher() {
         value={user.role}
         onChange={(event) => {
           const role = event.target.value as Role
-          switchRole(role)
-          navigate(homePathForRole(role))
+          void switchRole(role).then(() => navigate(homePathForRole(role)))
         }}
       >
         {ROLES.map((role) => (
