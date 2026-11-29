@@ -18,7 +18,8 @@ export interface Risk {
 
 /**
  * The current analysis run of a meeting (table analysis_results). Action
- * items become suggested tasks. Everything here is AI-generated (UI-04).
+ * items become suggested tasks. Everything here comes from the analysis worker and is
+ * labelled as machine output in the UI (UI-04).
  */
 export interface MeetingAnalysis {
   meetingId: Id
