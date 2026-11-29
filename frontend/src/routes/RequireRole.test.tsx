@@ -2,8 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { MOCK_USERS } from '../mocks/users'
-import type { Role } from '../types/roles'
-import type { User } from '../types/user'
+import type { Role, User } from '../types'
 import CurrentUserProvider from './CurrentUserProvider'
 import RequireRole from './RequireRole'
 
@@ -30,22 +29,22 @@ function renderGuard(user: User | null, roles?: Role[]) {
 
 describe('RequireRole', () => {
   it('redirects to login when signed out', () => {
-    renderGuard(null, ['ceo'])
+    renderGuard(null, ['CEO'])
     expect(screen.getByText('Login page')).toBeInTheDocument()
   })
 
   it('redirects to unauthorized when the role is not allowed', () => {
-    renderGuard(MOCK_USERS.employee, ['ceo', 'project_manager'])
+    renderGuard(MOCK_USERS.EMPLOYEE, ['CEO', 'PROJECT_MANAGER'])
     expect(screen.getByText('No access page')).toBeInTheDocument()
   })
 
   it('renders the page when the role is allowed', () => {
-    renderGuard(MOCK_USERS.ceo, ['ceo', 'project_manager'])
+    renderGuard(MOCK_USERS.CEO, ['CEO', 'PROJECT_MANAGER'])
     expect(screen.getByText('Secret page')).toBeInTheDocument()
   })
 
   it('allows any signed-in user when no roles are given', () => {
-    renderGuard(MOCK_USERS.hr_manager)
+    renderGuard(MOCK_USERS.HR_MANAGER)
     expect(screen.getByText('Secret page')).toBeInTheDocument()
   })
 })

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Outlet } from 'react-router'
-import type { Role } from '../types/roles'
+import type { Role } from '../types'
 import styles from './AppLayout.module.css'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'

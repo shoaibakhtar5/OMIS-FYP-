@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { MOCK_USERS } from '../mocks/users'
-import type { User } from '../types/user'
+import type { User } from '../types'
 import AppRoutes from './AppRoutes'
 import CurrentUserProvider from './CurrentUserProvider'
 
@@ -23,27 +23,27 @@ describe('AppRoutes', () => {
   })
 
   it('sends a signed-in user from / to their role home page', () => {
-    renderAt('/', MOCK_USERS.hr_manager)
+    renderAt('/', MOCK_USERS.HR_MANAGER)
     expect(screen.getByRole('heading', { name: 'Participation' })).toBeInTheDocument()
   })
 
   it('shows a page the role is allowed to see', () => {
-    renderAt('/tasks/review', MOCK_USERS.project_manager)
+    renderAt('/tasks/review', MOCK_USERS.PROJECT_MANAGER)
     expect(screen.getByRole('heading', { name: 'Task review' })).toBeInTheDocument()
   })
 
   it('blocks a page the role is not allowed to see', () => {
-    renderAt('/tasks/review', MOCK_USERS.employee)
+    renderAt('/tasks/review', MOCK_USERS.EMPLOYEE)
     expect(screen.getByRole('heading', { name: 'No access' })).toBeInTheDocument()
   })
 
   it('keeps meeting content away from HR and Super Admin', () => {
-    renderAt('/meetings/m-1', MOCK_USERS.hr_manager)
+    renderAt('/meetings/m-1', MOCK_USERS.HR_MANAGER)
     expect(screen.getByRole('heading', { name: 'No access' })).toBeInTheDocument()
   })
 
   it('shows a 404 page for unknown paths', () => {
-    renderAt('/does-not-exist', MOCK_USERS.ceo)
+    renderAt('/does-not-exist', MOCK_USERS.CEO)
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 })

@@ -1,6 +1,5 @@
 import { createContext } from 'react'
-import type { Role } from '../types/roles'
-import type { User } from '../types/user'
+import type { Role, User } from '../types'
 
 export interface CurrentUserContextValue {
   /** The signed-in user, or null when signed out. */

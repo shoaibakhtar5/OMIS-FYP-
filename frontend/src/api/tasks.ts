@@ -1,24 +1,22 @@
-import type { Task, TaskStatus } from '../types/task'
-import { apiRequest } from './client'
+import type { ApproveTaskRequest, TaskQuery, TaskStatus } from '../types'
+import { callEndpoint } from './client'
+import { ENDPOINTS } from './endpoints'
 
-export interface TaskFilters {
-  status?: TaskStatus
-  assigneeId?: string
+/** Tasks in the signed-in user's organization. `mine: true` for "My tasks". */
+export function listTasks(query: TaskQuery = {}) {
+  return callEndpoint(ENDPOINTS.listTasks, { input: query })
 }
 
-/** Tasks in the signed-in user's organization, optionally filtered. */
-export function listTasks(filters: TaskFilters = {}) {
-  const params = new URLSearchParams()
-  if (filters.status) params.set('status', filters.status)
-  if (filters.assigneeId) params.set('assigneeId', filters.assigneeId)
-  const query = params.toString()
-  return apiRequest<Task[]>(`/tasks${query ? `?${query}` : ''}`)
+/** Reviewer approves a suggested task, optionally fixing owner and due date. */
+export function approveTask(id: string, changes: ApproveTaskRequest = {}) {
+  return callEndpoint(ENDPOINTS.approveTask, { params: { id }, input: changes })
 }
 
-/** Moves a task to a new status. The server rejects transitions that are not allowed. */
+export function rejectTask(id: string, reason?: string) {
+  return callEndpoint(ENDPOINTS.rejectTask, { params: { id }, input: { reason } })
+}
+
+/** Moves an approved task on. The server rejects transitions that are not allowed. */
 export function updateTaskStatus(id: string, status: TaskStatus) {
-  return apiRequest<Task>(`/tasks/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    body: { status },
-  })
+  return callEndpoint(ENDPOINTS.updateTaskStatus, { params: { id }, input: { status } })
 }

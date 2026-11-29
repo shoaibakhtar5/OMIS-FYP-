@@ -1,51 +1,31 @@
-import type { Role } from '../types/roles'
-import type { User } from '../types/user'
+import type { Organization, Role, User } from '../types'
 
-/** Demo organization used by all mock data. */
+/** Demo organization used by all mock data: a software house in Islamabad. */
 export const MOCK_ORG_ID = 'org-demo'
+
+export const MOCK_ORGANIZATION: Organization = {
+  id: MOCK_ORG_ID,
+  name: 'Nexora Technologies',
+}
+
+function user(id: string, name: string, email: string, role: Role): User {
+  return {
+    id,
+    orgId: MOCK_ORG_ID,
+    name,
+    email,
+    role,
+    active: true,
+    createdAt: '2026-09-01T09:00:00+05:00',
+  }
+}
 
 /** One mock user per role, so every screen can be tried with every role. */
 export const MOCK_USERS: Record<Role, User> = {
-  super_admin: {
-    id: 'u-admin',
-    name: 'Sana Malik',
-    email: 'admin@omis.test',
-    role: 'super_admin',
-    organizationId: MOCK_ORG_ID,
-  },
-  ceo: {
-    id: 'u-ceo',
-    name: 'Ayesha Khan',
-    email: 'ceo@omis.test',
-    role: 'ceo',
-    organizationId: MOCK_ORG_ID,
-  },
-  project_manager: {
-    id: 'u-pm',
-    name: 'Bilal Ahmed',
-    email: 'pm@omis.test',
-    role: 'project_manager',
-    organizationId: MOCK_ORG_ID,
-  },
-  employee: {
-    id: 'u-emp',
-    name: 'Hamza Raza',
-    email: 'employee@omis.test',
-    role: 'employee',
-    organizationId: MOCK_ORG_ID,
-  },
-  hr_manager: {
-    id: 'u-hr',
-    name: 'Fatima Noor',
-    email: 'hr@omis.test',
-    role: 'hr_manager',
-    organizationId: MOCK_ORG_ID,
-  },
-  marketing_manager: {
-    id: 'u-mkt',
-    name: 'Usman Tariq',
-    email: 'marketing@omis.test',
-    role: 'marketing_manager',
-    organizationId: MOCK_ORG_ID,
-  },
+  SUPER_ADMIN: user('u-admin', 'Sana Malik', 'admin@omis.test', 'SUPER_ADMIN'),
+  CEO: user('u-ceo', 'Ayesha Khan', 'ceo@omis.test', 'CEO'),
+  PROJECT_MANAGER: user('u-pm', 'Bilal Ahmed', 'pm@omis.test', 'PROJECT_MANAGER'),
+  EMPLOYEE: user('u-emp', 'Hamza Raza', 'employee@omis.test', 'EMPLOYEE'),
+  HR_MANAGER: user('u-hr', 'Fatima Noor', 'hr@omis.test', 'HR_MANAGER'),
+  MARKETING_MANAGER: user('u-mkt', 'Usman Tariq', 'marketing@omis.test', 'MARKETING_MANAGER'),
 }

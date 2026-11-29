@@ -1,0 +1,94 @@
+import type { Id, ISODate } from './common'
+
+/** The six OMIS roles, exactly as the backend sends them. */
+export const ROLES = [
+  'SUPER_ADMIN',
+  'CEO',
+  'PROJECT_MANAGER',
+  'EMPLOYEE',
+  'HR_MANAGER',
+  'MARKETING_MANAGER',
+] as const
+
+export type Role = (typeof ROLES)[number]
+
+export const ROLE_LABELS: Record<Role, string> = {
+  SUPER_ADMIN: 'Super Admin',
+  CEO: 'CEO',
+  PROJECT_MANAGER: 'Project Manager',
+  EMPLOYEE: 'Employee',
+  HR_MANAGER: 'HR Manager',
+  MARKETING_MANAGER: 'Marketing Manager',
+}
+
+/** Roles that take part in meetings and can read meeting content. */
+export const MEETING_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER', 'EMPLOYEE', 'MARKETING_MANAGER']
+
+/** Roles that can review AI-suggested tasks (meeting organizers and the CEO). */
+export const REVIEWER_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER']
+
+export function isRole(value: unknown): value is Role {
+  return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
+}
+
+export interface Organization {
+  id: Id
+  name: string
+}
+
+export interface User {
+  id: Id
+  /** Every user belongs to one organization; all data is filtered by it. */
+  orgId: Id
+  name: string
+  email: string
+  role: Role
+  /** Deactivated users cannot sign in. Users are never hard-deleted. */
+  active: boolean
+  createdAt: ISODate
+}
+
+export interface LoginRequest {
+  email: string
+  password: string
+}
+
+/** Registers a new organization together with its first user (the CEO). */
+export interface RegisterRequest {
+  organizationName: string
+  name: string
+  email: string
+  password: string
+}
+
+export interface RefreshRequest {
+  refreshToken: string
+}
+
+export interface LogoutRequest {
+  refreshToken: string
+}
+
+/** Returned by login, register and refresh. */
+export interface TokenPair {
+  /** Short-lived (30 minutes). Sent as "Authorization: Bearer <token>". */
+  accessToken: string
+  /** Long-lived (7 days). Only used to get a new access token. */
+  refreshToken: string
+  /** Seconds until the access token expires. */
+  expiresIn: number
+}
+
+/** Super Admin creates users inside an organization. */
+export interface CreateUserRequest {
+  name: string
+  email: string
+  role: Role
+  /** Temporary password the user changes after the first sign-in. */
+  password: string
+}
+
+export interface UpdateUserRequest {
+  name?: string
+  role?: Role
+}

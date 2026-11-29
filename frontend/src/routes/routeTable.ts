@@ -1,4 +1,4 @@
-import { MEETING_ROLES, REVIEWER_ROLES, ROLES, type Role } from '../types/roles'
+import { MEETING_ROLES, REVIEWER_ROLES, ROLES, type Role } from '../types'
 
 export interface AppRoute {
   path: string
@@ -90,21 +90,21 @@ export const APP_ROUTES: AppRoute[] = [
     path: '/participation',
     title: 'Participation',
     description: 'Aggregate meeting participation for HR. No meeting content is shown.',
-    roles: ['hr_manager'],
+    roles: ['HR_MANAGER'],
     workPackage: 'A-04',
   },
   {
     path: '/admin/users',
     title: 'Users',
     description: 'Create users, assign roles and deactivate accounts.',
-    roles: ['super_admin'],
+    roles: ['SUPER_ADMIN'],
     workPackage: 'A-02',
   },
   {
     path: '/admin/audit-log',
     title: 'Audit log',
     description: 'Record of sign-ins, role changes and other system actions.',
-    roles: ['super_admin'],
+    roles: ['SUPER_ADMIN'],
     workPackage: 'A-02',
   },
   {

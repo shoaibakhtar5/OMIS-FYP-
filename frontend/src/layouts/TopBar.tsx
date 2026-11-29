@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useTheme } from '../hooks/useTheme'
-import { ROLE_LABELS, type Role } from '../types/roles'
+import { ROLE_LABELS, type Role } from '../types'
 import styles from './AppLayout.module.css'
 import { Icon } from './icons'
 
