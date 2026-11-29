@@ -1,4 +1,6 @@
 import type { ComponentType } from 'react'
+import AuditLogPage from '../pages/admin/AuditLogPage'
+import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import { MEETING_ROLES, REVIEWER_ROLES, ROLES, type Role } from '../types'
 
@@ -107,6 +109,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/admin/settings',
+    page: OrgSettingsPage,
     title: 'Organization settings',
     description: 'Retention, consent text, default language and the audit log.',
     roles: ['SUPER_ADMIN'],
@@ -114,6 +117,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/admin/audit-log',
+    page: AuditLogPage,
     title: 'Audit log',
     description: 'Record of sign-ins, role changes and other system actions.',
     roles: ['SUPER_ADMIN'],

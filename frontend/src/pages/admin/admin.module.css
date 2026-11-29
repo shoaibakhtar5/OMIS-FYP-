@@ -100,12 +100,28 @@
 
 .retentionRow {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-3);
+}
+
+.retentionUnit {
+  padding-bottom: 11px;
+  white-space: nowrap;
+}
+
+.fieldHint {
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }
 
 .retentionRow > :first-child {
   width: 110px;
+}
+
+/* The label is wider than the short number field; keep it on one line. */
+.retentionRow label {
+  white-space: nowrap;
 }
 
 .buttons {

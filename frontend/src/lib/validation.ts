@@ -107,3 +107,28 @@ export function validateUserForm(
       form.department.length > 60 ? 'Keep the department under 60 characters.' : undefined,
   }
 }
+
+export interface SettingsForm {
+  organizationName: string
+  /** Kept as text while typing; must be a whole number of days. */
+  retentionDays: string
+  consentText: string
+}
+
+export const MAX_RETENTION_DAYS = 3650
+
+export function validateSettings(form: SettingsForm): FormErrors<keyof SettingsForm> {
+  const days = form.retentionDays.trim()
+  return {
+    organizationName: form.organizationName.trim() ? undefined : 'Enter the organization name.',
+    retentionDays: !/^\d+$/.test(days)
+      ? 'Enter a whole number of days (0 or more).'
+      : Number(days) > MAX_RETENTION_DAYS
+        ? `Keep recordings for at most ${MAX_RETENTION_DAYS} days (10 years).`
+        : undefined,
+    consentText:
+      form.consentText.trim().length >= 20
+        ? undefined
+        : 'Write a consent message of at least 20 characters.',
+  }
+}

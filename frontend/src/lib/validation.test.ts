@@ -5,6 +5,7 @@ import {
   passwordChecks,
   validateLogin,
   validateRegistration,
+  validateSettings,
   validateUserForm,
 } from './validation'
 
@@ -75,5 +76,27 @@ describe('validateUserForm', () => {
 
   it('limits the department length', () => {
     expect(validateUserForm({ ...valid, department: 'x'.repeat(61) }).department).toBeDefined()
+  })
+})
+
+describe('validateSettings', () => {
+  const valid = {
+    organizationName: 'Nexora Technologies',
+    retentionDays: '14',
+    consentText: 'This meeting will be recorded and transcribed.',
+  }
+
+  it('accepts valid settings, including 0 days', () => {
+    expect(hasErrors(validateSettings(valid))).toBe(false)
+    expect(hasErrors(validateSettings({ ...valid, retentionDays: '0' }))).toBe(false)
+  })
+
+  it.each(['', '-1', '2.5', 'ten'])('rejects retention "%s"', (retentionDays) => {
+    expect(validateSettings({ ...valid, retentionDays }).retentionDays).toBeDefined()
+  })
+
+  it('caps retention and requires a real consent text', () => {
+    expect(validateSettings({ ...valid, retentionDays: '4000' }).retentionDays).toMatch(/at most/)
+    expect(validateSettings({ ...valid, consentText: 'OK' }).consentText).toBeDefined()
   })
 })
