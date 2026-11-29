@@ -35,6 +35,13 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('heading', { name: 'Task review' })).toBeInTheDocument()
   })
 
+  it('ignores the asked-for page when the role cannot open it', async () => {
+    renderApp('/tasks/review')
+    fillIn('employee@omis.test', 'password1')
+    submit()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
   it('shows an error for a wrong e-mail address or password', async () => {
     renderApp('/login')
     fillIn('nobody@omis.test', 'password1')

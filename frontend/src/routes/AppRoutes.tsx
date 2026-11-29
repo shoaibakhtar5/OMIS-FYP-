@@ -51,11 +51,15 @@ export default function AppRoutes() {
             path={route.path}
             element={
               <RequireRole roles={route.roles}>
-                <PlaceholderPage
-                  title={route.title}
-                  description={route.description}
-                  workPackage={route.workPackage}
-                />
+                {route.page ? (
+                  <route.page />
+                ) : (
+                  <PlaceholderPage
+                    title={route.title}
+                    description={route.description}
+                    workPackage={route.workPackage}
+                  />
+                )}
               </RequireRole>
             }
           />

@@ -1,20 +1,35 @@
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { MOCK_USERS } from '../mocks/users'
-import type { User } from '../types'
-import AppRoutes from './AppRoutes'
-import CurrentUserProvider from './CurrentUserProvider'
+import { renderApp } from '../test/renderApp'
+import { ROLES, type Role, type User } from '../types'
 
 function renderAt(path: string, user: User | null) {
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <CurrentUserProvider initialUser={user}>
-        <AppRoutes />
-      </CurrentUserProvider>
-    </MemoryRouter>,
-  )
+  renderApp(path, user)
 }
+
+/** Who may open each guarded page. Every other role must get "No access". */
+const ACCESS: [string, string, Role[]][] = [
+  ['/admin/users', 'Users', ['SUPER_ADMIN']],
+  ['/admin/settings', 'Organization settings', ['SUPER_ADMIN']],
+  ['/admin/audit-log', 'Audit log', ['SUPER_ADMIN']],
+  ['/tasks/review', 'Task review', ['CEO', 'PROJECT_MANAGER']],
+  ['/participation', 'Participation', ['HR_MANAGER']],
+  ['/meetings', 'Meetings', ['CEO', 'PROJECT_MANAGER', 'EMPLOYEE', 'MARKETING_MANAGER']],
+  ['/profile', 'Profile', [...ROLES]],
+]
+
+const CASES = ACCESS.flatMap(([path, title, allowed]) =>
+  ROLES.map((role) => ({ path, title, role, allowed: allowed.includes(role) })),
+)
+
+describe('route guard per role', () => {
+  it.each(CASES)('$path as $role: allowed=$allowed', ({ path, title, role, allowed }) => {
+    renderAt(path, MOCK_USERS[role])
+    const expected = allowed ? title : 'No access'
+    expect(screen.getByRole('heading', { level: 1, name: expected })).toBeInTheDocument()
+  })
+})
 
 describe('AppRoutes', () => {
   it('sends a signed-out visitor to the login page', () => {

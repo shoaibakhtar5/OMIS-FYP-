@@ -8,8 +8,8 @@ import Input from '../components/Input/Input'
 import Logo from '../components/Logo/Logo'
 import Notice from '../components/Notice/Notice'
 import { useCurrentUser } from '../hooks/useCurrentUser'
-import { homePathForRole } from '../layouts/navigation'
 import { hasErrors, validateLogin, type FormErrors, type LoginForm } from '../lib/validation'
+import { landingPath } from '../routes/landing'
 import styles from './auth.module.css'
 
 /** Turns a failed login into a message for the user. */
@@ -39,7 +39,7 @@ export default function LoginPage() {
 
   // Already signed in (e.g. restored session): go straight to the app.
   if (!checking && user && !submitting) {
-    return <Navigate to={from ?? homePathForRole(user.role)} replace />
+    return <Navigate to={landingPath(user.role, from)} replace />
   }
 
   function update(field: keyof LoginForm, value: string) {
@@ -58,7 +58,7 @@ export default function LoginPage() {
     setSubmitting(true)
     try {
       const signedIn = await signIn(form.email.trim(), form.password, remember)
-      navigate(from ?? homePathForRole(signedIn.role), { replace: true })
+      navigate(landingPath(signedIn.role, from), { replace: true })
     } catch (error) {
       setSubmitError(loginErrorMessage(error))
       setSubmitting(false)

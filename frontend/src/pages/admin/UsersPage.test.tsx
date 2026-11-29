@@ -1,0 +1,116 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { login, logout } from '../../api/auth'
+import { mockSettings, resetMockData } from '../../mocks/handlers'
+import { MOCK_USERS } from '../../mocks/users'
+import { renderApp } from '../../test/renderApp'
+
+async function openUsersPage() {
+  const admin = await login('admin@omis.test', 'password1')
+  renderApp('/admin/users', admin)
+  await screen.findByText('Hamza Raza')
+}
+
+function rowOf(name: string) {
+  return screen.getByText(name).closest('tr') as HTMLElement
+}
+
+beforeEach(async () => {
+  mockSettings.delayMs = 0
+  resetMockData()
+  await logout()
+})
+
+describe('UsersPage', () => {
+  it('lists every user with role, department and status', async () => {
+    await openUsersPage()
+    expect(within(rowOf('Hamza Raza')).getByText('Engineering')).toBeInTheDocument()
+    expect(within(rowOf('Areeba Shah')).getByText('Invited')).toBeInTheDocument()
+    expect(within(rowOf('Omar Farooq')).getByText('Deactivated')).toBeInTheDocument()
+    expect(screen.getByText('8 of 8 users')).toBeInTheDocument()
+  })
+
+  it('searches by name or e-mail and filters by role', async () => {
+    await openUsersPage()
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'usman' } })
+    expect(screen.getByText('1 of 8 users')).toBeInTheDocument()
+    expect(screen.getByText('Usman Tariq')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'EMPLOYEE' } })
+    expect(screen.getByText('3 of 8 users')).toBeInTheDocument()
+    expect(screen.queryByText('Ayesha Khan')).not.toBeInTheDocument()
+  })
+
+  it('validates the add-user form before sending', async () => {
+    await openUsersPage()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add user' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add a user' })
+    fireEvent.change(within(dialog).getByLabelText('E-mail address'), {
+      target: { value: 'hr@omis.test' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }))
+
+    expect(within(dialog).getByText('Enter the full name.')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('A user with this e-mail address already exists.'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Choose a role.')).toBeInTheDocument()
+  })
+
+  it('invites a user, who then shows as Invited', async () => {
+    await openUsersPage()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add user' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add a user' })
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Zara Iqbal' } })
+    fireEvent.change(within(dialog).getByLabelText('E-mail address'), {
+      target: { value: 'zara@omis.test' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Role'), { target: { value: 'EMPLOYEE' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }))
+
+    expect(await screen.findByText('Invitation sent to zara@omis.test.')).toBeInTheDocument()
+    expect(within(rowOf('Zara Iqbal')).getByText('Invited')).toBeInTheDocument()
+  })
+
+  it('changes a role from the edit form', async () => {
+    await openUsersPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Hamza Raza' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit Hamza Raza' })
+    fireEvent.change(within(dialog).getByLabelText('Role'), {
+      target: { value: 'PROJECT_MANAGER' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(within(rowOf('Hamza Raza')).getByText('Project Manager')).toBeInTheDocument(),
+    )
+  })
+
+  it('asks for confirmation, then deactivates and reactivates', async () => {
+    await openUsersPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate Hamza Raza' }))
+    const dialog = screen.getByRole('dialog', { name: 'Deactivate Hamza Raza?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }))
+    await waitFor(() =>
+      expect(within(rowOf('Hamza Raza')).getByText('Deactivated')).toBeInTheDocument(),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate Hamza Raza' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Reactivate Hamza Raza?' })).getByRole('button', {
+        name: 'Reactivate',
+      }),
+    )
+    await waitFor(() => expect(within(rowOf('Hamza Raza')).getByText('Active')).toBeInTheDocument())
+  })
+
+  it('does not offer to deactivate yourself', async () => {
+    await openUsersPage()
+    expect(
+      screen.getByRole('button', { name: `Edit ${MOCK_USERS.SUPER_ADMIN.name}` }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: `Deactivate ${MOCK_USERS.SUPER_ADMIN.name}` }),
+    ).not.toBeInTheDocument()
+  })
+})
