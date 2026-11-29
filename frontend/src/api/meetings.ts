@@ -33,3 +33,13 @@ export function getTranscript(id: string) {
 export function getAnalysis(id: string) {
   return callEndpoint(ENDPOINTS.getAnalysis, { params: { id } })
 }
+
+/** EP-20: where the recording is in processing. Polled while a status view is open. */
+export function getRecordingStatus(recordingId: string) {
+  return callEndpoint(ENDPOINTS.getRecordingStatus, { params: { id: recordingId } })
+}
+
+/** EP-21: the organizer runs a failed recording again. */
+export function retryRecording(recordingId: string) {
+  return callEndpoint(ENDPOINTS.retryRecording, { params: { id: recordingId } })
+}
