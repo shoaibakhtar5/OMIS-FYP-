@@ -1,0 +1,276 @@
+import { useCallback, useMemo, useState } from 'react'
+import { Link } from 'react-router'
+import { listMeetings } from '../../api/meetings'
+import AvatarStack from '../../components/AvatarStack/AvatarStack'
+import Badge from '../../components/Badge/Badge'
+import Input from '../../components/Input/Input'
+import Notice from '../../components/Notice/Notice'
+import PageHeader from '../../components/PageHeader/PageHeader'
+import SegmentedControl from '../../components/SegmentedControl/SegmentedControl'
+import Select from '../../components/Select/Select'
+import Table, { type TableColumn } from '../../components/Table/Table'
+import { useAsync } from '../../hooks/useAsync'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
+import {
+  formatMeetingDate,
+  meetingBadge,
+  monthKey,
+  processingLabel,
+  relationTo,
+} from '../../lib/meetings'
+import {
+  MANAGER_ROLES,
+  MEETING_STATUS_LABELS,
+  ROLE_LABELS,
+  type Meeting,
+  type MeetingStatus,
+} from '../../types'
+import MeetingCalendar from './MeetingCalendar'
+import { meetingLink } from './meetingLinks'
+import styles from './meetings.module.css'
+
+const STATUS_OPTIONS = (Object.keys(MEETING_STATUS_LABELS) as MeetingStatus[]).map((status) => ({
+  value: status,
+  label: MEETING_STATUS_LABELS[status],
+}))
+
+type View = 'table' | 'calendar'
+
+/** SC-04 Meeting list, as a table or a month calendar. */
+export default function MeetingsPage() {
+  const { user } = useCurrentUser()
+  // One organization has at most a few hundred meetings (NFR-PERF-08).
+  const load = useCallback(() => listMeetings({ pageSize: 200 }), [])
+  const meetings = useAsync(load)
+
+  const [view, setView] = useState<View>('table')
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  /** "YYYY-MM", or "" for all dates. */
+  const [month, setMonth] = useState('')
+  const [calendarMonth, setCalendarMonth] = useState(() => monthKey(new Date()))
+
+  const canSchedule = !!user && MANAGER_ROLES.includes(user.role)
+  const all = meetings.data?.items ?? []
+
+  const visible = useMemo(() => {
+    const text = search.trim().toLowerCase()
+    return all
+      .filter(
+        (m) =>
+          (!text || m.title.toLowerCase().includes(text)) &&
+          (!status || m.status === status) &&
+          (view === 'calendar' || !month || monthKey(m.scheduledStart) === month),
+      )
+      .sort((a, b) => b.scheduledStart.localeCompare(a.scheduledStart))
+  }, [all, search, status, month, view])
+
+  /** Role-based actions: only the organizer hosts, uploads and maps speakers. */
+  function actionsFor(meeting: Meeting) {
+    const { isOrganizer, isInvited } = relationTo(meeting, user?.id ?? '')
+    const recording = meeting.recording
+    const actions = []
+
+    if (meeting.status === 'IN_PROGRESS' && isInvited) {
+      actions.push(
+        <Link key="join" className={styles.primaryLink} to={`/meetings/${meeting.id}/join`}>
+          Join
+        </Link>,
+      )
+    }
+    if (meeting.status === 'SCHEDULED' && isOrganizer) {
+      // UC-09: the host starts the meeting from the device check.
+      actions.push(
+        <Link
+          key="start"
+          className={styles.primaryLink}
+          to={`/meetings/${meeting.id}/join`}
+          aria-label={`Start ${meeting.title}`}
+        >
+          Start
+        </Link>,
+        <Link
+          key="edit"
+          className={styles.secondaryLink}
+          to={`/meetings/${meeting.id}/edit`}
+          aria-label={`Edit ${meeting.title}`}
+        >
+          Edit
+        </Link>,
+      )
+    }
+    if (
+      isOrganizer &&
+      !recording &&
+      (meeting.status === 'SCHEDULED' || meeting.status === 'ENDED')
+    ) {
+      actions.push(
+        <Link
+          key="upload"
+          className={styles.secondaryLink}
+          to={`/meetings/${meeting.id}/upload`}
+          aria-label={`Upload a recording for ${meeting.title}`}
+        >
+          Upload
+        </Link>,
+      )
+    }
+    if (recording?.status === 'AWAITING_SPEAKER_MAPPING' && isOrganizer) {
+      actions.push(
+        <Link key="map" className={styles.secondaryLink} to={`/meetings/${meeting.id}/speakers`}>
+          Map speakers
+        </Link>,
+      )
+    }
+    if (recording) {
+      actions.push(
+        <Link key="open" className={styles.textLink} to={meetingLink(meeting)}>
+          Open
+        </Link>,
+      )
+    }
+    return <div className={styles.rowActions}>{actions}</div>
+  }
+
+  const columns: TableColumn<Meeting>[] = [
+    {
+      key: 'title',
+      header: 'Title',
+      render: (m) => (
+        <div>
+          <Link to={meetingLink(m)} className={styles.titleLink}>
+            {m.title}
+          </Link>
+          {m.recording?.source === 'UPLOAD' && <span className={styles.sourceTag}>Upload</span>}
+        </div>
+      ),
+    },
+    {
+      key: 'date',
+      header: 'Date',
+      render: (m) => <span className={styles.nowrap}>{formatMeetingDate(m.scheduledStart)}</span>,
+    },
+    { key: 'organizer', header: 'Organizer', render: (m) => m.organizer.name },
+    {
+      key: 'participants',
+      header: 'Participants',
+      render: (m) => <AvatarStack names={m.participants.map((p) => p.name)} />,
+    },
+    {
+      key: 'status',
+      header: 'Meeting',
+      render: (m) => {
+        const badge = meetingBadge(m.status)
+        return <Badge tone={badge.tone}>{badge.label}</Badge>
+      },
+    },
+    {
+      key: 'processing',
+      header: 'Processing',
+      render: (m) => {
+        const label = processingLabel(m)
+        return label.badge ? (
+          <Badge tone={label.tone}>{label.label}</Badge>
+        ) : (
+          <span className={styles.muted}>{label.label}</span>
+        )
+      },
+    },
+    { key: 'actions', header: 'Actions', align: 'right', render: actionsFor },
+  ]
+
+  const filtersOn = !!(search || status || month)
+
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        eyebrow={user ? ROLE_LABELS[user.role] : undefined}
+        title="Meetings"
+        actions={
+          canSchedule && (
+            <Link className={styles.buttonLink} to="/meetings/new">
+              + Schedule meeting
+            </Link>
+          )
+        }
+      />
+
+      <div className={styles.toolbar}>
+        <Input
+          label="Search"
+          type="search"
+          placeholder="Search by title"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <Select
+          label="Status"
+          placeholder="All statuses"
+          options={STATUS_OPTIONS}
+          value={status}
+          onChange={(event) => setStatus(event.target.value)}
+        />
+        {view === 'table' && (
+          <Input
+            label="Month"
+            type="month"
+            value={month}
+            onChange={(event) => setMonth(event.target.value)}
+          />
+        )}
+        <SegmentedControl<View>
+          label="View"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'table', label: 'Table' },
+            { value: 'calendar', label: 'Calendar' },
+          ]}
+        />
+      </div>
+
+      <section className={styles.card} aria-label="Meetings">
+        {meetings.error ? (
+          <Notice tone="danger">
+            Could not load the meetings.{' '}
+            <button type="button" className={styles.inlineButton} onClick={meetings.reload}>
+              Try again
+            </button>
+          </Notice>
+        ) : meetings.loading && !meetings.data ? (
+          <p className={styles.muted} role="status">
+            Loading meetings…
+          </p>
+        ) : all.length === 0 ? (
+          <div className={styles.empty}>
+            <h2>No meetings yet</h2>
+            <p>
+              {canSchedule
+                ? 'Schedule a meeting to hold it here, or to upload its recording afterwards.'
+                : 'Meetings you are invited to will appear here.'}
+            </p>
+            {canSchedule && (
+              <Link className={styles.buttonLink} to="/meetings/new">
+                + Schedule meeting
+              </Link>
+            )}
+          </div>
+        ) : view === 'calendar' ? (
+          <MeetingCalendar
+            meetings={visible}
+            month={calendarMonth}
+            onMonthChange={setCalendarMonth}
+          />
+        ) : (
+          <Table
+            caption="Meetings, newest first"
+            columns={columns}
+            rows={visible}
+            getRowKey={(m) => m.id}
+            emptyMessage={filtersOn ? 'No meetings match these filters.' : 'No meetings to show.'}
+          />
+        )}
+      </section>
+    </div>
+  )
+}

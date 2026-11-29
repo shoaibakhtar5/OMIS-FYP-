@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import AuditLogPage from '../pages/admin/AuditLogPage'
+import MeetingsPage from '../pages/meetings/MeetingsPage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
@@ -32,6 +33,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings',
+    page: MeetingsPage,
     title: 'Meetings',
     description: 'List of scheduled, live and processed meetings with their status.',
     roles: MEETING_ROLES,
@@ -45,9 +47,16 @@ export const APP_ROUTES: AppRoute[] = [
     workPackage: 'A-03',
   },
   {
-    path: '/meetings/upload',
-    title: 'Upload recording',
-    description: 'Upload a recorded meeting file for transcription and diarization.',
+    path: '/meetings/:meetingId/edit',
+    title: 'Edit meeting',
+    description: 'Change the details of a meeting you organize (UC-08).',
+    roles: MANAGER_ROLES,
+    workPackage: 'A-03',
+  },
+  {
+    path: '/meetings/:meetingId/upload',
+    title: 'Upload a recording',
+    description: 'Upload the recording of a meeting held elsewhere (UC-10).',
     roles: MANAGER_ROLES,
     workPackage: 'A-03',
   },

@@ -1,0 +1,116 @@
+import type { BadgeTone } from '../components/Badge/Badge'
+import {
+  MEETING_STATUS_LABELS,
+  PROCESSING_STATUS_LABELS,
+  type Meeting,
+  type MeetingStatus,
+  type ProcessingStatus,
+} from '../types'
+
+/*
+  How a meeting is shown in lists (SC-04). The wireframes use two columns,
+  matching the two statuses of SDS DD-12:
+  - Meeting: the meeting's own life cycle.
+  - Processing: where the recording's transcript and analysis are.
+*/
+
+const MEETING_TONE: Record<MeetingStatus, BadgeTone> = {
+  SCHEDULED: 'neutral',
+  IN_PROGRESS: 'danger',
+  ENDED: 'neutral',
+  CANCELLED: 'neutral',
+}
+
+export function meetingBadge(status: MeetingStatus): { label: string; tone: BadgeTone } {
+  return { label: MEETING_STATUS_LABELS[status], tone: MEETING_TONE[status] }
+}
+
+const PROCESSING_TONE: Record<ProcessingStatus, BadgeTone> = {
+  UPLOADED: 'info',
+  RECORDED: 'info',
+  QUEUED: 'info',
+  TRANSCRIBING: 'info',
+  DIARIZING: 'info',
+  AWAITING_SPEAKER_MAPPING: 'warning',
+  ANALYZING: 'info',
+  READY: 'success',
+  FAILED: 'danger',
+}
+
+/** The Processing column. `badge: false` means plain muted text. */
+export function processingLabel(meeting: Pick<Meeting, 'status' | 'recording'>): {
+  label: string
+  tone: BadgeTone
+  badge: boolean
+} {
+  if (meeting.recording) {
+    const status = meeting.recording.status
+    return { label: PROCESSING_STATUS_LABELS[status], tone: PROCESSING_TONE[status], badge: true }
+  }
+  switch (meeting.status) {
+    case 'IN_PROGRESS':
+      return { label: 'Recording', tone: 'neutral', badge: false }
+    case 'CANCELLED':
+      return { label: 'None', tone: 'neutral', badge: false }
+    case 'ENDED':
+      return { label: 'No recording', tone: 'neutral', badge: false }
+    case 'SCHEDULED':
+      return { label: 'Not started', tone: 'neutral', badge: false }
+  }
+}
+
+const KARACHI = 'Asia/Karachi'
+
+const dayFormat = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  timeZone: KARACHI,
+})
+
+const timeFormat = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: KARACHI,
+})
+
+/** "Wed 12 Nov · 10:00" in Pakistan time (UI-08), as in the wireframes. */
+export function formatMeetingDate(iso: string): string {
+  const date = new Date(iso)
+  return `${dayFormat.format(date).replace(',', '')} · ${timeFormat.format(date)}`
+}
+
+export function formatTime(iso: string): string {
+  return timeFormat.format(new Date(iso))
+}
+
+/** "2026-11-24" for a date-time, in Pakistan time (used to group by day). */
+export function dayKey(iso: string | Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: KARACHI,
+  }).format(new Date(iso))
+}
+
+/** "2026-11" for a date-time, in Pakistan time (used by the month filter). */
+export function monthKey(iso: string | Date): string {
+  return dayKey(iso).slice(0, 7)
+}
+
+/** Moves a "YYYY-MM" month by a number of months. */
+export function shiftMonth(month: string, by: number): string {
+  const [year, m] = month.split('-').map(Number)
+  const date = new Date(Date.UTC(year, m - 1 + by, 1))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+/** Whether the user is the organizer, or at least invited. */
+export function relationTo(meeting: Pick<Meeting, 'organizer' | 'participants'>, userId: string) {
+  return {
+    isOrganizer: meeting.organizer.id === userId,
+    isInvited: meeting.organizer.id === userId || meeting.participants.some((p) => p.id === userId),
+  }
+}
