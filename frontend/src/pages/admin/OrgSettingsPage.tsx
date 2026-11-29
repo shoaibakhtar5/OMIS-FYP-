@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { getSettings, saveSettings } from '../../api/admin'
 import { ApiRequestError } from '../../api/errors'
 import Button from '../../components/Button/Button'
+import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog'
 import Input from '../../components/Input/Input'
 import Notice from '../../components/Notice/Notice'
 import PageHeader from '../../components/PageHeader/PageHeader'
@@ -58,12 +59,23 @@ function SettingsFormCard({ saved, onSaved, onCancel }: SettingsFormCardProps) {
     if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }))
   }
 
+  const [confirming, setConfirming] = useState(false)
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     const found = validateSettings(form)
     setErrors(found)
     if (hasErrors(found)) return
+    // UC-06 2.c: shortening retention deletes stored recordings, so ask first.
+    if (Number(form.retentionDays) < saved.retentionDays) {
+      setConfirming(true)
+      return
+    }
+    await save()
+  }
 
+  async function save() {
+    setConfirming(false)
     setSaving(true)
     try {
       const result = await saveSettings({
@@ -71,6 +83,7 @@ function SettingsFormCard({ saved, onSaved, onCancel }: SettingsFormCardProps) {
         retentionDays: Number(form.retentionDays),
         consentText: form.consentText.trim(),
         defaultLanguage: language,
+        timeZone: saved.timeZone,
       })
       showToast('Settings saved.', 'success')
       onSaved(result)
@@ -123,6 +136,9 @@ function SettingsFormCard({ saved, onSaved, onCancel }: SettingsFormCardProps) {
         error={errors.consentText}
         onChange={(event) => update('consentText', event.target.value)}
       />
+      <p className={styles.fieldHint}>
+        Times are shown in the {saved.timeZone.replace('_', ' ')} time zone.
+      </p>
       <div className={styles.buttons}>
         <Button type="submit" loading={saving}>
           Save settings
@@ -131,6 +147,17 @@ function SettingsFormCard({ saved, onSaved, onCancel }: SettingsFormCardProps) {
           Cancel
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirming}
+        title="Shorten the retention period?"
+        confirmLabel="Save and shorten"
+        danger
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => void save()}
+      >
+        Recordings older than {form.retentionDays} days will be deleted at the next clean-up. Their
+        transcripts, summaries and tasks are kept.
+      </ConfirmDialog>
     </form>
   )
 }

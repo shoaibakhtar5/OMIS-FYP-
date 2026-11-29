@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { logout } from '../api/auth'
 import { isRemembered } from '../api/tokens'
 import { mockSettings, resetMockData } from '../mocks/handlers'
+import { MOCK_WRONG_PASSWORD } from '../mocks/users'
 import { renderApp } from '../test/renderApp'
 
 function fillIn(email: string, password: string) {
@@ -25,14 +26,14 @@ describe('LoginPage', () => {
     renderApp('/login')
     fillIn('hr@omis.test', 'password1')
     submit()
-    expect(await screen.findByRole('heading', { name: 'Participation' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
   })
 
   it('returns to the page the user first asked for', async () => {
     renderApp('/tasks/review')
     fillIn('pm@omis.test', 'password1')
     submit()
-    expect(await screen.findByRole('heading', { name: 'Task review' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Review queue' })).toBeInTheDocument()
   })
 
   it('ignores the asked-for page when the role cannot open it', async () => {
@@ -46,15 +47,27 @@ describe('LoginPage', () => {
     renderApp('/login')
     fillIn('nobody@omis.test', 'password1')
     submit()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong e-mail address or password')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect e-mail or password')
     expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 
-  it('does not let a deactivated user in', async () => {
+  it('tells a deactivated user to contact the administrator', async () => {
     renderApp('/login')
     fillIn('omar@omis.test', 'password1')
     submit()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong e-mail address')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This account is not active. Contact your administrator.',
+    )
+  })
+
+  it('says how long a locked account stays locked', async () => {
+    renderApp('/login')
+    for (let i = 0; i < 5; i++) {
+      fillIn('pm@omis.test', MOCK_WRONG_PASSWORD)
+      submit()
+      await screen.findByRole('alert')
+    }
+    expect(await screen.findByText(/locked .* Try again in 15 minutes/)).toBeInTheDocument()
   })
 
   it('checks the fields before calling the server', () => {

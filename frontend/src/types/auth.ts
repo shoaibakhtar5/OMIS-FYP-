@@ -1,6 +1,6 @@
 import type { Id, ISODate } from './common'
 
-/** The six OMIS roles, exactly as the backend sends them. */
+/** The six OMIS roles, exactly as the backend sends them (FR-UM-08). */
 export const ROLES = [
   'SUPER_ADMIN',
   'CEO',
@@ -21,14 +21,40 @@ export const ROLE_LABELS: Record<Role, string> = {
   MARKETING_MANAGER: 'Marketing Manager',
 }
 
-/** Roles that take part in meetings and can read meeting content. */
-export const MEETING_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER', 'EMPLOYEE', 'MARKETING_MANAGER']
+/**
+ * Roles that take part in meetings (SRS Table 15). Everyone except the
+ * Super Admin, who manages the system but never reads meeting content.
+ * Which meetings each user sees is decided per meeting on the server.
+ */
+export const MEETING_ROLES: Role[] = [
+  'CEO',
+  'PROJECT_MANAGER',
+  'EMPLOYEE',
+  'HR_MANAGER',
+  'MARKETING_MANAGER',
+]
 
-/** Roles that can review AI-suggested tasks (meeting organizers and the CEO). */
-export const REVIEWER_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER']
+/**
+ * Manager roles (BR-15): they schedule meetings and become the organizer.
+ * The reviewers of a meeting's tasks are its organizer and the CEO (BR-03),
+ * so these are also the roles that can open the review queue.
+ */
+export const MANAGER_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']
 
 export function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
+}
+
+/**
+ * Account state (data model, table users).
+ * INVITED: created by the Super Admin, no password set yet, cannot log in.
+ */
+export type UserStatus = 'INVITED' | 'ACTIVE' | 'DEACTIVATED'
+
+export const USER_STATUS_LABELS: Record<UserStatus, string> = {
+  INVITED: 'Invited',
+  ACTIVE: 'Active',
+  DEACTIVATED: 'Deactivated',
 }
 
 export interface Organization {
@@ -45,19 +71,17 @@ export interface User {
   role: Role
   /** Optional team name, e.g. "Engineering". */
   department: string | null
-  /** Deactivated users cannot sign in. Users are never hard-deleted. */
-  active: boolean
-  /** Invited but has not set a password yet, so cannot sign in. */
-  invitationPending: boolean
+  status: UserStatus
   createdAt: ISODate
+  lastLoginAt: ISODate | null
 }
 
-export type UserStatus = 'ACTIVE' | 'INVITED' | 'DEACTIVATED'
-
-/** The status shown in the user table. */
-export function userStatus(user: Pick<User, 'active' | 'invitationPending'>): UserStatus {
-  if (!user.active) return 'DEACTIVATED'
-  return user.invitationPending ? 'INVITED' : 'ACTIVE'
+/** One row of GET /users/directory: what pickers need, no e-mail address. */
+export interface DirectoryEntry {
+  id: Id
+  name: string
+  role: Role
+  department: string | null
 }
 
 export interface LoginRequest {
@@ -65,8 +89,8 @@ export interface LoginRequest {
   password: string
 }
 
-/** Registers a new organization together with its first user, the Super Admin. */
-export interface RegisterRequest {
+/** EP-01: registers a new organization and its first user, the Super Admin. */
+export interface RegisterOrganizationRequest {
   organizationName: string
   name: string
   email: string
@@ -81,7 +105,7 @@ export interface LogoutRequest {
   refreshToken: string
 }
 
-/** Returned by login, register and refresh. */
+/** Returned by login, registration and refresh. */
 export interface TokenPair {
   /** Short-lived (30 minutes). Sent as "Authorization: Bearer <token>". */
   accessToken: string
@@ -91,10 +115,26 @@ export interface TokenPair {
   expiresIn: number
 }
 
-/**
- * Super Admin adds a user. The server e-mails a one-time link; the user is
- * "Invited" until they set a password.
- */
+/** EP-05: the response is the same whether or not the address is registered. */
+export interface PasswordResetRequest {
+  email: string
+}
+
+/** EP-06: sets a password with a reset link or an invitation link. */
+export interface PasswordResetConfirm {
+  token: string
+  password: string
+}
+
+/** A one-time link to set a password (FR-UM-10), valid 30 minutes. */
+export interface PasswordLink {
+  link: string
+  expiresAt: ISODate
+  /** False when e-mail is not configured: the Super Admin passes the link on. */
+  emailSent: boolean
+}
+
+/** Super Admin adds a user (UC-04). The account starts as INVITED. */
 export interface CreateUserRequest {
   name: string
   email: string
@@ -102,8 +142,23 @@ export interface CreateUserRequest {
   department?: string | null
 }
 
+export interface CreateUserResponse {
+  user: User
+  passwordLink: PasswordLink
+}
+
+/** EP-08: change role or status (deactivate / reactivate), name or department. */
 export interface UpdateUserRequest {
   name?: string
   role?: Role
   department?: string | null
+  status?: 'ACTIVE' | 'DEACTIVATED'
+}
+
+/** EP-11: a user edits their own profile (FR-UM-14). */
+export interface UpdateProfileRequest {
+  name?: string
+  department?: string | null
+  currentPassword?: string
+  newPassword?: string
 }

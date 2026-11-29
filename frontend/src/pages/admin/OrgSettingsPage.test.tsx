@@ -50,6 +50,10 @@ describe('OrgSettingsPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'English' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
 
+    // UC-06 2.c: shortening retention asks for confirmation first.
+    const confirm = await screen.findByRole('dialog', { name: 'Shorten the retention period?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Save and shorten' }))
+
     expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
     const saved = await getSettings()
     expect(saved).toMatchObject({ retentionDays: 14, defaultLanguage: 'en' })
@@ -59,6 +63,16 @@ describe('OrgSettingsPage', () => {
   function tableOf(log: HTMLElement) {
     return within(within(log).getByRole('table'))
   }
+
+  it('saves a longer retention without asking', async () => {
+    await openAs('/admin/settings')
+    fireEvent.change(await screen.findByLabelText('Keep recordings for'), {
+      target: { value: '60' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 
   it('shows recent audit entries with names and an unknown actor', async () => {
     await openAs('/admin/audit-log')

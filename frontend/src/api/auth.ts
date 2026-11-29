@@ -1,24 +1,37 @@
-import type { RegisterRequest, User } from '../types'
+import type { RegisterOrganizationRequest, User } from '../types'
 import { apiClient, callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 import { endSession, getAccessToken, getRefreshToken } from './tokens'
 
-/** Signs in, stores the tokens, then loads the signed-in user. */
+/** Signs in, stores the tokens, then loads the signed-in user (UC-02). */
 export async function login(email: string, password: string, remember = false): Promise<User> {
   const tokens = await callEndpoint(ENDPOINTS.login, { input: { email, password } })
   apiClient.startSession(tokens, remember)
-  return getMe()
+  return getProfile()
 }
 
-/** Creates the organization and its first user, then signs in as that user. */
-export async function register(input: RegisterRequest, remember = false): Promise<User> {
-  const tokens = await callEndpoint(ENDPOINTS.register, { input })
+/** Creates the organization and its Super Admin, then signs in as that user (UC-01). */
+export async function registerOrganization(
+  input: RegisterOrganizationRequest,
+  remember = false,
+): Promise<User> {
+  const tokens = await callEndpoint(ENDPOINTS.registerOrganization, { input })
   apiClient.startSession(tokens, remember)
-  return getMe()
+  return getProfile()
 }
 
-export function getMe() {
-  return callEndpoint(ENDPOINTS.me)
+export function getProfile() {
+  return callEndpoint(ENDPOINTS.getProfile)
+}
+
+/** UC-03 step 1: the answer is the same whether or not the address is registered. */
+export function requestPasswordReset(email: string) {
+  return callEndpoint(ENDPOINTS.requestPasswordReset, { input: { email } })
+}
+
+/** UC-03 step 3 and invitation links: set a new password with a one-time token. */
+export function confirmPasswordReset(token: string, password: string) {
+  return callEndpoint(ENDPOINTS.confirmPasswordReset, { input: { token, password } })
 }
 
 /**
@@ -31,7 +44,7 @@ export async function restoreSession(): Promise<User | null> {
     endSession('expired')
     return null
   }
-  return getMe().catch(() => null)
+  return getProfile().catch(() => null)
 }
 
 /** Tells the server to revoke the refresh token, then clears everything locally. */

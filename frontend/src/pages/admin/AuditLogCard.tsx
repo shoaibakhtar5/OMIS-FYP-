@@ -1,11 +1,10 @@
 import { useCallback, useState } from 'react'
-import { listAuditLog } from '../../api/admin'
-import { listAllUsers } from '../../api/users'
+import { listAuditEvents } from '../../api/admin'
 import Notice from '../../components/Notice/Notice'
 import Select from '../../components/Select/Select'
 import Table, { type TableColumn } from '../../components/Table/Table'
 import { useAsync } from '../../hooks/useAsync'
-import type { AuditLogEntry } from '../../types'
+import type { AuditEvent } from '../../types'
 import styles from './admin.module.css'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -28,6 +27,8 @@ const ACTIONS = [
   'settings_changed',
   'recording_uploaded',
   'recording_deleted',
+  'meeting_deleted',
+  'password_link_issued',
   'task_approved',
   'task_rejected',
 ].map((action) => ({ value: action, label: action }))
@@ -62,9 +63,9 @@ export default function AuditLogCard({
 
   const loadEntries = useCallback(
     () =>
-      listAuditLog({
+      listAuditEvents({
         action: action || undefined,
-        since:
+        from:
           period === 'all'
             ? undefined
             : new Date(Date.now() - Number(period) * DAY_MS).toISOString(),
@@ -73,30 +74,24 @@ export default function AuditLogCard({
     [action, period, limit],
   )
   const entries = useAsync(loadEntries)
-  const users = useAsync(listAllUsers)
 
-  function actorName(entry: AuditLogEntry) {
-    if (!entry.actorId) return 'Unknown'
-    return users.data?.find((u) => u.id === entry.actorId)?.name ?? entry.actorId
-  }
-
-  const columns: TableColumn<AuditLogEntry>[] = [
+  const columns: TableColumn<AuditEvent>[] = [
     {
       key: 'at',
       header: 'Time',
       render: (e) => (
-        <time className={styles.time} dateTime={e.at}>
-          {timeFormat.format(new Date(e.at))}
+        <time className={styles.time} dateTime={e.createdAt}>
+          {timeFormat.format(new Date(e.createdAt))}
         </time>
       ),
     },
-    { key: 'who', header: 'Who', render: actorName },
+    { key: 'who', header: 'Who', render: (e) => e.actorName ?? 'Unknown' },
     {
       key: 'action',
       header: 'Action',
       render: (e) => <span className={styles.actionCode}>{e.action}</span>,
     },
-    { key: 'target', header: 'Object', render: (e) => e.target },
+    { key: 'target', header: 'Object', render: (e) => e.objectLabel },
   ]
 
   return (

@@ -1,4 +1,4 @@
-import type { AuditLogQuery, OrgSettings } from '../types'
+import type { AuditEventQuery, OrgSettings } from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 
@@ -10,6 +10,6 @@ export function saveSettings(settings: OrgSettings) {
   return callEndpoint(ENDPOINTS.updateSettings, { input: settings })
 }
 
-export function listAuditLog(query: AuditLogQuery) {
-  return callEndpoint(ENDPOINTS.getAuditLog, { input: query })
+export function listAuditEvents(query: AuditEventQuery) {
+  return callEndpoint(ENDPOINTS.listAuditEvents, { input: query })
 }

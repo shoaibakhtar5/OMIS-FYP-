@@ -57,7 +57,10 @@ export default function RegisterPage() {
         email: form.email.trim(),
         password: form.password,
       })
-      navigate(homePathForRole(created.role), { replace: true })
+      // UC-01: the new Super Admin continues to user management to add users.
+      navigate(created.role === 'SUPER_ADMIN' ? '/admin/users' : homePathForRole(created.role), {
+        replace: true,
+      })
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 409) {
         setErrors({ email: 'This e-mail address is already registered. Log in instead.' })

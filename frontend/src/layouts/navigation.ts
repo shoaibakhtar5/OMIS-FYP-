@@ -1,4 +1,4 @@
-import { MEETING_ROLES, REVIEWER_ROLES, type Role } from '../types'
+import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
 import type { IconName } from './icons'
 
 export interface NavItem {
@@ -10,72 +10,46 @@ export interface NavItem {
 }
 
 export interface NavSection {
-  title: string
+  /** Optional heading; the wireframes use one plain list. */
+  title?: string
   items: NavItem[]
 }
 
+const ALL: Role[] = [...ROLES]
+const SUPER_ADMIN: Role[] = ['SUPER_ADMIN']
+/** Managers who organize meetings, plus employees: everyone with "My tasks". */
+const TASK_OWNERS: Role[] = ['PROJECT_MANAGER', 'EMPLOYEE', 'HR_MANAGER', 'MARKETING_MANAGER']
+const ORGANIZERS: Role[] = ['PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']
+
 /*
-  Sidebar menu. The server enforces access (RBAC); this list only hides links
-  a role cannot use, so the menu stays relevant to each user.
-  - Super Admin manages the system but cannot read meeting content.
-  - HR sees aggregate participation only, never meeting content.
+  Sidebar menu, in the order of SDS Table 51 (menu items by role):
+  - CEO: Dashboard, Meetings, Review queue, Search, Notifications, Profile
+  - PM, HR, Marketing: Dashboard, Meetings, Schedule meeting, Review queue,
+    My tasks, Search, Notifications, Profile
+  - Employee: Dashboard, Meetings, My tasks, Search, Notifications, Profile
+  - Super Admin: Dashboard, Users, Organization settings, Audit log, Profile
+  The server enforces access (RBAC); this list only hides links a role
+  cannot use. The CEO schedules from the Meetings page.
 */
 export const NAV_SECTIONS: NavSection[] = [
   {
-    title: 'Workspace',
     items: [
-      { label: 'Dashboard', path: '/dashboard', icon: 'dashboard', roles: MEETING_ROLES },
-      { label: 'Meetings', path: '/meetings', icon: 'meetings', roles: MEETING_ROLES },
-      {
-        label: 'Upload recording',
-        path: '/meetings/upload',
-        icon: 'upload',
-        roles: REVIEWER_ROLES,
-      },
-      {
-        label: 'Participation',
-        path: '/participation',
-        icon: 'participation',
-        roles: ['HR_MANAGER'],
-      },
-    ],
-  },
-  {
-    title: 'Tasks',
-    items: [
-      { label: 'Task review', path: '/tasks/review', icon: 'review', roles: REVIEWER_ROLES },
-      { label: 'My tasks', path: '/tasks/mine', icon: 'tasks', roles: MEETING_ROLES },
-    ],
-  },
-  {
-    title: 'Administration',
-    items: [
-      { label: 'Users', path: '/admin/users', icon: 'users', roles: ['SUPER_ADMIN'] },
+      { label: 'Dashboard', path: '/dashboard', icon: 'dashboard', roles: ALL },
+      { label: 'Users', path: '/admin/users', icon: 'users', roles: SUPER_ADMIN },
       {
         label: 'Organization settings',
         path: '/admin/settings',
         icon: 'sliders',
-        roles: ['SUPER_ADMIN'],
+        roles: SUPER_ADMIN,
       },
-      { label: 'Audit log', path: '/admin/audit-log', icon: 'audit', roles: ['SUPER_ADMIN'] },
-    ],
-  },
-  {
-    title: 'Account',
-    items: [
-      {
-        label: 'Profile',
-        path: '/profile',
-        icon: 'profile',
-        roles: [
-          'SUPER_ADMIN',
-          'CEO',
-          'PROJECT_MANAGER',
-          'EMPLOYEE',
-          'HR_MANAGER',
-          'MARKETING_MANAGER',
-        ],
-      },
+      { label: 'Audit log', path: '/admin/audit-log', icon: 'audit', roles: SUPER_ADMIN },
+      { label: 'Meetings', path: '/meetings', icon: 'meetings', roles: MEETING_ROLES },
+      { label: 'Schedule meeting', path: '/meetings/new', icon: 'plus', roles: ORGANIZERS },
+      { label: 'Review queue', path: '/tasks/review', icon: 'review', roles: MANAGER_ROLES },
+      { label: 'My tasks', path: '/tasks/mine', icon: 'tasks', roles: TASK_OWNERS },
+      { label: 'Search', path: '/search', icon: 'search', roles: MEETING_ROLES },
+      { label: 'Notifications', path: '/notifications', icon: 'bell', roles: ALL },
+      { label: 'Profile', path: '/profile', icon: 'profile', roles: ALL },
     ],
   },
 ]
@@ -88,7 +62,7 @@ export function navForRole(role: Role): NavSection[] {
   })).filter((section) => section.items.length > 0)
 }
 
-/** Where a user lands after login: the first page their role can see. */
+/** Where a user lands after login: the role's dashboard (FR-DB-01). */
 export function homePathForRole(role: Role): string {
   return navForRole(role)[0]?.items[0]?.path ?? '/profile'
 }

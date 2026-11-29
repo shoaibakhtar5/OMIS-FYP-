@@ -1,34 +1,45 @@
 import type { Id, ISODate, PageQuery } from './common'
 import type { TranscriptLanguage } from './transcript'
 
-/** One recorded system action, e.g. a sign-in or a role change. */
-export interface AuditLogEntry {
+/**
+ * One security-relevant event (FR-UM-16, table audit_events). Append-only.
+ * Action names follow the wireframes, e.g. "login_failed", "role_changed".
+ */
+export interface AuditEvent {
   id: Id
-  /** Null when the actor is unknown, e.g. a failed login. */
+  /** Null for the system or an unknown actor (a failed login). */
   actorId: Id | null
-  /** Stable action name, e.g. "login_failed" or "role_changed". */
+  actorName: string | null
   action: string
-  /** Readable name of what the action touched, e.g. a user's name or "Retention". */
-  target: string
-  at: ISODate
+  objectType: string
+  objectId: Id | null
+  /** Readable name of the object, e.g. a user's name or "Retention". */
+  objectLabel: string
+  createdAt: ISODate
 }
 
-export interface AuditLogQuery extends PageQuery {
+export interface AuditEventQuery extends PageQuery {
+  from?: ISODate
+  to?: ISODate
   actorId?: Id
   action?: string
-  /** Only entries at or after this time, e.g. "the last 7 days". */
-  since?: ISODate
 }
 
-/** Organization-wide settings, edited by the Super Admin. */
+/** Retention range in days (FR-UM-15, BR-16). 0 deletes right after processing. */
+export const RETENTION_MIN_DAYS = 0
+export const RETENTION_MAX_DAYS = 365
+
+/** Organization settings (UC-06), edited by the Super Admin. */
 export interface OrgSettings {
   organizationName: string
-  /**
-   * Days a recording is kept after processing. Transcripts, summaries and
-   * tasks are kept. 0 deletes the recording as soon as it is processed.
-   */
+  /** Days recording files are kept after processing (0 to 365). */
   retentionDays: number
-  /** Text shown before recording starts and before an upload. */
-  consentText: string
   defaultLanguage: TranscriptLanguage
+  /** Time zone for showing dates (UI-08). Default Asia/Karachi. */
+  timeZone: string
+  /**
+   * Extra text shown with the recording notice and before an upload.
+   * Not in the SRS data model; kept from the A-02 brief.
+   */
+  consentText: string
 }

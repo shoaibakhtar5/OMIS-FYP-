@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { login, logout, register as registerApi, restoreSession } from '../api/auth'
+import { login, logout, registerOrganization, restoreSession } from '../api/auth'
 import { isRemembered, onSessionEnd } from '../api/tokens'
 import { MOCK_USERS } from '../mocks/users'
-import type { RegisterRequest, Role, User } from '../types'
+import type { RegisterOrganizationRequest, Role, User } from '../types'
 import { CurrentUserContext } from './currentUserContext'
 
 interface CurrentUserProviderProps {
@@ -52,8 +52,8 @@ export default function CurrentUserProvider({ children, initialUser }: CurrentUs
     return signedIn
   }, [])
 
-  const register = useCallback(async (input: RegisterRequest) => {
-    const created = await registerApi(input)
+  const register = useCallback(async (input: RegisterOrganizationRequest) => {
+    const created = await registerOrganization(input)
     setUser(created)
     setSessionExpired(false)
     return created
