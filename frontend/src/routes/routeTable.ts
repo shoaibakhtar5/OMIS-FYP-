@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import AuditLogPage from '../pages/admin/AuditLogPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
+import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
@@ -58,6 +59,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/:meetingId/upload',
+    page: UploadRecordingPage,
     title: 'Upload a recording',
     description: 'Upload the recording of a meeting held elsewhere (UC-10).',
     roles: MANAGER_ROLES,

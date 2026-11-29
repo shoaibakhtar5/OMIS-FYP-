@@ -1,4 +1,9 @@
-import type { MeetingQuery, ScheduleMeetingRequest, UpdateMeetingRequest } from '../types'
+import type {
+  CreateUploadSessionRequest,
+  MeetingQuery,
+  ScheduleMeetingRequest,
+  UpdateMeetingRequest,
+} from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 
@@ -42,4 +47,22 @@ export function getRecordingStatus(recordingId: string) {
 /** EP-21: the organizer runs a failed recording again. */
 export function retryRecording(recordingId: string) {
   return callEndpoint(ENDPOINTS.retryRecording, { params: { id: recordingId } })
+}
+
+/** EP-17: start uploading a recording for a meeting held elsewhere (UC-10). */
+export function createUploadSession(meetingId: string, input: CreateUploadSessionRequest) {
+  return callEndpoint(ENDPOINTS.createUploadSession, { params: { id: meetingId }, input })
+}
+
+/** EP-18: send one part of the file. Parts are numbered from 0. */
+export function uploadChunk(recordingId: string, index: number, chunk: Blob) {
+  return callEndpoint(ENDPOINTS.uploadChunk, {
+    params: { id: recordingId, n: String(index) },
+    input: chunk,
+  })
+}
+
+/** EP-19: every part is sent; processing starts. */
+export function completeUpload(recordingId: string) {
+  return callEndpoint(ENDPOINTS.completeUpload, { params: { id: recordingId } })
 }
