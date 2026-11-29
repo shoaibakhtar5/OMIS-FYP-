@@ -381,3 +381,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+.dialogText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

@@ -27,6 +27,7 @@ import {
   type Meeting,
   type TranscriptLanguage,
 } from '../../types'
+import CancelMeetingDialog from './CancelMeetingDialog'
 import JoinLinkCard from './JoinLinkCard'
 import styles from './meetings.module.css'
 
@@ -248,6 +249,7 @@ export default function ScheduleMeetingPage() {
   )
   const existing = useAsync(loadMeeting)
   const [scheduled, setScheduled] = useState<Meeting | null>(null)
+  const [cancelOpen, setCancelOpen] = useState(false)
 
   if (!user) return null
   const isEdit = !!meetingId
@@ -310,7 +312,20 @@ export default function ScheduleMeetingPage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader eyebrow="Meetings" title={isEdit ? 'Edit meeting' : 'Schedule a meeting'} />
+      <PageHeader
+        eyebrow="Meetings"
+        title={isEdit ? 'Edit meeting' : 'Schedule a meeting'}
+        actions={
+          isEdit &&
+          existing.data &&
+          existing.data.organizer.id === user.id &&
+          existing.data.status !== 'CANCELLED' && (
+            <Button variant="danger" onClick={() => setCancelOpen(true)}>
+              Cancel meeting
+            </Button>
+          )
+        }
+      />
       <div className={styles.scheduleGrid}>
         {body}
         <aside className={styles.sideColumn}>
@@ -321,6 +336,17 @@ export default function ScheduleMeetingPage() {
           </Notice>
         </aside>
       </div>
+      {cancelOpen && existing.data && (
+        <CancelMeetingDialog
+          meeting={existing.data}
+          userId={user.id}
+          onClose={() => setCancelOpen(false)}
+          onCancelled={(updated) => {
+            showToast(`“${updated.title}” was cancelled.`, 'success')
+            navigate('/meetings')
+          }}
+        />
+      )}
     </div>
   )
 }

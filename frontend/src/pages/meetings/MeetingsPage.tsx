@@ -3,12 +3,14 @@ import { Link } from 'react-router'
 import { listMeetings } from '../../api/meetings'
 import AvatarStack from '../../components/AvatarStack/AvatarStack'
 import Badge from '../../components/Badge/Badge'
+import Button from '../../components/Button/Button'
 import Input from '../../components/Input/Input'
 import Notice from '../../components/Notice/Notice'
 import PageHeader from '../../components/PageHeader/PageHeader'
 import SegmentedControl from '../../components/SegmentedControl/SegmentedControl'
 import Select from '../../components/Select/Select'
 import Table, { type TableColumn } from '../../components/Table/Table'
+import { useToast } from '../../components/Toast/useToast'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import {
@@ -25,6 +27,7 @@ import {
   type Meeting,
   type MeetingStatus,
 } from '../../types'
+import CancelMeetingDialog from './CancelMeetingDialog'
 import MeetingCalendar from './MeetingCalendar'
 import { meetingLink } from './meetingLinks'
 import styles from './meetings.module.css'
@@ -39,6 +42,8 @@ type View = 'table' | 'calendar'
 /** SC-04 Meeting list, as a table or a month calendar. */
 export default function MeetingsPage() {
   const { user } = useCurrentUser()
+  const { showToast } = useToast()
+  const [cancelling, setCancelling] = useState<Meeting | null>(null)
   // One organization has at most a few hundred meetings (NFR-PERF-08).
   const load = useCallback(() => listMeetings({ pageSize: 200 }), [])
   const meetings = useAsync(load)
@@ -51,11 +56,11 @@ export default function MeetingsPage() {
   const [calendarMonth, setCalendarMonth] = useState(() => monthKey(new Date()))
 
   const canSchedule = !!user && MANAGER_ROLES.includes(user.role)
-  const all = meetings.data?.items ?? []
+  const items = meetings.data?.items
 
   const visible = useMemo(() => {
     const text = search.trim().toLowerCase()
-    return all
+    return (items ?? [])
       .filter(
         (m) =>
           (!text || m.title.toLowerCase().includes(text)) &&
@@ -63,7 +68,7 @@ export default function MeetingsPage() {
           (view === 'calendar' || !month || monthKey(m.scheduledStart) === month),
       )
       .sort((a, b) => b.scheduledStart.localeCompare(a.scheduledStart))
-  }, [all, search, status, month, view])
+  }, [items, search, status, month, view])
 
   /** Role-based actions: only the organizer hosts, uploads and maps speakers. */
   function actionsFor(meeting: Meeting) {
@@ -127,6 +132,21 @@ export default function MeetingsPage() {
         <Link key="open" className={styles.textLink} to={meetingLink(meeting)}>
           Open
         </Link>,
+      )
+    }
+    // Only the organizer sees Cancel; a live or ended meeting explains why it cannot be.
+    if (isOrganizer && meeting.status !== 'CANCELLED') {
+      actions.push(
+        <Button
+          key="cancel"
+          size="sm"
+          variant="ghost"
+          className={styles.dangerText}
+          onClick={() => setCancelling(meeting)}
+          aria-label={`Cancel ${meeting.title}`}
+        >
+          Cancel
+        </Button>,
       )
     }
     return <div className={styles.rowActions}>{actions}</div>
@@ -241,7 +261,7 @@ export default function MeetingsPage() {
           <p className={styles.muted} role="status">
             Loading meetings…
           </p>
-        ) : all.length === 0 ? (
+        ) : (items ?? []).length === 0 ? (
           <div className={styles.empty}>
             <h2>No meetings yet</h2>
             <p>
@@ -271,6 +291,23 @@ export default function MeetingsPage() {
           />
         )}
       </section>
+
+      {cancelling && user && (
+        <CancelMeetingDialog
+          meeting={cancelling}
+          userId={user.id}
+          onClose={() => setCancelling(null)}
+          onCancelled={(updated) => {
+            meetings.setData((page) =>
+              page
+                ? { ...page, items: page.items.map((m) => (m.id === updated.id ? updated : m)) }
+                : page!,
+            )
+            setCancelling(null)
+            showToast(`“${updated.title}” was cancelled.`, 'success')
+          }}
+        />
+      )}
     </div>
   )
 }

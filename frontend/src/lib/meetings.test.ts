@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cancelRule,
   formatMeetingDate,
   isoToKarachi,
   karachiToIso,
@@ -61,5 +62,48 @@ describe('Pakistan time in forms', () => {
     const iso = karachiToIso('2026-12-02', '14:00')
     expect(iso).toBe('2026-12-02T09:00:00.000Z')
     expect(isoToKarachi(iso)).toEqual({ date: '2026-12-02', time: '14:00' })
+  })
+})
+
+describe('cancelRule', () => {
+  const organizer = { id: 'u-pm', name: 'Bilal Ahmed' }
+  const base = { organizer, recording: null }
+
+  it('lets the organizer cancel a scheduled meeting', () => {
+    expect(cancelRule({ ...base, status: 'SCHEDULED' }, 'u-pm')).toEqual({ allowed: true })
+  })
+
+  it('blocks anyone except the organizer', () => {
+    expect(cancelRule({ ...base, status: 'SCHEDULED' }, 'u-ceo')).toEqual({
+      allowed: false,
+      reason: 'Only the organizer can cancel this meeting.',
+    })
+  })
+
+  it('blocks a live meeting and says to end it instead', () => {
+    const rule = cancelRule({ ...base, status: 'IN_PROGRESS' }, 'u-pm')
+    expect(rule.allowed).toBe(false)
+    expect(!rule.allowed && rule.reason).toMatch(/live\. End it from the meeting room/)
+  })
+
+  it('blocks an ended meeting or one with a recording', () => {
+    const ended = cancelRule({ ...base, status: 'ENDED' }, 'u-pm')
+    expect(!ended.allowed && ended.reason).toMatch(/already taken place/)
+    const recorded = cancelRule(
+      {
+        ...base,
+        status: 'SCHEDULED',
+        recording: { id: 'r-9', source: 'UPLOAD', status: 'QUEUED' } as never,
+      },
+      'u-pm',
+    )
+    expect(recorded.allowed).toBe(false)
+  })
+
+  it('blocks a meeting that is already cancelled', () => {
+    expect(cancelRule({ ...base, status: 'CANCELLED' }, 'u-pm')).toEqual({
+      allowed: false,
+      reason: 'This meeting is already cancelled.',
+    })
   })
 })

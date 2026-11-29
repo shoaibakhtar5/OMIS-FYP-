@@ -7,6 +7,8 @@ interface ConfirmDialogProps {
   title: string
   children: ReactNode
   confirmLabel: string
+  /** Label of the button that closes without acting. */
+  cancelLabel?: string
   /** Red confirm button for actions that take something away. */
   danger?: boolean
   busy?: boolean
@@ -20,6 +22,7 @@ export default function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  cancelLabel = 'Cancel',
   danger = false,
   busy = false,
   onConfirm,
@@ -33,7 +36,7 @@ export default function ConfirmDialog({
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
-            Cancel
+            {cancelLabel}
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} loading={busy}>
             {confirmLabel}

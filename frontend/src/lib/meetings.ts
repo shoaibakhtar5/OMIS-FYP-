@@ -131,3 +131,34 @@ export function karachiToIso(date: string, time: string): string {
 export function isoToKarachi(iso: string): { date: string; time: string } {
   return { date: dayKey(iso), time: formatTime(iso) }
 }
+
+/**
+ * Whether the user may cancel the meeting, and if not, why (UC-08, FR-MM-02).
+ * Only the organizer, and only before the meeting has started or has a
+ * recording. The server checks the same rule; this explains it up front.
+ */
+export function cancelRule(
+  meeting: Pick<Meeting, 'status' | 'organizer' | 'recording'>,
+  userId: string,
+): { allowed: true } | { allowed: false; reason: string } {
+  if (meeting.organizer.id !== userId) {
+    return { allowed: false, reason: 'Only the organizer can cancel this meeting.' }
+  }
+  if (meeting.status === 'CANCELLED') {
+    return { allowed: false, reason: 'This meeting is already cancelled.' }
+  }
+  if (meeting.status === 'IN_PROGRESS') {
+    return {
+      allowed: false,
+      reason: 'This meeting is live. End it from the meeting room instead of cancelling it.',
+    }
+  }
+  if (meeting.status === 'ENDED' || meeting.recording) {
+    return {
+      allowed: false,
+      reason:
+        'This meeting has already taken place, so it cannot be cancelled. You can still edit its title and agenda.',
+    }
+  }
+  return { allowed: true }
+}

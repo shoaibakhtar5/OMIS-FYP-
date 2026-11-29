@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { login, logout } from '../../api/auth'
+import { getMeeting } from '../../api/meetings'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { renderApp } from '../../test/renderApp'
 
@@ -106,5 +107,40 @@ describe('MeetingsPage', () => {
     expect(screen.queryByRole('link', { name: /^Start / })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^Upload a recording/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: '+ Schedule meeting' })).not.toBeInTheDocument()
+  })
+
+  it('cancels a scheduled meeting after confirming', async () => {
+    await openAs('pm@omis.test')
+    const title = 'AgriSense dashboard design review'
+    fireEvent.click(within(rowOf(title)).getByRole('button', { name: `Cancel ${title}` }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel meeting' }))
+    expect(await screen.findByText(`“${title}” was cancelled.`)).toBeInTheDocument()
+    expect(within(rowOf(title)).getByText('Cancelled')).toBeInTheDocument()
+    expect((await getMeeting('m-5')).status).toBe('CANCELLED')
+  })
+
+  it('explains why a live meeting cannot be cancelled', async () => {
+    await openAs('pm@omis.test')
+    const title = 'Weekly engineering standup'
+    fireEvent.click(within(rowOf(title)).getByRole('button', { name: `Cancel ${title}` }))
+    const dialog = screen.getByRole('dialog', { name: 'This meeting cannot be cancelled' })
+    expect(
+      within(dialog).getByText(/This meeting is live\. End it from the meeting room/),
+    ).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Cancel meeting' })).not.toBeInTheDocument()
+    expect((await getMeeting('m-4')).status).toBe('IN_PROGRESS')
+  })
+
+  it('explains why an ended meeting cannot be cancelled', async () => {
+    await openAs('pm@omis.test')
+    const title = 'PayLink sprint 14 planning'
+    fireEvent.click(within(rowOf(title)).getByRole('button', { name: `Cancel ${title}` }))
+    expect(within(screen.getByRole('dialog')).getByText(/already taken place/)).toBeInTheDocument()
+  })
+
+  it('does not offer Cancel to someone who is not the organizer', async () => {
+    await openAs('employee@omis.test')
+    expect(screen.queryByRole('button', { name: /^Cancel / })).not.toBeInTheDocument()
   })
 })

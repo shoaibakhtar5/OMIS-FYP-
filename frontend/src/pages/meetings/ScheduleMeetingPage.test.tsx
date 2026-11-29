@@ -98,4 +98,13 @@ describe('ScheduleMeetingPage (SC-05)', () => {
       await screen.findByText('Only the organizer of this meeting can edit it.'),
     ).toBeInTheDocument()
   })
+
+  it('cancels the meeting from the edit page', async () => {
+    await openAs('pm@omis.test', '/meetings/m-5/edit')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel meeting' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel meeting' }))
+    expect(await screen.findByText(/was cancelled/)).toBeInTheDocument()
+    expect((await getMeeting('m-5')).status).toBe('CANCELLED')
+  })
 })
