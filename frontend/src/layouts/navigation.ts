@@ -1,4 +1,4 @@
-import { MEETING_ROLES, REVIEWER_ROLES, type Role } from '../types/roles'
+import { MEETING_ROLES, REVIEWER_ROLES, type Role } from '../types'
 import type { IconName } from './icons'
 
 export interface NavItem {
@@ -36,7 +36,7 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Participation',
         path: '/participation',
         icon: 'participation',
-        roles: ['hr_manager'],
+        roles: ['HR_MANAGER'],
       },
     ],
   },
@@ -50,8 +50,8 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Administration',
     items: [
-      { label: 'Users', path: '/admin/users', icon: 'users', roles: ['super_admin'] },
-      { label: 'Audit log', path: '/admin/audit-log', icon: 'audit', roles: ['super_admin'] },
+      { label: 'Users', path: '/admin/users', icon: 'users', roles: ['SUPER_ADMIN'] },
+      { label: 'Audit log', path: '/admin/audit-log', icon: 'audit', roles: ['SUPER_ADMIN'] },
     ],
   },
   {
@@ -62,12 +62,12 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/settings',
         icon: 'settings',
         roles: [
-          'super_admin',
-          'ceo',
-          'project_manager',
-          'employee',
-          'hr_manager',
-          'marketing_manager',
+          'SUPER_ADMIN',
+          'CEO',
+          'PROJECT_MANAGER',
+          'EMPLOYEE',
+          'HR_MANAGER',
+          'MARKETING_MANAGER',
         ],
       },
     ],

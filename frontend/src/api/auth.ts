@@ -1,4 +1,4 @@
-import type { User } from '../types/user'
+import type { User } from '../types'
 import { apiRequest } from './client'
 import { clearTokens, setTokens } from './tokens'
 

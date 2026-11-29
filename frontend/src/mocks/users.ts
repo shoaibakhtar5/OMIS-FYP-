@@ -1,51 +1,62 @@
-import type { Role } from '../types/roles'
-import type { User } from '../types/user'
+import type { Role, User } from '../types'
 
 /** Demo organization used by all mock data. */
 export const MOCK_ORG_ID = 'org-demo'
 
 /** One mock user per role, so every screen can be tried with every role. */
 export const MOCK_USERS: Record<Role, User> = {
-  super_admin: {
+  SUPER_ADMIN: {
     id: 'u-admin',
     name: 'Sana Malik',
     email: 'admin@omis.test',
-    role: 'super_admin',
-    organizationId: MOCK_ORG_ID,
+    role: 'SUPER_ADMIN',
+    orgId: MOCK_ORG_ID,
+    active: true,
+    createdAt: '2026-09-01T09:00:00+05:00',
   },
-  ceo: {
+  CEO: {
     id: 'u-ceo',
     name: 'Ayesha Khan',
     email: 'ceo@omis.test',
-    role: 'ceo',
-    organizationId: MOCK_ORG_ID,
+    role: 'CEO',
+    orgId: MOCK_ORG_ID,
+    active: true,
+    createdAt: '2026-09-01T09:00:00+05:00',
   },
-  project_manager: {
+  PROJECT_MANAGER: {
     id: 'u-pm',
     name: 'Bilal Ahmed',
     email: 'pm@omis.test',
-    role: 'project_manager',
-    organizationId: MOCK_ORG_ID,
+    role: 'PROJECT_MANAGER',
+    orgId: MOCK_ORG_ID,
+    active: true,
+    createdAt: '2026-09-01T09:00:00+05:00',
   },
-  employee: {
+  EMPLOYEE: {
     id: 'u-emp',
     name: 'Hamza Raza',
     email: 'employee@omis.test',
-    role: 'employee',
-    organizationId: MOCK_ORG_ID,
+    role: 'EMPLOYEE',
+    orgId: MOCK_ORG_ID,
+    active: true,
+    createdAt: '2026-09-01T09:00:00+05:00',
   },
-  hr_manager: {
+  HR_MANAGER: {
     id: 'u-hr',
     name: 'Fatima Noor',
     email: 'hr@omis.test',
-    role: 'hr_manager',
-    organizationId: MOCK_ORG_ID,
+    role: 'HR_MANAGER',
+    orgId: MOCK_ORG_ID,
+    active: true,
+    createdAt: '2026-09-01T09:00:00+05:00',
   },
-  marketing_manager: {
+  MARKETING_MANAGER: {
     id: 'u-mkt',
     name: 'Usman Tariq',
     email: 'marketing@omis.test',
-    role: 'marketing_manager',
-    organizationId: MOCK_ORG_ID,
+    role: 'MARKETING_MANAGER',
+    orgId: MOCK_ORG_ID,
+    active: true,
+    createdAt: '2026-09-01T09:00:00+05:00',
   },
 }

@@ -1,4 +1,4 @@
-import type { Meeting } from '../types/meeting'
+import type { Meeting } from '../types'
 import { apiRequest } from './client'
 
 /** Meetings in the signed-in user's organization. */

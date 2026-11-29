@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { MOCK_USERS } from '../mocks/users'
-import { isRole, type Role } from '../types/roles'
-import type { User } from '../types/user'
+import { isRole, type Role, type User } from '../types'
 import { CurrentUserContext } from './currentUserContext'
 
 const STORAGE_KEY = 'omis-mock-role'

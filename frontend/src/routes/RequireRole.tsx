@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useCurrentUser } from '../hooks/useCurrentUser'
-import type { Role } from '../types/roles'
+import type { Role } from '../types'
 
 interface RequireRoleProps {
   /** Roles allowed to see the page. Leave out to allow any signed-in user. */

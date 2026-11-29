@@ -1,7 +1,12 @@
-import { ApiError } from '../api/errors'
-import { MEETING_ROLES, REVIEWER_ROLES } from '../types/roles'
-import { canTransition, type Task, type TaskStatus } from '../types/task'
-import type { User } from '../types/user'
+import { ApiRequestError } from '../api/errors'
+import {
+  canTransition,
+  MEETING_ROLES,
+  REVIEWER_ROLES,
+  type Task,
+  type TaskStatus,
+  type User,
+} from '../types'
 import { MOCK_MEETINGS, MOCK_TASKS } from './data'
 import { MOCK_USERS } from './users'
 
@@ -25,14 +30,14 @@ export function resetMockData() {
 function userFromToken(token: string | null): User {
   const id = token?.startsWith('mock-access-') ? token.slice('mock-access-'.length) : null
   const user = Object.values(MOCK_USERS).find((candidate) => candidate.id === id)
-  if (!user) throw new ApiError(401, 'Not signed in')
+  if (!user) throw new ApiRequestError(401, 'UNAUTHORIZED', 'Not signed in')
   return user
 }
 
 /** Super Admin and HR never receive meeting content. */
 function requireMeetingAccess(user: User) {
   if (!MEETING_ROLES.includes(user.role)) {
-    throw new ApiError(403, 'Your role cannot read meeting content')
+    throw new ApiRequestError(403, 'FORBIDDEN', 'Your role cannot read meeting content')
   }
 }
 
@@ -56,7 +61,8 @@ export async function handleMockRequest(
   if (method === 'POST' && path === '/auth/login') {
     const { email, password } = (body ?? {}) as { email?: string; password?: string }
     const user = Object.values(MOCK_USERS).find((candidate) => candidate.email === email)
-    if (!user || !password) throw new ApiError(401, 'Wrong email or password')
+    if (!user || !password)
+      throw new ApiRequestError(401, 'UNAUTHORIZED', 'Wrong email or password')
     return {
       user,
       accessToken: `mock-access-${user.id}`,
@@ -69,48 +75,52 @@ export async function handleMockRequest(
   // GET /meetings and GET /meetings/:id
   if (segments[0] === 'meetings' && method === 'GET') {
     requireMeetingAccess(user)
-    const visible = MOCK_MEETINGS.filter((m) => m.organizationId === user.organizationId)
+    const visible = MOCK_MEETINGS.filter((m) => m.orgId === user.orgId)
     if (segments.length === 1) return visible
     const meeting = visible.find((m) => m.id === segments[1])
-    if (!meeting) throw new ApiError(404, 'Meeting not found')
+    if (!meeting) throw new ApiRequestError(404, 'NOT_FOUND', 'Meeting not found')
     return meeting
   }
 
-  // GET /tasks?status=&assigneeId=
+  // GET /tasks?status=&ownerId=
   if (path === '/tasks' && method === 'GET') {
     requireMeetingAccess(user)
     const status = query.get('status')
-    const assigneeId = query.get('assigneeId')
+    const ownerId = query.get('ownerId')
     return tasks.filter(
       (task) =>
-        task.organizationId === user.organizationId &&
+        task.orgId === user.orgId &&
         (!status || task.status === status) &&
-        (!assigneeId || task.assigneeId === assigneeId),
+        (!ownerId || task.ownerId === ownerId),
     )
   }
 
   // PATCH /tasks/:id  { status }
   if (segments[0] === 'tasks' && segments.length === 2 && method === 'PATCH') {
-    const task = tasks.find((t) => t.id === segments[1] && t.organizationId === user.organizationId)
-    if (!task) throw new ApiError(404, 'Task not found')
+    const task = tasks.find((t) => t.id === segments[1] && t.orgId === user.orgId)
+    if (!task) throw new ApiRequestError(404, 'NOT_FOUND', 'Task not found')
 
     const next = (body as { status?: TaskStatus } | undefined)?.status
     if (!next || !canTransition(task.status, next)) {
-      throw new ApiError(400, `Cannot move a task from ${task.status} to ${next}`)
+      throw new ApiRequestError(
+        400,
+        'INVALID_TRANSITION',
+        `Cannot move a task from ${task.status} to ${next}`,
+      )
     }
 
     // Approving or rejecting a suggested task is a review step: reviewers only.
     // Later status changes: the task owner or a reviewer.
     const isReviewer = REVIEWER_ROLES.includes(user.role)
-    const isOwner = task.assigneeId === user.id
-    const allowed = task.status === 'suggested' ? isReviewer : isReviewer || isOwner
+    const isOwner = task.ownerId === user.id
+    const allowed = task.status === 'SUGGESTED' ? isReviewer : isReviewer || isOwner
     if (!allowed) {
-      throw new ApiError(403, 'You cannot change this task')
+      throw new ApiRequestError(403, 'FORBIDDEN', 'You cannot change this task')
     }
 
     task.status = next
     return task
   }
 
-  throw new ApiError(404, `No mock for ${method} ${path}`)
+  throw new ApiRequestError(404, 'NOT_FOUND', `No mock for ${method} ${path}`)
 }

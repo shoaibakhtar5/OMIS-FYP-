@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { homePathForRole } from '../layouts/navigation'
-import { ROLE_LABELS, ROLES, type Role } from '../types/roles'
+import { ROLE_LABELS, ROLES, type Role } from '../types'
 import styles from './RoleSwitcher.module.css'
 
 /** Development tool in the top bar: view the app as another mock role. */

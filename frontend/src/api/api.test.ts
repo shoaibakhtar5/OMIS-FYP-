@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockSettings, resetMockData } from '../mocks/handlers'
 import { login, logout } from './auth'
 import { createApiClient } from './client'
-import { ApiError } from './errors'
+import { ApiRequestError } from './errors'
 import { getMeeting, listMeetings } from './meetings'
 import { listTasks, updateTaskStatus } from './tasks'
 import { getAccessToken, setTokens } from './tokens'
@@ -16,7 +16,7 @@ beforeEach(() => {
 describe('mock API: auth', () => {
   it('signs in a mock user and stores the access token', async () => {
     const user = await login('ceo@omis.test', 'any-password')
-    expect(user.role).toBe('ceo')
+    expect(user.role).toBe('CEO')
     expect(getAccessToken()).toBe('mock-access-u-ceo')
   })
 
@@ -34,7 +34,7 @@ describe('mock API: meetings', () => {
     await login('employee@omis.test', 'x')
     const meetings = await listMeetings()
     expect(meetings.length).toBeGreaterThan(0)
-    expect(meetings.every((m) => m.organizationId === 'org-demo')).toBe(true)
+    expect(meetings.every((m) => m.orgId === 'org-demo')).toBe(true)
     await expect(getMeeting('m-x')).rejects.toMatchObject({ status: 404 })
   })
 
@@ -47,30 +47,30 @@ describe('mock API: meetings', () => {
 describe('mock API: tasks', () => {
   it('filters tasks by status', async () => {
     await login('pm@omis.test', 'x')
-    const suggested = await listTasks({ status: 'suggested' })
+    const suggested = await listTasks({ status: 'SUGGESTED' })
     expect(suggested.map((t) => t.id)).toEqual(['t-1', 't-4'])
   })
 
   it('lets a reviewer approve a suggested task', async () => {
     await login('ceo@omis.test', 'x')
-    const task = await updateTaskStatus('t-1', 'approved')
-    expect(task.status).toBe('approved')
+    const task = await updateTaskStatus('t-1', 'APPROVED')
+    expect(task.status).toBe('APPROVED')
   })
 
   it('does not let an employee approve a suggested task', async () => {
     await login('employee@omis.test', 'x')
-    await expect(updateTaskStatus('t-1', 'approved')).rejects.toMatchObject({ status: 403 })
+    await expect(updateTaskStatus('t-1', 'APPROVED')).rejects.toMatchObject({ status: 403 })
   })
 
   it('lets the owner move their own task forward', async () => {
     await login('employee@omis.test', 'x')
-    const task = await updateTaskStatus('t-3', 'completed')
-    expect(task.status).toBe('completed')
+    const task = await updateTaskStatus('t-3', 'COMPLETED')
+    expect(task.status).toBe('COMPLETED')
   })
 
   it('rejects a transition that is not allowed', async () => {
     await login('ceo@omis.test', 'x')
-    await expect(updateTaskStatus('t-1', 'completed')).rejects.toMatchObject({ status: 400 })
+    await expect(updateTaskStatus('t-1', 'COMPLETED')).rejects.toMatchObject({ status: 400 })
   })
 })
 
@@ -94,17 +94,21 @@ describe('real API client', () => {
     expect(init.headers.Authorization).toBe('Bearer abc')
   })
 
-  it('throws ApiError with the server message and clears tokens on 401', async () => {
+  it('throws ApiRequestError with the server message and clears tokens on 401', async () => {
     const fetchFn = vi
       .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ detail: 'Token expired' }), { status: 401 }))
+      .mockResolvedValue(
+        new Response(JSON.stringify({ code: 'TOKEN_EXPIRED', message: 'Token expired' }), {
+          status: 401,
+        }),
+      )
     const request = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
     setTokens({ accessToken: 'old', refreshToken: 'def' })
 
     const error = await request('/meetings').catch((e: unknown) => e)
 
-    expect(error).toBeInstanceOf(ApiError)
-    expect(error).toMatchObject({ status: 401, message: 'Token expired' })
+    expect(error).toBeInstanceOf(ApiRequestError)
+    expect(error).toMatchObject({ status: 401, code: 'TOKEN_EXPIRED', message: 'Token expired' })
     expect(getAccessToken()).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router'
-import type { Role } from '../types/roles'
+import type { Role } from '../types'
 import styles from './AppLayout.module.css'
 import { Icon } from './icons'
 import { navForRole } from './navigation'

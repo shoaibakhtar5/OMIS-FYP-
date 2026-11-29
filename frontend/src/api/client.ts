@@ -1,6 +1,6 @@
 import { handleMockRequest } from '../mocks/handlers'
 import { API_BASE_URL, USE_MOCKS } from './config'
-import { ApiError } from './errors'
+import { ApiRequestError } from './errors'
 import { clearTokens, getAccessToken, refreshAccessToken } from './tokens'
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
@@ -54,8 +54,11 @@ export function createApiClient({ useMocks, baseUrl, fetchFn = fetch }: ApiClien
 
     if (!response.ok) {
       const data = await response.json().catch(() => null)
-      const message = (data && (data.detail ?? data.message)) || response.statusText
-      throw new ApiError(response.status, String(message))
+      // Contract error body is { code, message }. FastAPI's default { detail } is
+      // accepted too so framework errors still show a readable message.
+      const code = data?.code ?? 'HTTP_' + response.status
+      const message = data?.message ?? data?.detail ?? response.statusText
+      throw new ApiRequestError(response.status, String(code), String(message))
     }
 
     if (response.status === 204) return undefined as T

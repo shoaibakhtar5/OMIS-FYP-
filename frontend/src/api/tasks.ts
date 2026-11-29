@@ -1,16 +1,16 @@
-import type { Task, TaskStatus } from '../types/task'
+import type { Task, TaskStatus } from '../types'
 import { apiRequest } from './client'
 
 export interface TaskFilters {
   status?: TaskStatus
-  assigneeId?: string
+  ownerId?: string
 }
 
 /** Tasks in the signed-in user's organization, optionally filtered. */
 export function listTasks(filters: TaskFilters = {}) {
   const params = new URLSearchParams()
   if (filters.status) params.set('status', filters.status)
-  if (filters.assigneeId) params.set('assigneeId', filters.assigneeId)
+  if (filters.ownerId) params.set('ownerId', filters.ownerId)
   const query = params.toString()
   return apiRequest<Task[]>(`/tasks${query ? `?${query}` : ''}`)
 }

@@ -6,7 +6,7 @@ import Select from '../components/Select/Select'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { homePathForRole } from '../layouts/navigation'
 import { MOCK_USERS } from '../mocks/users'
-import { ROLE_LABELS, ROLES, type Role } from '../types/roles'
+import { ROLE_LABELS, ROLES, type Role } from '../types'
 import styles from './pages.module.css'
 
 const roleOptions = ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }))
@@ -19,7 +19,7 @@ export default function LoginPage() {
   const { signIn } = useCurrentUser()
   const navigate = useNavigate()
   const location = useLocation()
-  const [role, setRole] = useState<Role>('ceo')
+  const [role, setRole] = useState<Role>('CEO')
 
   const from = (location.state as { from?: string } | null)?.from
 
