@@ -1,24 +1,20 @@
 import type { User } from '../types'
-import { apiRequest } from './client'
+import { callEndpoint } from './client'
+import { ENDPOINTS } from './endpoints'
 import { clearTokens, setTokens } from './tokens'
 
-export interface LoginResponse {
-  user: User
-  accessToken: string
-  refreshToken: string
+/** Signs in, stores the tokens, then loads the signed-in user. */
+export async function login(email: string, password: string): Promise<User> {
+  const tokens = await callEndpoint(ENDPOINTS.login, { input: { email, password } })
+  setTokens(tokens)
+  return getMe()
 }
 
-/** Signs in and stores the tokens for later requests. */
-export async function login(email: string, password: string): Promise<User> {
-  const result = await apiRequest<LoginResponse>('/auth/login', {
-    method: 'POST',
-    body: { email, password },
-  })
-  setTokens(result)
-  return result.user
+export function getMe() {
+  return callEndpoint(ENDPOINTS.me)
 }
 
 export function logout() {
-  // TODO(A-02): also tell the backend to revoke the refresh token.
+  // TODO(A-02): also call ENDPOINTS.logout so the server revokes the refresh token.
   clearTokens()
 }

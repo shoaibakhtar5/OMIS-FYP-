@@ -4,7 +4,7 @@ import { login, logout } from './auth'
 import { createApiClient } from './client'
 import { ApiRequestError } from './errors'
 import { getMeeting, listMeetings } from './meetings'
-import { listTasks, updateTaskStatus } from './tasks'
+import { approveTask, listTasks, rejectTask, updateTaskStatus } from './tasks'
 import { getAccessToken, setTokens } from './tokens'
 
 beforeEach(() => {
@@ -32,34 +32,47 @@ describe('mock API: auth', () => {
 describe('mock API: meetings', () => {
   it('only returns meetings from the user organization', async () => {
     await login('employee@omis.test', 'x')
-    const meetings = await listMeetings()
-    expect(meetings.length).toBeGreaterThan(0)
-    expect(meetings.every((m) => m.orgId === 'org-demo')).toBe(true)
+    const page = await listMeetings()
+    expect(page.total).toBeGreaterThan(0)
+    expect(page.items.every((m) => m.orgId === 'org-demo')).toBe(true)
     await expect(getMeeting('m-x')).rejects.toMatchObject({ status: 404 })
   })
 
   it.each(['hr@omis.test', 'admin@omis.test'])('blocks meeting content for %s', async (email) => {
     await login(email, 'x')
-    await expect(listMeetings()).rejects.toMatchObject({ status: 403 })
+    await expect(listMeetings()).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' })
   })
 })
 
 describe('mock API: tasks', () => {
   it('filters tasks by status', async () => {
     await login('pm@omis.test', 'x')
-    const suggested = await listTasks({ status: 'SUGGESTED' })
-    expect(suggested.map((t) => t.id)).toEqual(['t-1', 't-4'])
+    const page = await listTasks({ status: 'SUGGESTED' })
+    expect(page.items.map((t) => t.id)).toEqual(['t-1', 't-4'])
+  })
+
+  it('returns only my tasks with mine=true', async () => {
+    await login('employee@omis.test', 'x')
+    const page = await listTasks({ mine: true })
+    expect(page.items.length).toBeGreaterThan(0)
+    expect(page.items.every((t) => t.ownerId === 'u-emp')).toBe(true)
   })
 
   it('lets a reviewer approve a suggested task', async () => {
     await login('ceo@omis.test', 'x')
-    const task = await updateTaskStatus('t-1', 'APPROVED')
-    expect(task.status).toBe('APPROVED')
+    const task = await approveTask('t-1')
+    expect(task).toMatchObject({ status: 'APPROVED', reviewedBy: 'u-ceo' })
+  })
+
+  it('lets a reviewer reject a suggested task', async () => {
+    await login('pm@omis.test', 'x')
+    const task = await rejectTask('t-4', 'Already done')
+    expect(task.status).toBe('REJECTED')
   })
 
   it('does not let an employee approve a suggested task', async () => {
     await login('employee@omis.test', 'x')
-    await expect(updateTaskStatus('t-1', 'APPROVED')).rejects.toMatchObject({ status: 403 })
+    await expect(approveTask('t-1')).rejects.toMatchObject({ status: 403 })
   })
 
   it('lets the owner move their own task forward', async () => {
@@ -68,9 +81,17 @@ describe('mock API: tasks', () => {
     expect(task.status).toBe('COMPLETED')
   })
 
+  it('does not approve through the status endpoint', async () => {
+    await login('ceo@omis.test', 'x')
+    await expect(updateTaskStatus('t-1', 'APPROVED')).rejects.toMatchObject({
+      status: 400,
+      code: 'INVALID_TRANSITION',
+    })
+  })
+
   it('rejects a transition that is not allowed', async () => {
     await login('ceo@omis.test', 'x')
-    await expect(updateTaskStatus('t-1', 'COMPLETED')).rejects.toMatchObject({ status: 400 })
+    await expect(updateTaskStatus('t-2', 'SUGGESTED')).rejects.toMatchObject({ status: 400 })
   })
 })
 
@@ -95,13 +116,11 @@ describe('real API client', () => {
   })
 
   it('throws ApiRequestError with the server message and clears tokens on 401', async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ code: 'TOKEN_EXPIRED', message: 'Token expired' }), {
-          status: 401,
-        }),
-      )
+    const fetchFn = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 'TOKEN_EXPIRED', message: 'Token expired' }), {
+        status: 401,
+      }),
+    )
     const request = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
     setTokens({ accessToken: 'old', refreshToken: 'def' })
 
