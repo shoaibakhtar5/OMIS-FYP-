@@ -93,7 +93,7 @@ export const ENDPOINTS = {
     method: 'POST',
     path: '/auth/register',
     access: 'PUBLIC',
-    rule: 'Creates the organization and its first user with role CEO.',
+    rule: 'Creates the organization and its first user with role SUPER_ADMIN.',
   }),
   refresh: endpoint<RefreshRequest, TokenPair>({
     method: 'POST',
@@ -119,6 +119,7 @@ export const ENDPOINTS = {
     method: 'POST',
     path: '/users',
     access: SUPER_ADMIN,
+    rule: 'Sends an invitation e-mail. The user is invitationPending until a password is set.',
   }),
   updateUser: endpoint<UpdateUserRequest, User>({
     method: 'PATCH',
@@ -128,6 +129,12 @@ export const ENDPOINTS = {
   deactivateUser: endpoint<void, User>({
     method: 'POST',
     path: '/users/{id}/deactivate',
+    access: SUPER_ADMIN,
+    rule: 'A Super Admin cannot deactivate their own account.',
+  }),
+  reactivateUser: endpoint<void, User>({
+    method: 'POST',
+    path: '/users/{id}/reactivate',
     access: SUPER_ADMIN,
   }),
 

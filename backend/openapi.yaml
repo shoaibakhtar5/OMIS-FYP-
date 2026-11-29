@@ -51,7 +51,7 @@ paths:
     post:
       tags: [Auth]
       operationId: register
-      description: Creates the organization and its first user with role CEO.
+      description: Creates the organization and its first user with role SUPER_ADMIN.
       security: []
       requestBody:
         required: true
@@ -134,6 +134,7 @@ paths:
     post:
       tags: [Users]
       operationId: createUser
+      description: Sends an invitation e-mail. The user is invitationPending until a password is set.
       x-roles: [SUPER_ADMIN]
       requestBody:
         required: true
@@ -177,10 +178,28 @@ paths:
     post:
       tags: [Users]
       operationId: deactivateUser
+      description: A Super Admin cannot deactivate their own account.
       x-roles: [SUPER_ADMIN]
       responses:
         '200':
           description: User with active set to false
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{id}/reactivate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Users]
+      operationId: reactivateUser
+      x-roles: [SUPER_ADMIN]
+      responses:
+        '200':
+          description: User with active set to true
           content:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
@@ -637,6 +656,10 @@ paths:
         - name: action
           in: query
           schema: { type: string }
+        - name: since
+          in: query
+          description: Only entries at or after this time
+          schema: { type: string, format: date-time }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -753,14 +776,18 @@ components:
         name: { type: string }
     User:
       type: object
-      required: [id, orgId, name, email, role, active, createdAt]
+      required: [id, orgId, name, email, role, department, active, invitationPending, createdAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         orgId: { $ref: '#/components/schemas/Id' }
         name: { type: string }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
-        active: { type: boolean }
+        department: { type: string, nullable: true }
+        active: { type: boolean, description: Deactivated users cannot sign in }
+        invitationPending:
+          type: boolean
+          description: Invited but no password set yet, so cannot sign in
         createdAt: { $ref: '#/components/schemas/ISODate' }
     LoginRequest:
       type: object
@@ -795,17 +822,18 @@ components:
         expiresIn: { type: integer, description: Seconds until the access token expires }
     CreateUserRequest:
       type: object
-      required: [name, email, role, password]
+      required: [name, email, role]
       properties:
         name: { type: string }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
-        password: { type: string, format: password, minLength: 8 }
+        department: { type: string, nullable: true }
     UpdateUserRequest:
       type: object
       properties:
         name: { type: string }
         role: { $ref: '#/components/schemas/Role' }
+        department: { type: string, nullable: true }
     PaginatedUsers:
       allOf:
         - $ref: '#/components/schemas/PageInfo'
@@ -1203,9 +1231,12 @@ components:
       required: [id, actorId, action, target, at]
       properties:
         id: { $ref: '#/components/schemas/Id' }
-        actorId: { $ref: '#/components/schemas/Id' }
-        action: { type: string, example: TASK_APPROVED }
-        target: { type: string, example: 'task:t-1' }
+        actorId:
+          type: string
+          nullable: true
+          description: Null when unknown, e.g. a failed login
+        action: { type: string, example: role_changed }
+        target: { type: string, example: Hamza Raza }
         at: { $ref: '#/components/schemas/ISODate' }
     PaginatedAuditLog:
       allOf:
@@ -1218,8 +1249,12 @@ components:
               items: { $ref: '#/components/schemas/AuditLogEntry' }
     OrgSettings:
       type: object
-      required: [retentionDays, consentText, defaultLanguage]
+      required: [organizationName, retentionDays, consentText, defaultLanguage]
       properties:
-        retentionDays: { type: integer, minimum: 1 }
+        organizationName: { type: string }
+        retentionDays:
+          type: integer
+          minimum: 0
+          description: Days a recording is kept after processing; 0 deletes it once processed
         consentText: { type: string }
         defaultLanguage: { $ref: '#/components/schemas/TranscriptLanguage' }

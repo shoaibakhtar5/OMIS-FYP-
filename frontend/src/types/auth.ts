@@ -43,9 +43,21 @@ export interface User {
   name: string
   email: string
   role: Role
+  /** Optional team name, e.g. "Engineering". */
+  department: string | null
   /** Deactivated users cannot sign in. Users are never hard-deleted. */
   active: boolean
+  /** Invited but has not set a password yet, so cannot sign in. */
+  invitationPending: boolean
   createdAt: ISODate
+}
+
+export type UserStatus = 'ACTIVE' | 'INVITED' | 'DEACTIVATED'
+
+/** The status shown in the user table. */
+export function userStatus(user: Pick<User, 'active' | 'invitationPending'>): UserStatus {
+  if (!user.active) return 'DEACTIVATED'
+  return user.invitationPending ? 'INVITED' : 'ACTIVE'
 }
 
 export interface LoginRequest {
@@ -53,7 +65,7 @@ export interface LoginRequest {
   password: string
 }
 
-/** Registers a new organization together with its first user (the CEO). */
+/** Registers a new organization together with its first user, the Super Admin. */
 export interface RegisterRequest {
   organizationName: string
   name: string
@@ -79,16 +91,19 @@ export interface TokenPair {
   expiresIn: number
 }
 
-/** Super Admin creates users inside an organization. */
+/**
+ * Super Admin adds a user. The server e-mails a one-time link; the user is
+ * "Invited" until they set a password.
+ */
 export interface CreateUserRequest {
   name: string
   email: string
   role: Role
-  /** Temporary password the user changes after the first sign-in. */
-  password: string
+  department?: string | null
 }
 
 export interface UpdateUserRequest {
   name?: string
   role?: Role
+  department?: string | null
 }

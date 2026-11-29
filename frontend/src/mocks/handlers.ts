@@ -31,7 +31,7 @@ import {
   MOCK_TASKS,
   MOCK_TRANSCRIPTS,
 } from './data'
-import { MOCK_USERS } from './users'
+import { MOCK_EXTRA_USERS, MOCK_USERS } from './users'
 
 /*
   Fake backend used when VITE_USE_MOCKS is not "false".
@@ -45,7 +45,8 @@ export const mockSettings = { delayMs: 300 }
 
 function freshDb() {
   return structuredClone({
-    users: Object.values(MOCK_USERS),
+    users: [...Object.values(MOCK_USERS), ...MOCK_EXTRA_USERS],
+    auditLog: MOCK_AUDIT_LOG,
     meetings: MOCK_MEETINGS,
     tasks: MOCK_TASKS,
     participants: MOCK_PARTICIPANTS,
@@ -135,6 +136,11 @@ function findTask(user: User, id: string): Task {
   return task
 }
 
+/** Records an admin action, newest first, like the server's audit log. */
+function audit(actor: User, action: string, target: string) {
+  db.auditLog.unshift({ id: newId('a'), actorId: actor.id, action, target, at: MOCK_NOW })
+}
+
 function findOrgUser(user: User, id: string): User {
   const found = db.users.find((u) => u.id === id && u.orgId === user.orgId)
   if (!found) fail(404, 'NOT_FOUND', 'User not found')
@@ -176,8 +182,11 @@ export async function handleMockRequest(
     case 'login': {
       // Any password works for the mock users (e.g. ceo@omis.test).
       const { email, password } = (body ?? {}) as { email?: string; password?: string }
-      const user = db.users.find((candidate) => candidate.email === email && candidate.active)
-      if (!user || !password) fail(401, 'INVALID_CREDENTIALS', 'Wrong email or password')
+      const user = db.users.find((candidate) => candidate.email === email)
+      // Same message for every failure so the form does not reveal which accounts exist.
+      if (!user || !password || !user.active || user.invitationPending) {
+        fail(401, 'INVALID_CREDENTIALS', 'Wrong e-mail address or password')
+      }
       return tokensFor(user)
     }
 
@@ -191,8 +200,10 @@ export async function handleMockRequest(
         orgId: newId('org'),
         name: input.name,
         email: input.email,
-        role: 'CEO',
+        role: 'SUPER_ADMIN',
+        department: null,
         active: true,
+        invitationPending: false,
         createdAt: MOCK_NOW,
       }
       db.users.push(user)
@@ -238,19 +249,35 @@ export async function handleMockRequest(
         name: input.name,
         email: input.email,
         role: input.role,
+        department: input.department ?? null,
         active: true,
+        invitationPending: true,
         createdAt: MOCK_NOW,
       }
       db.users.push(created)
+      audit(user, 'user_invited', created.name)
       return created
     }
 
-    case 'updateUser':
-      return Object.assign(findOrgUser(user, id), body as UpdateUserRequest)
+    case 'updateUser': {
+      const target = findOrgUser(user, id)
+      const changes = body as UpdateUserRequest
+      if (changes.role && changes.role !== target.role) audit(user, 'role_changed', target.name)
+      return Object.assign(target, changes)
+    }
 
     case 'deactivateUser': {
       const target = findOrgUser(user, id)
+      if (target.id === user.id) fail(400, 'SELF_DEACTIVATION', 'You cannot deactivate yourself')
       target.active = false
+      audit(user, 'user_deactivated', target.name)
+      return target
+    }
+
+    case 'reactivateUser': {
+      const target = findOrgUser(user, id)
+      target.active = true
+      audit(user, 'user_reactivated', target.name)
       return target
     }
 
@@ -501,13 +528,16 @@ export async function handleMockRequest(
     case 'getAuditLog': {
       const actorId = query.get('actorId')
       const action = query.get('action')
+      const since = query.get('since')
+      // Unknown actors (failed logins) belong to the demo organization here.
       const orgUserIds = new Set(db.users.filter((u) => u.orgId === user.orgId).map((u) => u.id))
       return paginate(
-        MOCK_AUDIT_LOG.filter(
+        db.auditLog.filter(
           (entry) =>
-            orgUserIds.has(entry.actorId) &&
+            (entry.actorId === null || orgUserIds.has(entry.actorId)) &&
             (!actorId || entry.actorId === actorId) &&
-            (!action || entry.action === action),
+            (!action || entry.action === action) &&
+            (!since || new Date(entry.at) >= new Date(since)),
         ),
         query,
       )
@@ -518,7 +548,13 @@ export async function handleMockRequest(
 
     case 'updateSettings': {
       const input = body as OrgSettings
-      if (!(input.retentionDays >= 1)) fail(400, 'VALIDATION', 'Retention must be at least 1 day')
+      if (!Number.isInteger(input.retentionDays) || input.retentionDays < 0) {
+        fail(400, 'VALIDATION', 'Retention must be 0 or more whole days')
+      }
+      if (!input.organizationName.trim()) fail(400, 'VALIDATION', 'Organization name is required')
+      if (input.retentionDays !== db.settings.retentionDays) {
+        audit(user, 'settings_changed', 'Retention')
+      }
       db.settings = input
       return input
     }
