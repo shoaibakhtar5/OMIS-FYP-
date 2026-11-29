@@ -16,8 +16,16 @@ interface RequireRoleProps {
  * This only protects the UI. The server must still check every request (RBAC).
  */
 export default function RequireRole({ roles, children }: RequireRoleProps) {
-  const { user } = useCurrentUser()
+  const { user, checking } = useCurrentUser()
   const location = useLocation()
+
+  if (checking) {
+    return (
+      <p role="status" className="visually-hidden">
+        Checking your session
+      </p>
+    )
+  }
 
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />

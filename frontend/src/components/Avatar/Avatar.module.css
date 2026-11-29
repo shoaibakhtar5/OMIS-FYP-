@@ -1,0 +1,38 @@
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-full);
+  font-weight: var(--weight-semibold);
+}
+
+/* Fixed pairs from the wireframes; readable in both themes. */
+.pine {
+  background: #dce9e2;
+  color: #14604f;
+}
+
+.clay {
+  background: #f3ddd5;
+  color: #a63726;
+}
+
+.slate {
+  background: #dee6ee;
+  color: #33536b;
+}
+
+.saffron {
+  background: #f5e6c8;
+  color: #8a5a00;
+}
+
+.olive {
+  background: #e5e8d3;
+  color: #566420;
+}
+
+.teal {
+  background: #d8e8eb;
+  color: #25606e;
+}

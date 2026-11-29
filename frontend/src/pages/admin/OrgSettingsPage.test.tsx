@@ -1,0 +1,87 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getSettings } from '../../api/admin'
+import { login, logout } from '../../api/auth'
+import { mockSettings, resetMockData } from '../../mocks/handlers'
+import { renderApp } from '../../test/renderApp'
+
+async function openAs(path: string) {
+  const admin = await login('admin@omis.test', 'password1')
+  renderApp(path, admin)
+}
+
+beforeEach(async () => {
+  // The demo audit log is dated 20-29 November 2026; "today" is the 29th.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-29T12:00:00+05:00'))
+  mockSettings.delayMs = 0
+  resetMockData()
+  await logout()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('OrgSettingsPage', () => {
+  it('loads the saved settings into the form', async () => {
+    await openAs('/admin/settings')
+    expect(await screen.findByLabelText('Organization name')).toHaveValue('Nexora Technologies')
+    expect(screen.getByLabelText('Keep recordings for')).toHaveValue('30')
+    expect(screen.getByRole('radio', { name: 'Mixed' })).toBeChecked()
+  })
+
+  it('warns before shortening retention and validates the number', async () => {
+    await openAs('/admin/settings')
+    const days = await screen.findByLabelText('Keep recordings for')
+    fireEvent.change(days, { target: { value: '14' } })
+    expect(screen.getByText(/deletes stored recordings older than 14 days/)).toBeInTheDocument()
+
+    fireEvent.change(days, { target: { value: '2.5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(screen.getByText('Enter a whole number of days (0 or more).')).toBeInTheDocument()
+  })
+
+  it('saves the settings and records the change in the audit log', async () => {
+    await openAs('/admin/settings')
+    fireEvent.change(await screen.findByLabelText('Keep recordings for'), {
+      target: { value: '14' },
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'English' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
+    const saved = await getSettings()
+    expect(saved).toMatchObject({ retentionDays: 14, defaultLanguage: 'en' })
+  })
+
+  /** Rows only: the action names also appear as options in the Action filter. */
+  function tableOf(log: HTMLElement) {
+    return within(within(log).getByRole('table'))
+  }
+
+  it('shows recent audit entries with names and an unknown actor', async () => {
+    await openAs('/admin/audit-log')
+    const log = await screen.findByRole('region', { name: 'Audit log' })
+    await waitFor(() => expect(tableOf(log).getByText('login_failed')).toBeInTheDocument())
+    const failedRow = tableOf(log).getByText('login_failed').closest('tr') as HTMLElement
+    expect(within(failedRow).getByText('Unknown')).toBeInTheDocument()
+    await waitFor(() => expect(tableOf(log).getAllByText('Sana Malik').length).toBeGreaterThan(0))
+  })
+
+  it('filters the audit log by action and period', async () => {
+    await openAs('/admin/audit-log')
+    const log = await screen.findByRole('region', { name: 'Audit log' })
+    await waitFor(() => expect(tableOf(log).getByText('login_failed')).toBeInTheDocument())
+
+    fireEvent.change(within(log).getByLabelText('Action'), { target: { value: 'role_changed' } })
+    fireEvent.change(within(log).getByLabelText('Period'), { target: { value: 'all' } })
+    await waitFor(() => expect(tableOf(log).queryByText('login_failed')).not.toBeInTheDocument())
+    expect(tableOf(log).getByText('Usman Tariq')).toBeInTheDocument()
+
+    fireEvent.change(within(log).getByLabelText('Period'), { target: { value: '1' } })
+    expect(
+      await within(log).findByText('Nothing was recorded for these filters.'),
+    ).toBeInTheDocument()
+  })
+})

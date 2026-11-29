@@ -1,13 +1,18 @@
 import { createContext } from 'react'
-import type { Role, User } from '../types'
+import type { RegisterRequest, Role, User } from '../types'
 
 export interface CurrentUserContextValue {
   /** The signed-in user, or null when signed out. */
   user: User | null
-  signIn: (user: User) => void
-  signOut: () => void
-  /** Development only: switch the mock user to another role. */
-  switchRole: (role: Role) => void
+  /** True while a saved session is being restored after a page load. */
+  checking: boolean
+  /** True when the last session ended because it expired (not a logout). */
+  sessionExpired: boolean
+  signIn: (email: string, password: string, remember: boolean) => Promise<User>
+  register: (input: RegisterRequest) => Promise<User>
+  signOut: () => Promise<void>
+  /** Development only (mock mode): sign in as the mock user of another role. */
+  switchRole: (role: Role) => Promise<void>
 }
 
 export const CurrentUserContext = createContext<CurrentUserContextValue | null>(null)

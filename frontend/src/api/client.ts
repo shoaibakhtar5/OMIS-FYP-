@@ -1,15 +1,24 @@
 import { handleMockRequest } from '../mocks/handlers'
+import type { TokenPair } from '../types'
 import { API_BASE_URL, USE_MOCKS } from './config'
 import {
   buildPath,
   buildQuery,
+  ENDPOINTS,
   type Endpoint,
   type HttpMethod,
   type RequestOf,
   type ResponseOf,
 } from './endpoints'
 import { ApiRequestError } from './errors'
-import { clearTokens, getAccessToken, refreshAccessToken } from './tokens'
+import {
+  endSession,
+  getAccessToken,
+  getAccessTokenExpiry,
+  getRefreshToken,
+  onSessionEnd,
+  setTokens,
+} from './tokens'
 
 export interface RequestOptions {
   method?: HttpMethod
@@ -24,42 +33,33 @@ export interface ApiClientConfig {
   fetchFn?: typeof fetch
 }
 
+/** Refresh this long before the access token expires. */
+const REFRESH_MARGIN_MS = 60_000
+
 /**
- * Creates the function every API module uses to talk to the backend.
- * - Mock mode: answers from src/mocks without any network call.
- * - Real mode: fetch with JSON and the access token. On 401 it tries one
- *   token refresh, then retries once; if that fails the tokens are cleared.
+ * Creates the client every API module uses to talk to the backend.
+ * - Mock mode answers from src/mocks; real mode uses fetch with JSON.
+ * - The access token is sent as a bearer token.
+ * - On 401 it refreshes the tokens once (one refresh at a time) and retries.
+ *   If that fails the session ends with reason "expired".
+ * - A timer refreshes the tokens shortly before the access token expires.
  */
 export function createApiClient({ useMocks, baseUrl, fetchFn = fetch }: ApiClientConfig) {
-  async function send(path: string, { method = 'GET', body }: RequestOptions): Promise<Response> {
+  async function sendOnce<T>(path: string, options: RequestOptions, token: string | null) {
+    const { method = 'GET', body } = options
+    if (useMocks) return (await handleMockRequest(method, path, body, token)) as T
+
     const isForm = body instanceof FormData
     const headers: Record<string, string> = { Accept: 'application/json' }
     // For FormData the browser sets the multipart Content-Type with its boundary.
     if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
-    const token = getAccessToken()
     if (token) headers.Authorization = `Bearer ${token}`
 
-    return fetchFn(`${baseUrl}${path}`, {
+    const response = await fetchFn(`${baseUrl}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
-  }
-
-  return async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    if (useMocks) {
-      return handleMockRequest(options.method ?? 'GET', path, options.body, getAccessToken()) as T
-    }
-
-    let response = await send(path, options)
-
-    if (response.status === 401 && (await refreshAccessToken())) {
-      response = await send(path, options)
-    }
-
-    if (response.status === 401) {
-      clearTokens()
-    }
 
     if (!response.ok) {
       const data = await response.json().catch(() => null)
@@ -73,10 +73,70 @@ export function createApiClient({ useMocks, baseUrl, fetchFn = fetch }: ApiClien
     if (response.status === 204) return undefined as T
     return (await response.json()) as T
   }
+
+  let refreshing: Promise<boolean> | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  function scheduleRefresh() {
+    clearTimeout(timer)
+    const delay = Math.max(getAccessTokenExpiry() - Date.now() - REFRESH_MARGIN_MS, 5_000)
+    timer = setTimeout(() => {
+      if (!getRefreshToken()) return
+      void refresh().then((ok) => {
+        if (!ok) endSession('expired')
+      })
+    }, delay)
+  }
+
+  onSessionEnd(() => clearTimeout(timer))
+
+  /** Swaps the refresh token for a new pair. Parallel callers share one request. */
+  function refresh(): Promise<boolean> {
+    const refreshToken = getRefreshToken()
+    if (!refreshToken) return Promise.resolve(false)
+    refreshing ??= sendOnce<TokenPair>(
+      ENDPOINTS.refresh.path,
+      { method: 'POST', body: { refreshToken } },
+      null,
+    )
+      .then((tokens) => {
+        setTokens(tokens)
+        scheduleRefresh()
+        return true
+      })
+      .catch(() => false)
+      .finally(() => {
+        refreshing = null
+      })
+    return refreshing
+  }
+
+  /** Stores the tokens from login or register and starts the refresh timer. */
+  function startSession(tokens: TokenPair, remember: boolean) {
+    setTokens(tokens, remember)
+    scheduleRefresh()
+  }
+
+  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    try {
+      return await sendOnce<T>(path, options, getAccessToken())
+    } catch (error) {
+      // A 401 from /auth/* means wrong credentials, not an expired session.
+      const expired =
+        error instanceof ApiRequestError && error.status === 401 && !path.startsWith('/auth/')
+      if (!expired) throw error
+      if (await refresh()) return sendOnce<T>(path, options, getAccessToken())
+      endSession('expired')
+      throw error
+    }
+  }
+
+  return { request, refresh, startSession }
 }
 
 /** The client used by the app, configured from the env variables. */
-export const apiRequest = createApiClient({ useMocks: USE_MOCKS, baseUrl: API_BASE_URL })
+export const apiClient = createApiClient({ useMocks: USE_MOCKS, baseUrl: API_BASE_URL })
+export const apiRequest = apiClient.request
 
 export interface CallOptions<Req> {
   /** Values for the {name} placeholders in the path. */

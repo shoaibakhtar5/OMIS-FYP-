@@ -51,6 +51,12 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Administration',
     items: [
       { label: 'Users', path: '/admin/users', icon: 'users', roles: ['SUPER_ADMIN'] },
+      {
+        label: 'Organization settings',
+        path: '/admin/settings',
+        icon: 'sliders',
+        roles: ['SUPER_ADMIN'],
+      },
       { label: 'Audit log', path: '/admin/audit-log', icon: 'audit', roles: ['SUPER_ADMIN'] },
     ],
   },
@@ -58,9 +64,9 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Account',
     items: [
       {
-        label: 'Settings',
-        path: '/settings',
-        icon: 'settings',
+        label: 'Profile',
+        path: '/profile',
+        icon: 'profile',
         roles: [
           'SUPER_ADMIN',
           'CEO',
@@ -84,5 +90,5 @@ export function navForRole(role: Role): NavSection[] {
 
 /** Where a user lands after login: the first page their role can see. */
 export function homePathForRole(role: Role): string {
-  return navForRole(role)[0]?.items[0]?.path ?? '/settings'
+  return navForRole(role)[0]?.items[0]?.path ?? '/profile'
 }

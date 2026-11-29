@@ -5,12 +5,12 @@ import { createApiClient } from './client'
 import { ApiRequestError } from './errors'
 import { getMeeting, listMeetings } from './meetings'
 import { approveTask, listTasks, rejectTask, updateTaskStatus } from './tasks'
-import { getAccessToken, setTokens } from './tokens'
+import { clearTokens, getAccessToken, setTokens } from './tokens'
 
-beforeEach(() => {
+beforeEach(async () => {
   mockSettings.delayMs = 0
   resetMockData()
-  logout()
+  await logout()
 })
 
 describe('mock API: auth', () => {
@@ -97,15 +97,15 @@ describe('mock API: tasks', () => {
 
 describe('real API client', () => {
   afterEach(() => {
-    logout()
+    clearTokens()
   })
 
   it('calls the backend with JSON and the bearer token', async () => {
     const fetchFn = vi
       .fn()
       .mockResolvedValue(new Response(JSON.stringify([{ id: 'm-1' }]), { status: 200 }))
-    const request = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
-    setTokens({ accessToken: 'abc', refreshToken: 'def' })
+    const { request } = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
+    setTokens({ accessToken: 'abc', refreshToken: 'def', expiresIn: 1800 })
 
     const result = await request('/meetings')
 
@@ -121,8 +121,8 @@ describe('real API client', () => {
         status: 401,
       }),
     )
-    const request = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
-    setTokens({ accessToken: 'old', refreshToken: 'def' })
+    const { request } = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
+    setTokens({ accessToken: 'old', refreshToken: 'def', expiresIn: 1800 })
 
     const error = await request('/meetings').catch((e: unknown) => e)
 

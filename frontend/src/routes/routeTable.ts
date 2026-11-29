@@ -1,7 +1,13 @@
+import type { ComponentType } from 'react'
+import AuditLogPage from '../pages/admin/AuditLogPage'
+import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
+import UsersPage from '../pages/admin/UsersPage'
 import { MEETING_ROLES, REVIEWER_ROLES, ROLES, type Role } from '../types'
 
 export interface AppRoute {
   path: string
+  /** The finished screen. Routes without one show a placeholder page. */
+  page?: ComponentType
   title: string
   /** What the screen will do. Shown on the placeholder page for now. */
   description: string
@@ -95,22 +101,32 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/admin/users',
+    page: UsersPage,
     title: 'Users',
-    description: 'Create users, assign roles and deactivate accounts.',
+    description: 'Invite users, assign roles and deactivate accounts.',
+    roles: ['SUPER_ADMIN'],
+    workPackage: 'A-02',
+  },
+  {
+    path: '/admin/settings',
+    page: OrgSettingsPage,
+    title: 'Organization settings',
+    description: 'Retention, consent text, default language and the audit log.',
     roles: ['SUPER_ADMIN'],
     workPackage: 'A-02',
   },
   {
     path: '/admin/audit-log',
+    page: AuditLogPage,
     title: 'Audit log',
     description: 'Record of sign-ins, role changes and other system actions.',
     roles: ['SUPER_ADMIN'],
     workPackage: 'A-02',
   },
   {
-    path: '/settings',
-    title: 'Settings',
-    description: 'Profile, password and notification preferences.',
+    path: '/profile',
+    title: 'Profile',
+    description: 'Your name, password and notification preferences.',
     roles: [...ROLES],
     workPackage: 'A-02',
   },

@@ -1,0 +1,244 @@
+import { useMemo, useState } from 'react'
+import { ApiRequestError } from '../../api/errors'
+import { deactivateUser, listAllUsers, reactivateUser } from '../../api/users'
+import Avatar from '../../components/Avatar/Avatar'
+import Badge, { type BadgeTone } from '../../components/Badge/Badge'
+import Button from '../../components/Button/Button'
+import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog'
+import Input from '../../components/Input/Input'
+import Notice from '../../components/Notice/Notice'
+import PageHeader from '../../components/PageHeader/PageHeader'
+import Select from '../../components/Select/Select'
+import Table, { type TableColumn } from '../../components/Table/Table'
+import { useToast } from '../../components/Toast/useToast'
+import { useAsync } from '../../hooks/useAsync'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { ROLE_LABELS, ROLES, userStatus, type User, type UserStatus } from '../../types'
+import styles from './admin.module.css'
+import UserFormModal from './UserFormModal'
+
+const STATUS_BADGE: Record<UserStatus, { label: string; tone: BadgeTone }> = {
+  ACTIVE: { label: 'Active', tone: 'success' },
+  INVITED: { label: 'Invited', tone: 'warning' },
+  DEACTIVATED: { label: 'Deactivated', tone: 'neutral' },
+}
+
+const ROLE_FILTER_OPTIONS = ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }))
+
+/** Which dialog is open: add/edit form, or the deactivate/reactivate confirmation. */
+type Dialog =
+  | { kind: 'form'; user: User | null }
+  | { kind: 'confirm'; user: User; action: 'deactivate' | 'reactivate' }
+  | null
+
+/** SC-11 User management (Super Admin only). */
+export default function UsersPage() {
+  const { user: me } = useCurrentUser()
+  const { showToast } = useToast()
+  const { data: users, error, loading, setData, reload } = useAsync(listAllUsers)
+  const [search, setSearch] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [busy, setBusy] = useState(false)
+
+  const visible = useMemo(() => {
+    const text = search.trim().toLowerCase()
+    return (users ?? []).filter(
+      (u) =>
+        (!roleFilter || u.role === roleFilter) &&
+        (!text || u.name.toLowerCase().includes(text) || u.email.toLowerCase().includes(text)),
+    )
+  }, [users, search, roleFilter])
+
+  /** Puts a changed or new user into the list without reloading it. */
+  function replaceUser(saved: User) {
+    setData((current) => {
+      const list = current ?? []
+      return list.some((u) => u.id === saved.id)
+        ? list.map((u) => (u.id === saved.id ? saved : u))
+        : [...list, saved]
+    })
+  }
+
+  async function confirmStatusChange(target: User, action: 'deactivate' | 'reactivate') {
+    setBusy(true)
+    try {
+      const saved =
+        action === 'deactivate' ? await deactivateUser(target.id) : await reactivateUser(target.id)
+      replaceUser(saved)
+      showToast(
+        action === 'deactivate'
+          ? `${target.name} was deactivated.`
+          : `${target.name} can log in again.`,
+        'success',
+      )
+      setDialog(null)
+    } catch (err) {
+      showToast(
+        err instanceof ApiRequestError ? err.message : 'Could not change the user.',
+        'danger',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const columns: TableColumn<User>[] = [
+    {
+      key: 'name',
+      header: 'Name',
+      render: (u) => (
+        <div className={styles.person}>
+          <Avatar name={u.name} />
+          <div>
+            <div className={styles.personName}>
+              {u.name}
+              {u.id === me?.id && <span className={styles.you}> (you)</span>}
+            </div>
+            <div className={styles.personEmail}>{u.email}</div>
+          </div>
+        </div>
+      ),
+    },
+    { key: 'role', header: 'Role', render: (u) => ROLE_LABELS[u.role] },
+    { key: 'department', header: 'Department', render: (u) => u.department ?? '—' },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (u) => {
+        const badge = STATUS_BADGE[userStatus(u)]
+        return <Badge tone={badge.tone}>{badge.label}</Badge>
+      },
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (u) => (
+        <div className={styles.rowActions}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setDialog({ kind: 'form', user: u })}
+            aria-label={`Edit ${u.name}`}
+          >
+            Edit
+          </Button>
+          {u.id !== me?.id &&
+            (u.active ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className={styles.dangerText}
+                onClick={() => setDialog({ kind: 'confirm', user: u, action: 'deactivate' })}
+                aria-label={`Deactivate ${u.name}`}
+              >
+                Deactivate
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setDialog({ kind: 'confirm', user: u, action: 'reactivate' })}
+                aria-label={`Reactivate ${u.name}`}
+              >
+                Reactivate
+              </Button>
+            ))}
+        </div>
+      ),
+    },
+  ]
+
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        eyebrow="Super Admin"
+        title="Users"
+        actions={
+          <Button onClick={() => setDialog({ kind: 'form', user: null })}>+ Add user</Button>
+        }
+      />
+
+      <section className={styles.card}>
+        <div className={styles.toolbar}>
+          <Input
+            label="Search"
+            type="search"
+            placeholder="Name or e-mail address"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <Select
+            label="Role"
+            placeholder="All roles"
+            options={ROLE_FILTER_OPTIONS}
+            value={roleFilter}
+            onChange={(event) => setRoleFilter(event.target.value)}
+          />
+          <p className={styles.count} aria-live="polite">
+            {users ? `${visible.length} of ${users.length} users` : ''}
+          </p>
+        </div>
+
+        {error ? (
+          <Notice tone="danger">
+            Could not load the users.{' '}
+            <button type="button" className={styles.inlineButton} onClick={reload}>
+              Try again
+            </button>
+          </Notice>
+        ) : loading && !users ? (
+          <p className={styles.muted} role="status">
+            Loading users…
+          </p>
+        ) : (
+          <Table
+            caption="Users of the organization"
+            columns={columns}
+            rows={visible}
+            getRowKey={(u) => u.id}
+            emptyMessage="No users match the search."
+          />
+        )}
+      </section>
+
+      {dialog?.kind === 'form' && me && (
+        <UserFormModal
+          user={dialog.user}
+          takenEmails={(users ?? []).map((u) => u.email)}
+          currentUserId={me.id}
+          onClose={() => setDialog(null)}
+          onSaved={(saved, isNew) => {
+            replaceUser(saved)
+            setDialog(null)
+            showToast(
+              isNew ? `Invitation sent to ${saved.email}.` : `${saved.name} was updated.`,
+              'success',
+            )
+          }}
+        />
+      )}
+
+      {dialog?.kind === 'confirm' && (
+        <ConfirmDialog
+          open
+          title={
+            dialog.action === 'deactivate'
+              ? `Deactivate ${dialog.user.name}?`
+              : `Reactivate ${dialog.user.name}?`
+          }
+          confirmLabel={dialog.action === 'deactivate' ? 'Deactivate' : 'Reactivate'}
+          danger={dialog.action === 'deactivate'}
+          busy={busy}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => void confirmStatusChange(dialog.user, dialog.action)}
+        >
+          {dialog.action === 'deactivate'
+            ? 'They will be signed out and cannot log in until they are reactivated. Their meetings, tasks and history are kept.'
+            : 'They will be able to log in again with their existing password.'}
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}

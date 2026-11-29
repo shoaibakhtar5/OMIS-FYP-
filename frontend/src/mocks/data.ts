@@ -533,53 +533,44 @@ export const MOCK_TASKS: Task[] = [
   },
 ]
 
+/** Newest first, like the real audit log. Action names follow the wireframes. */
 export const MOCK_AUDIT_LOG: AuditLogEntry[] = [
-  {
-    id: 'a-6',
-    actorId: 'u-ceo',
-    action: 'RECORDING_UPLOADED',
-    target: 'meeting:m-6',
-    at: '2026-11-28T17:01:00+05:00',
-  },
-  {
-    id: 'a-5',
-    actorId: 'u-ceo',
-    action: 'TASK_APPROVED',
-    target: 'task:t-7',
-    at: '2026-11-25T14:10:00+05:00',
-  },
-  {
-    id: 'a-4',
-    actorId: 'u-pm',
-    action: 'TASK_REJECTED',
-    target: 'task:t-6',
-    at: '2026-11-24T12:02:00+05:00',
-  },
-  {
-    id: 'a-3',
-    actorId: 'u-pm',
-    action: 'MEETING_ENDED',
-    target: 'meeting:m-1',
-    at: '2026-11-24T10:58:00+05:00',
-  },
-  {
-    id: 'a-2',
-    actorId: 'u-admin',
-    action: 'USER_ROLE_CHANGED',
-    target: 'user:u-mkt',
-    at: '2026-09-02T10:00:00+05:00',
-  },
-  {
-    id: 'a-1',
-    actorId: 'u-admin',
-    action: 'USER_CREATED',
-    target: 'user:u-emp',
-    at: '2026-09-01T09:05:00+05:00',
-  },
+  entry('a-9', 'u-admin', 'settings_changed', 'Retention', '2026-11-29T10:21:00+05:00'),
+  entry('a-8', 'u-hr', 'login_succeeded', '-', '2026-11-29T09:58:00+05:00'),
+  entry(
+    'a-7',
+    'u-ceo',
+    'recording_uploaded',
+    'Vendor call: cloud hosting quote',
+    '2026-11-28T17:01:00+05:00',
+  ),
+  entry('a-6', 'u-admin', 'user_invited', 'Areeba Shah', '2026-11-27T10:00:00+05:00'),
+  entry('a-5', null, 'login_failed', 'omar@omis.test', '2026-11-26T08:03:00+05:00'),
+  entry(
+    'a-4',
+    'u-ceo',
+    'task_approved',
+    'Design Ramzan website banners',
+    '2026-11-25T14:10:00+05:00',
+  ),
+  entry('a-3', 'u-pm', 'task_rejected', 'Move CI to a new provider', '2026-11-24T12:02:00+05:00'),
+  entry('a-2', 'u-admin', 'user_deactivated', 'Omar Farooq', '2026-11-20T16:30:00+05:00'),
+  entry('a-1', 'u-admin', 'role_changed', 'Usman Tariq', '2026-09-02T10:00:00+05:00'),
 ]
 
+function entry(
+  id: string,
+  actorId: string | null,
+  action: string,
+  target: string,
+  at: string,
+): AuditLogEntry {
+  return { id, actorId, action, target, at }
+}
+
 export const MOCK_SETTINGS: OrgSettings = {
-  retentionDays: 180,
+  organizationName: 'Nexora Technologies',
+  retentionDays: 30,
   consentText:
     'This meeting will be recorded and transcribed. By continuing you agree to be recorded.',
   defaultLanguage: 'mixed',

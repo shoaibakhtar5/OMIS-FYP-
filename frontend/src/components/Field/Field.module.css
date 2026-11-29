@@ -53,3 +53,11 @@
   font-size: var(--text-xs);
   color: var(--color-danger);
 }
+
+.textarea {
+  height: auto;
+  min-height: 96px;
+  padding: var(--space-3);
+  line-height: var(--leading-normal);
+  resize: vertical;
+}

@@ -26,9 +26,7 @@
   place-items: center;
   min-height: 100vh;
   padding: var(--space-6) var(--space-4);
-  background:
-    radial-gradient(circle at 15% 10%, var(--color-primary-soft), transparent 45%),
-    radial-gradient(circle at 85% 90%, var(--color-accent-soft), transparent 40%), var(--color-bg);
+  background: var(--color-bg);
 }
 
 .authCard {

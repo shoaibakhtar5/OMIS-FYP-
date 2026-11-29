@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router'
+import Logo from '../components/Logo/Logo'
 import type { Role } from '../types'
 import styles from './AppLayout.module.css'
 import { Icon } from './icons'
@@ -16,9 +17,7 @@ export default function Sidebar({ role, open, onNavigate }: SidebarProps) {
   return (
     <aside className={`${styles.sidebar} ${open ? styles.sidebarOpen : ''}`}>
       <div className={styles.brand}>
-        <span className={styles.logo} aria-hidden="true">
-          O
-        </span>
+        <Logo />
         <span className={styles.brandText}>
           <strong>OMIS</strong>
           <small>Meeting Intelligence</small>

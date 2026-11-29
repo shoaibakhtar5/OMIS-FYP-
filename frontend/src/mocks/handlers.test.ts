@@ -7,10 +7,10 @@ import { MOCK_MEETINGS, MOCK_TASKS, MOCK_TRANSCRIPTS } from './data'
 import { mockSettings, resetMockData } from './handlers'
 import { MOCK_ORG_ID } from './users'
 
-beforeEach(() => {
+beforeEach(async () => {
   mockSettings.delayMs = 0
   resetMockData()
-  logout()
+  await logout()
 })
 
 describe('mock data', () => {
@@ -52,7 +52,7 @@ describe('mock API rules', () => {
     await expect(
       callEndpoint(ENDPOINTS.joinMeeting, { params: { id: 'm-4' } }),
     ).rejects.toMatchObject({ status: 404 })
-    logout()
+    await logout()
     await login('employee@omis.test', 'x')
     const join = await callEndpoint(ENDPOINTS.joinMeeting, { params: { id: 'm-4' } })
     expect(join.token).toContain('m-4')
@@ -126,8 +126,51 @@ describe('mock API rules', () => {
     await login('admin@omis.test', 'x')
     const page = await callEndpoint(ENDPOINTS.getAuditLog, { input: {} })
     expect(page.total).toBeGreaterThan(0)
-    logout()
+    await logout()
     await login('ceo@omis.test', 'x')
     await expect(callEndpoint(ENDPOINTS.getAuditLog)).rejects.toMatchObject({ status: 403 })
+  })
+})
+
+describe('mock API: users', () => {
+  it('blocks sign-in for invited and deactivated users', async () => {
+    for (const email of ['areeba@omis.test', 'omar@omis.test']) {
+      await expect(login(email, 'password1')).rejects.toMatchObject({
+        code: 'INVALID_CREDENTIALS',
+      })
+    }
+  })
+
+  it('invites a new user and records it in the audit log', async () => {
+    await login('admin@omis.test', 'password1')
+    const created = await callEndpoint(ENDPOINTS.createUser, {
+      input: { name: 'Zara Iqbal', email: 'zara@omis.test', role: 'EMPLOYEE', department: 'QA' },
+    })
+    expect(created).toMatchObject({ invitationPending: true, active: true, department: 'QA' })
+    const log = await callEndpoint(ENDPOINTS.getAuditLog, { input: {} })
+    expect(log.items[0]).toMatchObject({ action: 'user_invited', target: 'Zara Iqbal' })
+  })
+
+  it('deactivates and reactivates a user, but not yourself', async () => {
+    await login('admin@omis.test', 'password1')
+    const off = await callEndpoint(ENDPOINTS.deactivateUser, { params: { id: 'u-emp' } })
+    expect(off.active).toBe(false)
+    const on = await callEndpoint(ENDPOINTS.reactivateUser, { params: { id: 'u-emp' } })
+    expect(on.active).toBe(true)
+    await expect(
+      callEndpoint(ENDPOINTS.deactivateUser, { params: { id: 'u-admin' } }),
+    ).rejects.toMatchObject({ code: 'SELF_DEACTIVATION' })
+  })
+
+  it('filters the audit log by time', async () => {
+    await login('admin@omis.test', 'password1')
+    const recent = await callEndpoint(ENDPOINTS.getAuditLog, {
+      input: { since: '2026-11-28T00:00:00+05:00' },
+    })
+    expect(recent.items.map((e) => e.action)).toEqual([
+      'settings_changed',
+      'login_succeeded',
+      'recording_uploaded',
+    ])
   })
 })
