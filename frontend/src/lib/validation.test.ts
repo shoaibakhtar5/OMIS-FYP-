@@ -4,6 +4,7 @@ import {
   isEmail,
   passwordChecks,
   validateLogin,
+  validateMeetingForm,
   validateRegistration,
   validateSettings,
   validateUserForm,
@@ -99,5 +100,66 @@ describe('validateSettings', () => {
     expect(validateSettings({ ...valid, retentionDays: '366' }).retentionDays).toMatch(/0 to 365/)
     expect(validateSettings({ ...valid, retentionDays: '365' }).retentionDays).toBeUndefined()
     expect(validateSettings({ ...valid, consentText: 'OK' }).consentText).toBeDefined()
+  })
+})
+
+describe('validateMeetingForm (UC-07)', () => {
+  const now = Date.parse('2026-11-29T07:00:00Z')
+  const form = {
+    title: 'Release checklist',
+    date: '2026-12-02',
+    time: '14:00',
+    expectedMinutes: '45',
+    agenda: '',
+    participantIds: ['u-pm', 'u-emp'],
+  }
+  const future = '2026-12-02T09:00:00Z'
+
+  it('accepts a complete form in the future', () => {
+    expect(hasErrors(validateMeetingForm(form, future, { organizerId: 'u-pm', now }))).toBe(false)
+  })
+
+  it('requires a title, a date and a start time', () => {
+    const errors = validateMeetingForm({ ...form, title: ' ', date: '', time: '' }, null, {
+      organizerId: 'u-pm',
+      now,
+    })
+    expect(errors).toMatchObject({
+      title: 'Enter a title.',
+      date: 'Choose a date.',
+      time: 'Choose a start time.',
+    })
+  })
+
+  it('rejects a date and time in the past (UC-07 2.a)', () => {
+    const errors = validateMeetingForm(form, '2026-11-29T06:59:00Z', { organizerId: 'u-pm', now })
+    expect(errors.time).toMatch(/already passed/)
+  })
+
+  it('allows a past start when editing a meeting that has started', () => {
+    const errors = validateMeetingForm(form, '2026-11-24T05:00:00Z', {
+      organizerId: 'u-pm',
+      now,
+      checkPast: false,
+    })
+    expect(errors.time).toBeUndefined()
+  })
+
+  it('needs at least one participant besides the organizer (UC-07 2.b)', () => {
+    const errors = validateMeetingForm({ ...form, participantIds: ['u-pm'] }, future, {
+      organizerId: 'u-pm',
+      now,
+    })
+    expect(errors.participantIds).toBe('Add at least one participant besides yourself.')
+  })
+
+  it('limits the title and the length', () => {
+    const errors = validateMeetingForm(
+      { ...form, title: 'x'.repeat(201), expectedMinutes: '600' },
+      future,
+      { organizerId: 'u-pm', now },
+    )
+    expect(errors.title).toMatch(/200/)
+    expect(errors.expectedMinutes).toBeDefined()
   })
 })

@@ -17,7 +17,7 @@ const ACCESS: [string, string, Role[]][] = [
   ['/tasks/review', 'Review queue', ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']],
   [
     '/meetings/new',
-    'Schedule meeting',
+    'Schedule a meeting',
     ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER'],
   ],
   [

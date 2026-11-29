@@ -130,3 +130,57 @@ export function validateSettings(form: SettingsForm): FormErrors<keyof SettingsF
         : 'Write a consent message of at least 20 characters.',
   }
 }
+
+export interface MeetingForm {
+  title: string
+  /** "YYYY-MM-DD" in Pakistan time. */
+  date: string
+  /** "HH:mm" in Pakistan time. */
+  time: string
+  expectedMinutes: string
+  agenda: string
+  participantIds: string[]
+}
+
+export const MEETING_TITLE_MAX = 200
+export const AGENDA_MAX = 2000
+
+/**
+ * UC-07 alternative courses: title and date are required, the date may not
+ * be in the past, and at least one participant besides the organizer is
+ * needed. `startIso` is the chosen start in UTC (null when date or time is
+ * missing); `checkPast` is off when editing a meeting that has started.
+ */
+export function validateMeetingForm(
+  form: MeetingForm,
+  startIso: string | null,
+  options: { organizerId: string; now?: number; checkPast?: boolean },
+): FormErrors<keyof MeetingForm> {
+  const { organizerId, now = Date.now(), checkPast = true } = options
+  const title = form.title.trim()
+  const minutes = Number(form.expectedMinutes)
+  return {
+    title: !title
+      ? 'Enter a title.'
+      : title.length > MEETING_TITLE_MAX
+        ? `Keep the title under ${MEETING_TITLE_MAX} characters.`
+        : undefined,
+    date: !form.date ? 'Choose a date.' : undefined,
+    time: !form.time
+      ? 'Choose a start time.'
+      : checkPast && startIso && new Date(startIso).getTime() <= now
+        ? 'This time has already passed. Choose a time in the future.'
+        : undefined,
+    expectedMinutes:
+      Number.isInteger(minutes) && minutes >= 5 && minutes <= 180
+        ? undefined
+        : 'Choose a length from 5 minutes to 3 hours.',
+    agenda:
+      form.agenda.length > AGENDA_MAX
+        ? `Keep the agenda under ${AGENDA_MAX} characters.`
+        : undefined,
+    participantIds: form.participantIds.some((id) => id !== organizerId)
+      ? undefined
+      : 'Add at least one participant besides yourself.',
+  }
+}

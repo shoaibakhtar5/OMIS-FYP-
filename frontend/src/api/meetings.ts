@@ -1,4 +1,4 @@
-import type { MeetingQuery } from '../types'
+import type { MeetingQuery, ScheduleMeetingRequest, UpdateMeetingRequest } from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 
@@ -9,6 +9,21 @@ export function listMeetings(query: MeetingQuery = {}) {
 
 export function getMeeting(id: string) {
   return callEndpoint(ENDPOINTS.getMeeting, { params: { id } })
+}
+
+/** UC-07: the caller becomes the organizer; the server creates the room and join link. */
+export function scheduleMeeting(input: ScheduleMeetingRequest) {
+  return callEndpoint(ENDPOINTS.scheduleMeeting, { input })
+}
+
+/** UC-08: edit a meeting you organize. */
+export function updateMeeting(id: string, changes: UpdateMeetingRequest) {
+  return callEndpoint(ENDPOINTS.updateMeeting, { params: { id }, input: changes })
+}
+
+/** UC-08: cancel a scheduled meeting you organize. */
+export function cancelMeeting(id: string) {
+  return callEndpoint(ENDPOINTS.cancelMeeting, { params: { id } })
 }
 
 export function getTranscript(id: string) {

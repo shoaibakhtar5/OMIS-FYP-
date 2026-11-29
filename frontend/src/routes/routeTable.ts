@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import AuditLogPage from '../pages/admin/AuditLogPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
+import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
@@ -41,6 +42,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/new',
+    page: ScheduleMeetingPage,
     title: 'Schedule meeting',
     description: 'Form to schedule a live meeting and invite participants.',
     roles: MANAGER_ROLES,
@@ -48,6 +50,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/:meetingId/edit',
+    page: ScheduleMeetingPage,
     title: 'Edit meeting',
     description: 'Change the details of a meeting you organize (UC-08).',
     roles: MANAGER_ROLES,

@@ -114,3 +114,20 @@ export function relationTo(meeting: Pick<Meeting, 'organizer' | 'participants'>,
     isInvited: meeting.organizer.id === userId || meeting.participants.some((p) => p.id === userId),
   }
 }
+
+/*
+  The organization's time zone is Asia/Karachi (UI-08), which is UTC+5 all
+  year (no daylight saving). Form fields hold Pakistan date and time; the
+  API exchanges UTC (CI-05).
+*/
+const KARACHI_OFFSET = '+05:00'
+
+/** "2026-12-02" + "14:00" in Pakistan time -> "2026-12-02T09:00:00.000Z". */
+export function karachiToIso(date: string, time: string): string {
+  return new Date(`${date}T${time}:00${KARACHI_OFFSET}`).toISOString()
+}
+
+/** The Pakistan date and time of a UTC date-time, for form fields. */
+export function isoToKarachi(iso: string): { date: string; time: string } {
+  return { date: dayKey(iso), time: formatTime(iso) }
+}

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatMeetingDate, monthKey, processingLabel, relationTo } from './meetings'
+import {
+  formatMeetingDate,
+  isoToKarachi,
+  karachiToIso,
+  monthKey,
+  processingLabel,
+  relationTo,
+} from './meetings'
 
 describe('processingLabel', () => {
   it('uses the recording status when there is a recording', () => {
@@ -46,5 +53,13 @@ describe('relationTo', () => {
     expect(relationTo(meeting, 'u-pm')).toEqual({ isOrganizer: true, isInvited: true })
     expect(relationTo(meeting, 'u-emp')).toEqual({ isOrganizer: false, isInvited: true })
     expect(relationTo(meeting, 'u-hr')).toEqual({ isOrganizer: false, isInvited: false })
+  })
+})
+
+describe('Pakistan time in forms', () => {
+  it('turns a Pakistan date and time into UTC and back', () => {
+    const iso = karachiToIso('2026-12-02', '14:00')
+    expect(iso).toBe('2026-12-02T09:00:00.000Z')
+    expect(isoToKarachi(iso)).toEqual({ date: '2026-12-02', time: '14:00' })
   })
 })
