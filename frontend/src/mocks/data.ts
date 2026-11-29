@@ -37,6 +37,7 @@ function meeting(fields: Omit<Meeting, 'orgId' | 'joinLink'>): Meeting {
 export const MOCK_MEETINGS: Meeting[] = [
   meeting({
     id: 'm-1',
+    language: 'en',
     title: 'PayLink sprint 14 planning',
     agenda: 'Review sprint 13, pick sprint 14 stories, discuss the Android OTP bug.',
     scheduledStart: '2026-11-24T10:00:00+05:00',
@@ -49,6 +50,7 @@ export const MOCK_MEETINGS: Meeting[] = [
   }),
   meeting({
     id: 'm-2',
+    language: 'mixed',
     title: 'Client call: Zarai Bank onboarding',
     agenda: 'Onboarding timeline, API documentation and pricing for the pilot.',
     scheduledStart: '2026-11-26T15:30:00+05:00',
@@ -61,6 +63,7 @@ export const MOCK_MEETINGS: Meeting[] = [
   }),
   meeting({
     id: 'm-3',
+    language: 'ur',
     title: 'Ramzan campaign review',
     agenda: 'Social media plan, website banners and budget for the PayLink Ramzan campaign.',
     scheduledStart: '2026-11-25T12:00:00+05:00',
@@ -73,6 +76,7 @@ export const MOCK_MEETINGS: Meeting[] = [
   }),
   meeting({
     id: 'm-4',
+    language: 'en',
     title: 'Weekly engineering standup',
     agenda: 'Blockers and progress for PayLink and AgriSense.',
     scheduledStart: '2026-11-29T11:00:00+05:00',
@@ -85,6 +89,7 @@ export const MOCK_MEETINGS: Meeting[] = [
   }),
   meeting({
     id: 'm-5',
+    language: 'en',
     title: 'AgriSense dashboard design review',
     agenda: 'Walk through the crop health screens and agree the first release scope.',
     scheduledStart: '2026-12-02T14:00:00+05:00',
@@ -97,6 +102,7 @@ export const MOCK_MEETINGS: Meeting[] = [
   }),
   meeting({
     id: 'm-6',
+    language: 'mixed',
     title: 'Vendor call: cloud hosting quote',
     agenda: 'Recorded call with the hosting vendor about the yearly plan.',
     scheduledStart: '2026-11-28T16:00:00+05:00',
@@ -109,6 +115,7 @@ export const MOCK_MEETINGS: Meeting[] = [
   }),
   {
     id: 'm-x',
+    language: 'en',
     orgId: OTHER_ORG_ID,
     title: 'Other company board meeting',
     agenda: 'Must never be visible to Nexora users.',

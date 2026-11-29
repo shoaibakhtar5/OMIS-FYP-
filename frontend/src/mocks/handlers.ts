@@ -287,6 +287,14 @@ export async function handleMockRequest(
 
     case 'scheduleMeeting': {
       const input = body as ScheduleMeetingRequest
+      if (!input.title?.trim()) fail(400, 'VALIDATION', 'Enter a title')
+      if (new Date(input.scheduledEnd) <= new Date(input.scheduledStart)) {
+        fail(400, 'VALIDATION', 'The meeting must end after it starts')
+      }
+      if (input.source === 'LIVE' && new Date(input.scheduledStart).getTime() < Date.now()) {
+        fail(400, 'PAST_DATE', 'A live meeting cannot be scheduled in the past')
+      }
+      for (const participantId of input.participantIds) findOrgUser(user, participantId)
       const meetingId = newId('m')
       const created: Meeting = {
         ...input,
@@ -315,7 +323,13 @@ export async function handleMockRequest(
     case 'cancelMeeting': {
       const meeting = findMeeting(user, id)
       requireOrganizer(user, meeting)
-      requireStatus(meeting, 'SCHEDULED')
+      if (meeting.status === 'LIVE') {
+        fail(400, 'INVALID_STATE', 'This meeting is live. End it instead of cancelling it.')
+      }
+      if (meeting.status === 'CANCELLED') fail(400, 'INVALID_STATE', 'Already cancelled.')
+      if (meeting.status !== 'SCHEDULED') {
+        fail(400, 'INVALID_STATE', 'This meeting has already taken place and cannot be cancelled.')
+      }
       meeting.status = 'CANCELLED'
       return meeting
     }

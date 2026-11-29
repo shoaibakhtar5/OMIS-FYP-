@@ -67,6 +67,7 @@ describe('mock API rules', () => {
         scheduledStart: '2026-11-29T10:00:00+05:00',
         scheduledEnd: '2026-11-29T10:30:00+05:00',
         source: 'UPLOAD',
+        language: 'en',
         participantIds: [],
       },
     })
@@ -172,5 +173,40 @@ describe('mock API: users', () => {
       'login_succeeded',
       'recording_uploaded',
     ])
+  })
+})
+
+describe('mock API: scheduling and cancelling', () => {
+  const base = {
+    title: 'Release checklist',
+    agenda: '',
+    source: 'LIVE' as const,
+    language: 'en' as const,
+    participantIds: ['u-emp'],
+  }
+
+  it('refuses a live meeting in the past', async () => {
+    await login('pm@omis.test', 'password1')
+    await expect(
+      callEndpoint(ENDPOINTS.scheduleMeeting, {
+        input: {
+          ...base,
+          scheduledStart: '2020-01-01T10:00:00+05:00',
+          scheduledEnd: '2020-01-01T11:00:00+05:00',
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'PAST_DATE' })
+  })
+
+  it('explains why a live or ended meeting cannot be cancelled', async () => {
+    await login('pm@omis.test', 'password1')
+    await expect(
+      callEndpoint(ENDPOINTS.cancelMeeting, { params: { id: 'm-4' } }),
+    ).rejects.toMatchObject({ message: 'This meeting is live. End it instead of cancelling it.' })
+    await expect(
+      callEndpoint(ENDPOINTS.cancelMeeting, { params: { id: 'm-1' } }),
+    ).rejects.toMatchObject({ message: /already taken place/ })
+    const cancelled = await callEndpoint(ENDPOINTS.cancelMeeting, { params: { id: 'm-5' } })
+    expect(cancelled.status).toBe('CANCELLED')
   })
 })

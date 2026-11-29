@@ -118,8 +118,8 @@ paths:
     get:
       tags: [Users]
       operationId: listUsers
-      description: Reviewers need the list to invite participants and assign tasks.
-      x-roles: [SUPER_ADMIN, CEO, PROJECT_MANAGER]
+      description: Meeting roles need names for organizers and participants. Same organization only.
+      x-roles: [SUPER_ADMIN, CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
@@ -227,6 +227,7 @@ paths:
     post:
       tags: [Meetings]
       operationId: scheduleMeeting
+      description: A live meeting must start in the future and end after it starts.
       x-roles: [CEO, PROJECT_MANAGER]
       requestBody:
         required: true
@@ -283,7 +284,7 @@ paths:
     post:
       tags: [Meetings]
       operationId: cancelMeeting
-      description: Organizer only, and only while SCHEDULED.
+      description: Organizer only, and only while SCHEDULED. Live or ended meetings return INVALID_STATE.
       x-roles: [CEO, PROJECT_MANAGER]
       responses:
         '200':
@@ -351,7 +352,9 @@ paths:
     post:
       tags: [Meetings]
       operationId: uploadRecording
-      description: Source must be UPLOAD and consentConfirmed must be true.
+      description: >
+        Source must be UPLOAD and consentConfirmed must be true.
+        MP3, WAV, M4A, OGG or WebM, up to 500 MB and 3 hours.
       x-roles: [CEO, PROJECT_MANAGER]
       requestBody:
         required: true
@@ -887,6 +890,7 @@ components:
         - organizerId
         - source
         - status
+        - language
         - joinLink
         - participantIds
         - createdAt
@@ -900,6 +904,7 @@ components:
         organizerId: { $ref: '#/components/schemas/Id' }
         source: { $ref: '#/components/schemas/MeetingSource' }
         status: { $ref: '#/components/schemas/MeetingStatus' }
+        language: { $ref: '#/components/schemas/TranscriptLanguage' }
         joinLink: { type: string, nullable: true, description: Null for uploads }
         participantIds:
           type: array
@@ -916,13 +921,14 @@ components:
               items: { $ref: '#/components/schemas/Meeting' }
     ScheduleMeetingRequest:
       type: object
-      required: [title, agenda, scheduledStart, scheduledEnd, source, participantIds]
+      required: [title, agenda, scheduledStart, scheduledEnd, source, language, participantIds]
       properties:
         title: { type: string }
         agenda: { type: string }
         scheduledStart: { $ref: '#/components/schemas/ISODate' }
         scheduledEnd: { $ref: '#/components/schemas/ISODate' }
         source: { $ref: '#/components/schemas/MeetingSource' }
+        language: { $ref: '#/components/schemas/TranscriptLanguage' }
         participantIds:
           type: array
           items: { $ref: '#/components/schemas/Id' }
@@ -933,6 +939,7 @@ components:
         agenda: { type: string }
         scheduledStart: { $ref: '#/components/schemas/ISODate' }
         scheduledEnd: { $ref: '#/components/schemas/ISODate' }
+        language: { $ref: '#/components/schemas/TranscriptLanguage' }
         participantIds:
           type: array
           items: { $ref: '#/components/schemas/Id' }

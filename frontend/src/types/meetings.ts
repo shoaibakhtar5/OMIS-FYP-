@@ -1,4 +1,5 @@
 import type { Id, ISODate } from './common'
+import type { TranscriptLanguage } from './transcript'
 
 /** How the audio got into OMIS. The two paths are processed differently. */
 export type MeetingSource = 'LIVE' | 'UPLOAD'
@@ -49,6 +50,8 @@ export interface Meeting {
   organizerId: Id
   source: MeetingSource
   status: MeetingStatus
+  /** Main spoken language, a hint for transcription. */
+  language: TranscriptLanguage
   /** Link to the device check page. Null for uploaded recordings. */
   joinLink: string | null
   /** Invited users. Only they can join a live meeting. */
@@ -66,6 +69,8 @@ export interface ScheduleMeetingRequest {
   scheduledStart: ISODate
   scheduledEnd: ISODate
   source: MeetingSource
+  language: TranscriptLanguage
+  /** Invited users. The organizer is added automatically. */
   participantIds: Id[]
 }
 

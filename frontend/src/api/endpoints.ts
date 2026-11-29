@@ -112,8 +112,8 @@ export const ENDPOINTS = {
   listUsers: endpoint<PageQuery, Paginated<User>>({
     method: 'GET',
     path: '/users',
-    access: ['SUPER_ADMIN', ...REVIEWER_ROLES],
-    rule: 'Reviewers need the list to invite participants and assign tasks.',
+    access: ['SUPER_ADMIN', ...MEETING_ROLES],
+    rule: 'Meeting roles need names for organizers and participants. Same organization only.',
   }),
   createUser: endpoint<CreateUserRequest, User>({
     method: 'POST',
@@ -149,6 +149,7 @@ export const ENDPOINTS = {
     method: 'POST',
     path: '/meetings',
     access: REVIEWER_ROLES,
+    rule: 'A live meeting must start in the future and end after it starts.',
   }),
   getMeeting: endpoint<void, Meeting>({
     method: 'GET',
@@ -165,7 +166,7 @@ export const ENDPOINTS = {
     method: 'POST',
     path: '/meetings/{id}/cancel',
     access: REVIEWER_ROLES,
-    rule: 'Organizer only, and only while SCHEDULED.',
+    rule: 'Organizer only, and only while SCHEDULED. Live or ended meetings return INVALID_STATE.',
   }),
   joinMeeting: endpoint<void, JoinMeetingResponse>({
     method: 'POST',
@@ -190,7 +191,7 @@ export const ENDPOINTS = {
     path: '/meetings/{id}/upload',
     access: REVIEWER_ROLES,
     multipart: true,
-    rule: 'Source must be UPLOAD and consentConfirmed must be true.',
+    rule: 'Source must be UPLOAD and consentConfirmed must be true. MP3, WAV, M4A, OGG or WebM, up to 500 MB and 3 hours.',
   }),
   getMeetingStatus: endpoint<void, MeetingStatusResponse>({
     method: 'GET',
