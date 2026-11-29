@@ -26,28 +26,59 @@ describe('AppLayout', () => {
     expect(screen.getByText('CEO')).toBeInTheDocument()
   })
 
-  it('shows task review to a CEO but not to an employee', () => {
-    expect(renderLayout('CEO').getByRole('link', { name: 'Task review' })).toBeInTheDocument()
-  })
+  /** Menu items by role, in order, from SDS Table 51. */
+  const MENUS: [Role, string[]][] = [
+    ['CEO', ['Dashboard', 'Meetings', 'Review queue', 'Search', 'Notifications', 'Profile']],
+    [
+      'PROJECT_MANAGER',
+      [
+        'Dashboard',
+        'Meetings',
+        'Schedule meeting',
+        'Review queue',
+        'My tasks',
+        'Search',
+        'Notifications',
+        'Profile',
+      ],
+    ],
+    [
+      'HR_MANAGER',
+      [
+        'Dashboard',
+        'Meetings',
+        'Schedule meeting',
+        'Review queue',
+        'My tasks',
+        'Search',
+        'Notifications',
+        'Profile',
+      ],
+    ],
+    ['EMPLOYEE', ['Dashboard', 'Meetings', 'My tasks', 'Search', 'Notifications', 'Profile']],
+    [
+      'SUPER_ADMIN',
+      ['Dashboard', 'Users', 'Organization settings', 'Audit log', 'Notifications', 'Profile'],
+    ],
+  ]
 
-  it('hides reviewer and admin links from an employee', () => {
-    const nav = renderLayout('EMPLOYEE')
-    expect(nav.getByRole('link', { name: 'My tasks' })).toBeInTheDocument()
-    expect(nav.queryByRole('link', { name: 'Task review' })).not.toBeInTheDocument()
-    expect(nav.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
-  })
-
-  it.each<Role>(['SUPER_ADMIN', 'HR_MANAGER'])('never shows meeting links to %s', (role) => {
+  it.each(MENUS)('shows the %s menu from the design', (role, expected) => {
     const nav = renderLayout(role)
+    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(expected)
+  })
+
+  it('never shows meeting links to the Super Admin', () => {
+    const nav = renderLayout('SUPER_ADMIN')
     expect(nav.queryByRole('link', { name: 'Meetings' })).not.toBeInTheDocument()
-    expect(nav.queryByRole('link', { name: 'My tasks' })).not.toBeInTheDocument()
+    expect(nav.queryByRole('link', { name: 'Search' })).not.toBeInTheDocument()
   })
 })
 
 describe('homePathForRole', () => {
-  it('sends each role to a page it can see', () => {
-    expect(homePathForRole('EMPLOYEE')).toBe('/dashboard')
-    expect(homePathForRole('HR_MANAGER')).toBe('/participation')
-    expect(homePathForRole('SUPER_ADMIN')).toBe('/admin/users')
-  })
+  it.each<Role>(['CEO', 'EMPLOYEE', 'HR_MANAGER', 'SUPER_ADMIN'])(
+    'sends %s to the dashboard',
+    (role) => {
+      expect(homePathForRole(role)).toBe('/dashboard')
+    },
+  )
 })

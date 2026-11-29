@@ -13,9 +13,23 @@ const ACCESS: [string, string, Role[]][] = [
   ['/admin/users', 'Users', ['SUPER_ADMIN']],
   ['/admin/settings', 'Organization settings', ['SUPER_ADMIN']],
   ['/admin/audit-log', 'Audit log', ['SUPER_ADMIN']],
-  ['/tasks/review', 'Task review', ['CEO', 'PROJECT_MANAGER']],
-  ['/participation', 'Participation', ['HR_MANAGER']],
-  ['/meetings', 'Meetings', ['CEO', 'PROJECT_MANAGER', 'EMPLOYEE', 'MARKETING_MANAGER']],
+  ['/dashboard', 'Dashboard', [...ROLES]],
+  ['/tasks/review', 'Review queue', ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']],
+  [
+    '/meetings/new',
+    'Schedule meeting',
+    ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER'],
+  ],
+  [
+    '/meetings',
+    'Meetings',
+    ['CEO', 'PROJECT_MANAGER', 'EMPLOYEE', 'HR_MANAGER', 'MARKETING_MANAGER'],
+  ],
+  [
+    '/tasks/mine',
+    'My tasks',
+    ['CEO', 'PROJECT_MANAGER', 'EMPLOYEE', 'HR_MANAGER', 'MARKETING_MANAGER'],
+  ],
   ['/profile', 'Profile', [...ROLES]],
 ]
 
@@ -39,12 +53,12 @@ describe('AppRoutes', () => {
 
   it('sends a signed-in user from / to their role home page', () => {
     renderAt('/', MOCK_USERS.HR_MANAGER)
-    expect(screen.getByRole('heading', { name: 'Participation' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
   })
 
   it('shows a page the role is allowed to see', () => {
     renderAt('/tasks/review', MOCK_USERS.PROJECT_MANAGER)
-    expect(screen.getByRole('heading', { name: 'Task review' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Review queue' })).toBeInTheDocument()
   })
 
   it('blocks a page the role is not allowed to see', () => {
@@ -52,8 +66,8 @@ describe('AppRoutes', () => {
     expect(screen.getByRole('heading', { name: 'No access' })).toBeInTheDocument()
   })
 
-  it('keeps meeting content away from HR and Super Admin', () => {
-    renderAt('/meetings/m-1', MOCK_USERS.HR_MANAGER)
+  it('keeps meeting content away from the Super Admin', () => {
+    renderAt('/meetings/m-1', MOCK_USERS.SUPER_ADMIN)
     expect(screen.getByRole('heading', { name: 'No access' })).toBeInTheDocument()
   })
 

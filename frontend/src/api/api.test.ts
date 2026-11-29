@@ -38,9 +38,15 @@ describe('mock API: meetings', () => {
     await expect(getMeeting('m-x')).rejects.toMatchObject({ status: 404 })
   })
 
-  it.each(['hr@omis.test', 'admin@omis.test'])('blocks meeting content for %s', async (email) => {
-    await login(email, 'x')
+  it('blocks meeting content for the Super Admin (BR-07)', async () => {
+    await login('admin@omis.test', 'x')
     await expect(listMeetings()).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' })
+  })
+
+  it('shows HR only the meetings they took part in', async () => {
+    await login('hr@omis.test', 'x')
+    const page = await listMeetings()
+    expect(page.items.every((m) => m.participantIds.includes('u-hr'))).toBe(true)
   })
 })
 

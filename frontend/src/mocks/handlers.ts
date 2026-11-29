@@ -3,7 +3,7 @@ import { ApiRequestError } from '../api/errors'
 import {
   canTransition,
   isRole,
-  REVIEWER_ROLES,
+  MANAGER_ROLES,
   type ApproveTaskRequest,
   type AssignTaskRequest,
   type CreateUserRequest,
@@ -480,7 +480,7 @@ export async function handleMockRequest(
         fail(400, 'INVALID_TRANSITION', `Cannot move a task from ${task.status} to ${next}`)
       }
       // Later status changes: the task owner or a reviewer.
-      if (task.ownerId !== user.id && !REVIEWER_ROLES.includes(user.role)) {
+      if (task.ownerId !== user.id && !MANAGER_ROLES.includes(user.role)) {
         fail(403, 'FORBIDDEN', 'You cannot change this task')
       }
       task.status = next

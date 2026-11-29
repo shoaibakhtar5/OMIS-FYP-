@@ -21,11 +21,25 @@ export const ROLE_LABELS: Record<Role, string> = {
   MARKETING_MANAGER: 'Marketing Manager',
 }
 
-/** Roles that take part in meetings and can read meeting content. */
-export const MEETING_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER', 'EMPLOYEE', 'MARKETING_MANAGER']
+/**
+ * Roles that take part in meetings (SRS Table 15). Everyone except the
+ * Super Admin, who manages the system but never reads meeting content.
+ * Which meetings each user sees is decided per meeting on the server.
+ */
+export const MEETING_ROLES: Role[] = [
+  'CEO',
+  'PROJECT_MANAGER',
+  'EMPLOYEE',
+  'HR_MANAGER',
+  'MARKETING_MANAGER',
+]
 
-/** Roles that can review AI-suggested tasks (meeting organizers and the CEO). */
-export const REVIEWER_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER']
+/**
+ * Manager roles (BR-15): they schedule meetings and become the organizer.
+ * The reviewers of a meeting's tasks are its organizer and the CEO (BR-03),
+ * so these are also the roles that can open the review queue.
+ */
+export const MANAGER_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']
 
 export function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value)

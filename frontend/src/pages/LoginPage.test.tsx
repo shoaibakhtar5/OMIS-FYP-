@@ -25,14 +25,14 @@ describe('LoginPage', () => {
     renderApp('/login')
     fillIn('hr@omis.test', 'password1')
     submit()
-    expect(await screen.findByRole('heading', { name: 'Participation' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
   })
 
   it('returns to the page the user first asked for', async () => {
     renderApp('/tasks/review')
     fillIn('pm@omis.test', 'password1')
     submit()
-    expect(await screen.findByRole('heading', { name: 'Task review' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Review queue' })).toBeInTheDocument()
   })
 
   it('ignores the asked-for page when the role cannot open it', async () => {

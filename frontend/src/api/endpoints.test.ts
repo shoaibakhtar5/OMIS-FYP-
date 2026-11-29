@@ -14,19 +14,17 @@ describe('endpoint list', () => {
     expect(publicNames.sort()).toEqual(['login', 'refresh', 'register'])
   })
 
-  it.each(['SUPER_ADMIN', 'HR_MANAGER'] as const)(
-    'never gives %s access to meeting content',
-    (role) => {
-      const content = all.filter(([, e]) => e.path.startsWith('/meetings') || e.path === '/search')
-      for (const [name, e] of content) {
-        expect(e.access, name).not.toContain(role)
-      }
-    },
-  )
+  it('never gives the Super Admin access to meeting content (BR-07)', () => {
+    const content = all.filter(([, e]) => e.path.startsWith('/meetings') || e.path === '/search')
+    for (const [name, e] of content) {
+      expect(e.access, name).not.toContain('SUPER_ADMIN')
+    }
+  })
 
-  it('keeps task review for reviewers only', () => {
-    expect(ENDPOINTS.approveTask.access).toEqual(['CEO', 'PROJECT_MANAGER'])
-    expect(ENDPOINTS.rejectTask.access).toEqual(['CEO', 'PROJECT_MANAGER'])
+  it('keeps task review for manager roles (organizer or CEO per meeting)', () => {
+    const managers = ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']
+    expect(ENDPOINTS.approveTask.access).toEqual(managers)
+    expect(ENDPOINTS.rejectTask.access).toEqual(managers)
   })
 })
 

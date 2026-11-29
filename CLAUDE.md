@@ -20,7 +20,7 @@ Status flow: live skips Diarizing and Awaiting Speaker Mapping.
 Roles: Super Admin, CEO, Project Manager, Employee, HR Manager, Marketing Manager.
 - Everything is multi-tenant: every query filters by organization id.
 - Super Admin manages the system but cannot read meeting content.
-- HR sees aggregate participation only, never meeting content.
+- HR Manager is a manager role like Marketing Manager: schedules, hosts and reviews own meetings and reads meetings they took part in (SRS Table 15). HR's participation view is aggregated by department and never shows individuals (BR-08).
 - Only invited users can join a meeting; the host ends it; ending starts processing.
 - Transcripts are not edited after creation.
 

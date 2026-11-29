@@ -1,6 +1,6 @@
 import {
   MEETING_ROLES,
-  REVIEWER_ROLES,
+  MANAGER_ROLES,
   ROLES,
   type ApproveTaskRequest,
   type AssignTaskRequest,
@@ -148,7 +148,7 @@ export const ENDPOINTS = {
   scheduleMeeting: endpoint<ScheduleMeetingRequest, Meeting>({
     method: 'POST',
     path: '/meetings',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'A live meeting must start in the future and end after it starts.',
   }),
   getMeeting: endpoint<void, Meeting>({
@@ -159,13 +159,13 @@ export const ENDPOINTS = {
   updateMeeting: endpoint<UpdateMeetingRequest, Meeting>({
     method: 'PATCH',
     path: '/meetings/{id}',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'Organizer only, and only while SCHEDULED.',
   }),
   cancelMeeting: endpoint<void, Meeting>({
     method: 'POST',
     path: '/meetings/{id}/cancel',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'Organizer only, and only while SCHEDULED. Live or ended meetings return INVALID_STATE.',
   }),
   joinMeeting: endpoint<void, JoinMeetingResponse>({
@@ -177,19 +177,19 @@ export const ENDPOINTS = {
   startMeeting: endpoint<void, Meeting>({
     method: 'POST',
     path: '/meetings/{id}/start',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'Organizer (host) only. SCHEDULED -> LIVE.',
   }),
   endMeeting: endpoint<void, Meeting>({
     method: 'POST',
     path: '/meetings/{id}/end',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'Host only. LIVE -> RECORDED, then processing starts.',
   }),
   uploadRecording: endpoint<UploadRecordingRequest, Recording>({
     method: 'POST',
     path: '/meetings/{id}/upload',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     multipart: true,
     rule: 'Source must be UPLOAD and consentConfirmed must be true. MP3, WAV, M4A, OGG or WebM, up to 500 MB and 3 hours.',
   }),
@@ -208,13 +208,13 @@ export const ENDPOINTS = {
   getSpeakerMapping: endpoint<void, SpeakerMapping[]>({
     method: 'GET',
     path: '/meetings/{id}/speaker-mapping',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'Uploaded recordings only.',
   }),
   saveSpeakerMapping: endpoint<SpeakerMappingRequest, SpeakerMapping[]>({
     method: 'PUT',
     path: '/meetings/{id}/speaker-mapping',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'Uploads only, while AWAITING_SPEAKER_MAPPING. Moves the meeting to ANALYZING.',
   }),
   getAnalysis: endpoint<void, MeetingAnalysis>({
@@ -238,13 +238,13 @@ export const ENDPOINTS = {
   approveTask: endpoint<ApproveTaskRequest, Task>({
     method: 'POST',
     path: '/tasks/{id}/approve',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'SUGGESTED -> APPROVED. Sets reviewedBy.',
   }),
   rejectTask: endpoint<RejectTaskRequest, Task>({
     method: 'POST',
     path: '/tasks/{id}/reject',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'SUGGESTED -> REJECTED. Sets reviewedBy.',
   }),
   updateTaskStatus: endpoint<UpdateTaskStatusRequest, Task>({
@@ -256,7 +256,7 @@ export const ENDPOINTS = {
   assignTask: endpoint<AssignTaskRequest, Task>({
     method: 'PATCH',
     path: '/tasks/{id}/assign',
-    access: REVIEWER_ROLES,
+    access: MANAGER_ROLES,
     rule: 'Only APPROVED or IN_PROGRESS tasks.',
   }),
 

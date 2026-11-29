@@ -2,7 +2,7 @@ import type { ComponentType } from 'react'
 import AuditLogPage from '../pages/admin/AuditLogPage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
-import { MEETING_ROLES, REVIEWER_ROLES, ROLES, type Role } from '../types'
+import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
 
 export interface AppRoute {
   path: string
@@ -25,8 +25,9 @@ export const APP_ROUTES: AppRoute[] = [
   {
     path: '/dashboard',
     title: 'Dashboard',
-    description: 'Role-based overview: upcoming meetings, pending reviews and open tasks.',
-    roles: MEETING_ROLES,
+    description:
+      'Role-based overview (SRS Table 17): meetings, reviews, tasks and, for HR, aggregate participation.',
+    roles: [...ROLES],
     workPackage: 'A-04',
   },
   {
@@ -40,14 +41,14 @@ export const APP_ROUTES: AppRoute[] = [
     path: '/meetings/new',
     title: 'Schedule meeting',
     description: 'Form to schedule a live meeting and invite participants.',
-    roles: REVIEWER_ROLES,
+    roles: MANAGER_ROLES,
     workPackage: 'A-03',
   },
   {
     path: '/meetings/upload',
     title: 'Upload recording',
     description: 'Upload a recorded meeting file for transcription and diarization.',
-    roles: REVIEWER_ROLES,
+    roles: MANAGER_ROLES,
     workPackage: 'A-03',
   },
   {
@@ -61,7 +62,7 @@ export const APP_ROUTES: AppRoute[] = [
     path: '/meetings/:meetingId/speakers',
     title: 'Speaker mapping',
     description: 'Match anonymous speaker labels to real users. Uploaded recordings only.',
-    roles: REVIEWER_ROLES,
+    roles: MANAGER_ROLES,
     workPackage: 'A-04',
   },
   {
@@ -80,9 +81,10 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/tasks/review',
-    title: 'Task review',
-    description: 'Approve, reject or reassign AI-suggested tasks from meetings.',
-    roles: REVIEWER_ROLES,
+    title: 'Review queue',
+    description:
+      'Approve, edit, reassign or reject suggested tasks of the meetings you may review.',
+    roles: MANAGER_ROLES,
     workPackage: 'A-04',
   },
   {
@@ -93,11 +95,19 @@ export const APP_ROUTES: AppRoute[] = [
     workPackage: 'A-04',
   },
   {
-    path: '/participation',
-    title: 'Participation',
-    description: 'Aggregate meeting participation for HR. No meeting content is shown.',
-    roles: ['HR_MANAGER'],
-    workPackage: 'A-04',
+    path: '/search',
+    title: 'Search',
+    description:
+      'Keyword search over meetings, decisions, risks, tasks and transcripts (Extended).',
+    roles: MEETING_ROLES,
+    workPackage: 'A-06',
+  },
+  {
+    path: '/notifications',
+    title: 'Notifications',
+    description: 'Assigned tasks, meeting changes and pending reviews (Extended).',
+    roles: [...ROLES],
+    workPackage: 'A-06',
   },
   {
     path: '/admin/users',

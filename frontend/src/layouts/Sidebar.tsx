@@ -26,8 +26,8 @@ export default function Sidebar({ role, open, onNavigate }: SidebarProps) {
 
       <nav aria-label="Main" className={styles.nav}>
         {sections.map((section) => (
-          <div key={section.title} className={styles.navSection}>
-            <p className={styles.navTitle}>{section.title}</p>
+          <div key={section.title ?? 'main'} className={styles.navSection}>
+            {section.title && <p className={styles.navTitle}>{section.title}</p>}
             <ul>
               {section.items.map((item) => (
                 <li key={item.path}>
