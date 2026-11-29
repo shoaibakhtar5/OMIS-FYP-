@@ -1,0 +1,133 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { login, logout } from '../api/auth'
+import { callEndpoint } from '../api/client'
+import { ENDPOINTS } from '../api/endpoints'
+import { TASK_STATUS_LABELS, type TaskStatus } from '../types'
+import { MOCK_MEETINGS, MOCK_TASKS, MOCK_TRANSCRIPTS } from './data'
+import { mockSettings, resetMockData } from './handlers'
+import { MOCK_ORG_ID } from './users'
+
+beforeEach(() => {
+  mockSettings.delayMs = 0
+  resetMockData()
+  logout()
+})
+
+describe('mock data', () => {
+  const orgMeetings = MOCK_MEETINGS.filter((m) => m.orgId === MOCK_ORG_ID)
+
+  it('has six meetings with both sources and different statuses', () => {
+    expect(orgMeetings).toHaveLength(6)
+    expect(new Set(orgMeetings.map((m) => m.source))).toEqual(new Set(['LIVE', 'UPLOAD']))
+    expect(new Set(orgMeetings.map((m) => m.status)).size).toBeGreaterThanOrEqual(5)
+  })
+
+  it('has transcripts in English, Urdu and mixed', () => {
+    const languages = Object.values(MOCK_TRANSCRIPTS).flatMap((s) => s.map((x) => x.language))
+    expect(new Set(languages)).toEqual(new Set(['en', 'ur', 'mixed']))
+  })
+
+  it('uses user ids for live speakers and labels for uploads', () => {
+    for (const [meetingId, segments] of Object.entries(MOCK_TRANSCRIPTS)) {
+      const source = MOCK_MEETINGS.find((m) => m.id === meetingId)?.source
+      for (const segment of segments) {
+        if (source === 'LIVE') expect(segment.speakerUserId).toBeDefined()
+        else expect(segment.speakerLabel).toMatch(/^SPEAKER_\d+$/)
+      }
+    }
+  })
+
+  it('has a task in every status', () => {
+    const statuses = new Set(MOCK_TASKS.map((t) => t.status))
+    for (const status of Object.keys(TASK_STATUS_LABELS) as TaskStatus[]) {
+      expect(statuses).toContain(status)
+    }
+  })
+})
+
+describe('mock API rules', () => {
+  it('only lets invited users join a live meeting', async () => {
+    await login('marketing@omis.test', 'x')
+    // m-4 is live but Usman (marketing) is not invited.
+    await expect(
+      callEndpoint(ENDPOINTS.joinMeeting, { params: { id: 'm-4' } }),
+    ).rejects.toMatchObject({ status: 404 })
+    logout()
+    await login('employee@omis.test', 'x')
+    const join = await callEndpoint(ENDPOINTS.joinMeeting, { params: { id: 'm-4' } })
+    expect(join.token).toContain('m-4')
+  })
+
+  it('refuses an upload without consent', async () => {
+    await login('ceo@omis.test', 'x')
+    const meeting = await callEndpoint(ENDPOINTS.scheduleMeeting, {
+      input: {
+        title: 'Recorded supplier call',
+        agenda: '',
+        scheduledStart: '2026-11-29T10:00:00+05:00',
+        scheduledEnd: '2026-11-29T10:30:00+05:00',
+        source: 'UPLOAD',
+        participantIds: [],
+      },
+    })
+    const file = new File(['audio'], 'call.mp3')
+    await expect(
+      callEndpoint(ENDPOINTS.uploadRecording, {
+        params: { id: meeting.id },
+        input: { file, consentConfirmed: false },
+      }),
+    ).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' })
+    await callEndpoint(ENDPOINTS.uploadRecording, {
+      params: { id: meeting.id },
+      input: { file, consentConfirmed: true },
+    })
+    const status = await callEndpoint(ENDPOINTS.getMeetingStatus, { params: { id: meeting.id } })
+    expect(status.status).toBe('UPLOADED')
+  })
+
+  it('only maps speakers for uploads, then starts analysis', async () => {
+    await login('ceo@omis.test', 'x')
+    await expect(
+      callEndpoint(ENDPOINTS.getSpeakerMapping, { params: { id: 'm-1' } }),
+    ).rejects.toMatchObject({ code: 'LIVE_MEETING' })
+
+    await callEndpoint(ENDPOINTS.saveSpeakerMapping, {
+      params: { id: 'm-2' },
+      input: {
+        mappings: [
+          { label: 'SPEAKER_00', userId: 'u-ceo', markUnknown: false },
+          { label: 'SPEAKER_01', userId: null, markUnknown: true },
+          { label: 'SPEAKER_02', userId: 'u-mkt', markUnknown: false },
+        ],
+      },
+    })
+    const meeting = await callEndpoint(ENDPOINTS.getMeeting, { params: { id: 'm-2' } })
+    expect(meeting.status).toBe('ANALYZING')
+    const transcript = await callEndpoint(ENDPOINTS.getTranscript, { params: { id: 'm-2' } })
+    expect(transcript.segments[0].speakerUserId).toBe('u-ceo')
+  })
+
+  it('gives HR counts only, and blocks other dashboards', async () => {
+    await login('hr@omis.test', 'x')
+    const summary = await callEndpoint(ENDPOINTS.getDashboard, { params: { role: 'hr' } })
+    expect(Object.keys(summary).sort()).toEqual([
+      'averageAttendanceRate',
+      'byUser',
+      'periodEnd',
+      'periodStart',
+      'totalMeetings',
+    ])
+    await expect(
+      callEndpoint(ENDPOINTS.getDashboard, { params: { role: 'ceo' } }),
+    ).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('keeps the audit log for the Super Admin', async () => {
+    await login('admin@omis.test', 'x')
+    const page = await callEndpoint(ENDPOINTS.getAuditLog, { input: {} })
+    expect(page.total).toBeGreaterThan(0)
+    logout()
+    await login('ceo@omis.test', 'x')
+    await expect(callEndpoint(ENDPOINTS.getAuditLog)).rejects.toMatchObject({ status: 403 })
+  })
+})
