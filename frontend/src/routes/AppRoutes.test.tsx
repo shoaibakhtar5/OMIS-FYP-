@@ -19,7 +19,7 @@ function renderAt(path: string, user: User | null) {
 describe('AppRoutes', () => {
   it('sends a signed-out visitor to the login page', () => {
     renderAt('/meetings', null)
-    expect(screen.getByRole('heading', { name: 'Sign in to OMIS' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 
   it('sends a signed-in user from / to their role home page', () => {
