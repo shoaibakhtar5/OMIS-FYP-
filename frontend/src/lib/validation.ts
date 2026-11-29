@@ -1,4 +1,4 @@
-import { isRole } from '../types'
+import { isRole, RETENTION_MAX_DAYS } from '../types'
 
 /*
   Form validation used by the auth and admin screens.
@@ -115,16 +115,14 @@ export interface SettingsForm {
   consentText: string
 }
 
-export const MAX_RETENTION_DAYS = 3650
-
 export function validateSettings(form: SettingsForm): FormErrors<keyof SettingsForm> {
   const days = form.retentionDays.trim()
   return {
     organizationName: form.organizationName.trim() ? undefined : 'Enter the organization name.',
     retentionDays: !/^\d+$/.test(days)
       ? 'Enter a whole number of days (0 or more).'
-      : Number(days) > MAX_RETENTION_DAYS
-        ? `Keep recordings for at most ${MAX_RETENTION_DAYS} days (10 years).`
+      : Number(days) > RETENTION_MAX_DAYS
+        ? `Enter a number of days from 0 to ${RETENTION_MAX_DAYS}.`
         : undefined,
     consentText:
       form.consentText.trim().length >= 20

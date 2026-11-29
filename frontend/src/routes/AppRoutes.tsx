@@ -3,9 +3,11 @@ import { useCurrentUser } from '../hooks/useCurrentUser'
 import AppLayout from '../layouts/AppLayout'
 import { homePathForRole } from '../layouts/navigation'
 import ErrorPage from '../pages/ErrorPage'
+import ForgotPasswordPage from '../pages/ForgotPasswordPage'
 import LoginPage from '../pages/LoginPage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import RegisterPage from '../pages/RegisterPage'
+import ResetPasswordPage from '../pages/ResetPasswordPage'
 import RequireRole from './RequireRole'
 import RoleSwitcher from './RoleSwitcher'
 import { APP_ROUTES } from './routeTable'
@@ -37,6 +39,8 @@ export default function AppRoutes() {
       <Route path="/" element={<HomeRedirect />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       <Route
         element={

@@ -96,7 +96,8 @@ describe('validateSettings', () => {
   })
 
   it('caps retention and requires a real consent text', () => {
-    expect(validateSettings({ ...valid, retentionDays: '4000' }).retentionDays).toMatch(/at most/)
+    expect(validateSettings({ ...valid, retentionDays: '366' }).retentionDays).toMatch(/0 to 365/)
+    expect(validateSettings({ ...valid, retentionDays: '365' }).retentionDays).toBeUndefined()
     expect(validateSettings({ ...valid, consentText: 'OK' }).consentText).toBeDefined()
   })
 })

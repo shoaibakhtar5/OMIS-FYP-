@@ -52,7 +52,6 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<FormErrors<keyof LoginForm>>({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [showReset, setShowReset] = useState(false)
 
   // Already signed in (e.g. restored session): go straight to the app.
   if (!checking && user && !submitting) {
@@ -139,21 +138,11 @@ export default function LoginPage() {
               />
               <div className={styles.passwordRow}>
                 <span>{errors.password ? '' : 'At least 8 characters'}</span>
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => setShowReset((shown) => !shown)}
-                >
+                <Link to="/forgot-password" className={styles.linkButton}>
                   Forgot password?
-                </button>
+                </Link>
               </div>
             </div>
-            {showReset && (
-              <Notice tone="info">
-                Ask your Super Admin to send you a new invitation link. It lets you set a new
-                password.
-              </Notice>
-            )}
 
             <Checkbox
               label="Keep me signed in on this device"
