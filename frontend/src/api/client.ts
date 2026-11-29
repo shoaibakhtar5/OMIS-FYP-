@@ -22,7 +22,7 @@ import {
 
 export interface RequestOptions {
   method?: HttpMethod
-  /** Plain objects are sent as JSON, FormData as multipart. */
+  /** Plain objects are sent as JSON; a Blob is sent as raw bytes (upload chunks). */
   body?: unknown
 }
 
@@ -49,16 +49,17 @@ export function createApiClient({ useMocks, baseUrl, fetchFn = fetch }: ApiClien
     const { method = 'GET', body } = options
     if (useMocks) return (await handleMockRequest(method, path, body, token)) as T
 
-    const isForm = body instanceof FormData
+    const isBinary = body instanceof Blob
     const headers: Record<string, string> = { Accept: 'application/json' }
-    // For FormData the browser sets the multipart Content-Type with its boundary.
-    if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
+    if (body !== undefined) {
+      headers['Content-Type'] = isBinary ? 'application/octet-stream' : 'application/json'
+    }
     if (token) headers.Authorization = `Bearer ${token}`
 
     const response = await fetchFn(`${baseUrl}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      body: body === undefined ? undefined : isBinary ? body : JSON.stringify(body),
     })
 
     if (!response.ok) {
@@ -67,7 +68,7 @@ export function createApiClient({ useMocks, baseUrl, fetchFn = fetch }: ApiClien
       // accepted too so framework errors still show a readable message.
       const code = data?.code ?? 'HTTP_' + response.status
       const message = data?.message ?? data?.detail ?? response.statusText
-      throw new ApiRequestError(response.status, String(code), String(message))
+      throw new ApiRequestError(response.status, String(code), String(message), data?.details)
     }
 
     if (response.status === 204) return undefined as T
@@ -145,14 +146,6 @@ export interface CallOptions<Req> {
   input?: Req
 }
 
-function toFormData(input: object): FormData {
-  const form = new FormData()
-  for (const [key, value] of Object.entries(input)) {
-    form.append(key, value instanceof Blob ? value : String(value))
-  }
-  return form
-}
-
 /**
  * Calls one endpoint from ENDPOINTS with the right method, path and types.
  * Example: callEndpoint(ENDPOINTS.getMeeting, { params: { id } })
@@ -167,8 +160,5 @@ export function callEndpoint<E extends Endpoint<unknown, unknown>>(
     return apiRequest<ResponseOf<E>>(path + buildQuery(input ?? undefined))
   }
 
-  // Mock mode keeps the plain object so the fake backend can read the fields.
-  const body =
-    endpoint.multipart && input && !USE_MOCKS ? toFormData(input as object) : (input ?? undefined)
-  return apiRequest<ResponseOf<E>>(path, { method: endpoint.method, body })
+  return apiRequest<ResponseOf<E>>(path, { method: endpoint.method, body: input ?? undefined })
 }

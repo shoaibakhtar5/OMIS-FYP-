@@ -1,43 +1,56 @@
-import type { Id, ISODate } from './common'
+import type { Id, ISODate, PageQuery, UserRef } from './common'
 import type { TranscriptLanguage } from './transcript'
 
-/** How the audio got into OMIS. The two paths are processed differently. */
-export type MeetingSource = 'LIVE' | 'UPLOAD'
-
 /*
-  Meeting status.
-  Live:   SCHEDULED -> LIVE -> RECORDED -> TRANSCRIBING -> ANALYZING -> COMPLETED
-  Upload: UPLOADED -> TRANSCRIBING -> DIARIZING -> AWAITING_SPEAKER_MAPPING
-          -> ANALYZING -> COMPLETED
-  Live meetings skip DIARIZING and AWAITING_SPEAKER_MAPPING because each
-  participant has their own audio track. Any processing step can end in
-  FAILED; a scheduled meeting can be CANCELLED.
+  Two separate statuses (SDS DD-12):
+  - MeetingStatus is the meeting's own life cycle.
+  - ProcessingStatus belongs to the recording (SRS Figure 3, FR-MM-11):
+    Live:   RECORDED -> QUEUED -> TRANSCRIBING -> ANALYZING -> READY
+    Upload: UPLOADED -> QUEUED -> TRANSCRIBING -> DIARIZING
+            -> AWAITING_SPEAKER_MAPPING -> ANALYZING -> READY
+    Any stage can end in FAILED; the organizer can retry.
 */
-export type MeetingStatus =
-  | 'SCHEDULED'
-  | 'LIVE'
-  | 'RECORDED'
+export type MeetingStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED'
+
+export const MEETING_STATUS_LABELS: Record<MeetingStatus, string> = {
+  SCHEDULED: 'Scheduled',
+  IN_PROGRESS: 'In progress',
+  ENDED: 'Ended',
+  CANCELLED: 'Cancelled',
+}
+
+export type RecordingSource = 'LIVE' | 'UPLOAD'
+
+export type ProcessingStatus =
   | 'UPLOADED'
+  | 'RECORDED'
+  | 'QUEUED'
   | 'TRANSCRIBING'
   | 'DIARIZING'
   | 'AWAITING_SPEAKER_MAPPING'
   | 'ANALYZING'
-  | 'COMPLETED'
+  | 'READY'
   | 'FAILED'
-  | 'CANCELLED'
 
-export const MEETING_STATUS_LABELS: Record<MeetingStatus, string> = {
-  SCHEDULED: 'Scheduled',
-  LIVE: 'Live',
-  RECORDED: 'Recorded',
+export const PROCESSING_STATUS_LABELS: Record<ProcessingStatus, string> = {
   UPLOADED: 'Uploaded',
+  RECORDED: 'Recorded',
+  QUEUED: 'Queued',
   TRANSCRIBING: 'Transcribing',
   DIARIZING: 'Diarizing',
   AWAITING_SPEAKER_MAPPING: 'Awaiting speaker mapping',
   ANALYZING: 'Analyzing',
-  COMPLETED: 'Completed',
+  READY: 'Ready',
   FAILED: 'Failed',
-  CANCELLED: 'Cancelled',
+}
+
+/** The part of a recording shown with every meeting. */
+export interface RecordingSummary {
+  id: Id
+  source: RecordingSource
+  status: ProcessingStatus
+  /** Stage that failed, e.g. "transcribe", when status is FAILED. */
+  failedStage: string | null
 }
 
 export interface Meeting {
@@ -46,87 +59,146 @@ export interface Meeting {
   title: string
   agenda: string
   scheduledStart: ISODate
-  scheduledEnd: ISODate
-  organizerId: Id
-  source: MeetingSource
-  status: MeetingStatus
-  /** Main spoken language, a hint for transcription. */
+  expectedMinutes: number
+  /** Primary language, used by transcription (FR-SP-03). */
   language: TranscriptLanguage
-  /** Link to the device check page. Null for uploaded recordings. */
-  joinLink: string | null
-  /** Invited users. Only they can join a live meeting. */
-  participantIds: Id[]
+  status: MeetingStatus
+  /** Exactly one organizer, the user who scheduled it (BR-12). */
+  organizer: UserRef
+  /** Invited users, organizer included. Only they can join (BR-17). */
+  participants: UserRef[]
+  /** Link to the device check page of the meeting room. */
+  joinLink: string
+  startedAt: ISODate | null
+  endedAt: ISODate | null
+  /** Null until the meeting is recorded (live) or a file is uploaded. */
+  recording: RecordingSummary | null
   createdAt: ISODate
 }
 
-/**
- * Creates a meeting. For an uploaded recording use source "UPLOAD", then
- * send the file to POST /meetings/{id}/upload.
- */
+export interface MeetingQuery extends PageQuery {
+  status?: MeetingStatus
+  /** Text search in the title. */
+  q?: string
+  /** Meetings starting at or after / before these times. */
+  from?: ISODate
+  to?: ISODate
+}
+
+/** UC-07. The date must be in the future; at least one participant besides the organizer. */
 export interface ScheduleMeetingRequest {
   title: string
-  agenda: string
+  agenda?: string
   scheduledStart: ISODate
-  scheduledEnd: ISODate
-  source: MeetingSource
+  expectedMinutes: number
   language: TranscriptLanguage
-  /** Invited users. The organizer is added automatically. */
   participantIds: Id[]
 }
 
-/** Only scheduled meetings can be edited. */
-export type UpdateMeetingRequest = Partial<Omit<ScheduleMeetingRequest, 'source'>>
+/**
+ * UC-08. Before the meeting starts every field can change. Once it has
+ * started or has a recording only title and agenda can, plus the
+ * participants of an uploaded recording (FR-MM-02).
+ */
+export type UpdateMeetingRequest = Partial<ScheduleMeetingRequest>
 
-/** Someone who joined a live meeting, with their own recorded track. */
-export interface Participant {
-  userId: Id
-  joinedAt: ISODate | null
-  leftAt: ISODate | null
-  /** Recorded audio track of this participant (live meetings only). */
-  trackFile: string | null
-}
+/** Formats and limits of uploaded recordings (FR-MM-07). */
+export const RECORDING_FORMATS = ['mp3', 'wav', 'm4a', 'ogg', 'webm'] as const
+export type RecordingFormat = (typeof RECORDING_FORMATS)[number]
+export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+export const MAX_RECORDING_SECONDS = 3 * 60 * 60
+
+/** Most people in a live meeting at the same time (FR-MM-24, TBC). */
+export const MAX_LIVE_PARTICIPANTS = 10
 
 export interface Recording {
   id: Id
   meetingId: Id
-  source: MeetingSource
-  /** One file per participant for live meetings, one mixed file for uploads. */
-  files: string[]
-  durationSec: number
-  /** The uploader confirmed that everyone agreed to be recorded. */
+  source: RecordingSource
+  status: ProcessingStatus
+  failedStage: string | null
+  errorMessage: string | null
+  /** Uploads only. */
+  originalName: string | null
+  format: RecordingFormat | null
+  sizeBytes: number | null
+  durationSeconds: number | null
+  /** Organizer's consent confirmation for an upload (BR-05). */
+  consentConfirmedAt: ISODate | null
+  /** A track or the upload is incomplete. */
+  incomplete: boolean
+  /** The files were deleted; transcript, analysis and tasks are kept. */
+  fileDeleted: boolean
+  createdAt: ISODate
+}
+
+/** EP-17: start an upload. Consent must be confirmed first (BR-05). */
+export interface CreateUploadSessionRequest {
+  fileName: string
+  sizeBytes: number
+  format: RecordingFormat
+  /** Must be true. */
   consentConfirmed: boolean
 }
 
-/** Fields of the multipart form sent to POST /meetings/{id}/upload. */
-export interface UploadRecordingRequest {
-  file: File
-  /** Must be true; the server rejects the upload otherwise. */
-  consentConfirmed: boolean
+/** The file is sent in numbered chunks of `chunkSizeBytes` (SDS DD-10). */
+export interface UploadSession {
+  recordingId: Id
+  chunkSizeBytes: number
+  totalChunks: number
 }
 
-/** Returned by POST /meetings/{id}/join: a short-lived token for the live room. */
-export interface JoinMeetingResponse {
-  token: string
-  /** Address of the live media server. */
-  serverUrl: string
-  expiresAt: ISODate
-}
-
-/** Returned by GET /meetings/{id}/status, polled while a meeting is processed. */
-export interface MeetingStatusResponse {
+/** EP-20, polled every few seconds while a status page is open (CI-07). */
+export interface RecordingStatusResponse {
+  recordingId: Id
   meetingId: Id
-  status: MeetingStatus
-  /** Set when status is FAILED. */
-  error: string | null
+  source: RecordingSource
+  status: ProcessingStatus
+  failedStage: string | null
+  errorMessage: string | null
   updatedAt: ISODate
 }
 
-/** One hit from GET /search (Extended scope). */
-export interface SearchResult {
-  type: 'MEETING' | 'TASK'
-  id: Id
+/** EP-23: time-limited link to play a recording (NFR-SEC-08). */
+export interface PlaybackUrl {
+  url: string
+  expiresAt: ISODate
+}
+
+/** EP-38: the host acknowledges the recording notice before starting. */
+export interface StartMeetingRequest {
+  noticeAcknowledged: boolean
+}
+
+/** EP-39: an invited participant asks for a join token. */
+export interface JoinTokenRequest {
+  noticeAcknowledged: boolean
+  /** Enter without a microphone: no track is recorded (UC-23 4.c). */
+  listener?: boolean
+}
+
+/** Short-lived token for one participant and one meeting (NFR-SEC-16). */
+export interface JoinToken {
+  token: string
+  /** Address of the RTC server (secure WebSocket). */
+  serverUrl: string
+  expiresAt: ISODate
+  listener: boolean
+}
+
+export interface RoomParticipant {
+  user: UserRef
+  muted: boolean
+  speaking: boolean
+  listener: boolean
+  joinedAt: ISODate
+}
+
+/** EP-41: who is in the room now (UI-12). */
+export interface RoomState {
   meetingId: Id
-  title: string
-  /** Short text around the match. */
-  snippet: string
+  status: MeetingStatus
+  startedAt: ISODate | null
+  participants: RoomParticipant[]
+  maxParticipants: number
 }

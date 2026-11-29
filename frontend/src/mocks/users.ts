@@ -8,6 +8,9 @@ export const MOCK_ORGANIZATION: Organization = {
   name: 'Nexora Technologies',
 }
 
+/** Mock logins accept any password except this one, which always fails (lockout tests). */
+export const MOCK_WRONG_PASSWORD = 'wrong-password'
+
 function user(
   id: string,
   name: string,
@@ -23,9 +26,9 @@ function user(
     email,
     role,
     department,
-    active: true,
-    invitationPending: false,
-    createdAt: '2026-09-01T09:00:00+05:00',
+    status: 'ACTIVE',
+    createdAt: '2026-09-01T04:00:00Z',
+    lastLoginAt: null,
     ...extra,
   }
 }
@@ -49,10 +52,10 @@ export const MOCK_USERS: Record<Role, User> = {
 /** More users so the user table shows the Invited and Deactivated states. */
 export const MOCK_EXTRA_USERS: User[] = [
   user('u-areeba', 'Areeba Shah', 'areeba@omis.test', 'EMPLOYEE', 'Engineering', {
-    invitationPending: true,
-    createdAt: '2026-11-27T10:00:00+05:00',
+    status: 'INVITED',
+    createdAt: '2026-11-27T05:00:00Z',
   }),
   user('u-omar', 'Omar Farooq', 'omar@omis.test', 'EMPLOYEE', 'Engineering', {
-    active: false,
+    status: 'DEACTIVATED',
   }),
 ]

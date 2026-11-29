@@ -9,9 +9,19 @@ describe('endpoint list', () => {
     expect(new Set(keys).size).toBe(keys.length)
   })
 
-  it('only leaves login, register and refresh public', () => {
+  it('leaves only the public endpoints of Appendix F open', () => {
     const publicNames = all.filter(([, e]) => e.access === 'PUBLIC').map(([name]) => name)
-    expect(publicNames.sort()).toEqual(['login', 'refresh', 'register'])
+    expect(publicNames.sort()).toEqual([
+      'confirmPasswordReset',
+      'login',
+      'refresh',
+      'registerOrganization',
+      'requestPasswordReset',
+    ])
+  })
+
+  it('keeps every endpoint under its Appendix F id', () => {
+    for (const [name, e] of all) expect(e.ep, name).toMatch(/^EP-(0[1-9]|[1-3]\d|4[01])$/)
   })
 
   it('never gives the Super Admin access to meeting content (BR-07)', () => {

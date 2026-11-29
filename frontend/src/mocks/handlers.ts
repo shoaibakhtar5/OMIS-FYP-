@@ -3,56 +3,97 @@ import { ApiRequestError } from '../api/errors'
 import {
   canTransition,
   isRole,
-  MANAGER_ROLES,
+  MAX_LIVE_PARTICIPANTS,
+  MAX_UPLOAD_BYTES,
+  RECORDING_FORMATS,
+  RETENTION_MAX_DAYS,
   type ApproveTaskRequest,
-  type AssignTaskRequest,
+  type AuditEvent,
+  type CreateTaskRequest,
+  type CreateUploadSessionRequest,
   type CreateUserRequest,
+  type EditTaskRequest,
   type Meeting,
   type OrgSettings,
   type Paginated,
-  type RegisterRequest,
+  type ProcessingStatus,
+  type Recording,
+  type RecordingStatusResponse,
+  type RegisterOrganizationRequest,
   type ScheduleMeetingRequest,
+  type SearchResult,
+  type SearchResultType,
   type SpeakerMappingRequest,
   type Task,
+  type TaskHistoryEntry,
   type TaskStatus,
   type UpdateMeetingRequest,
+  type UpdateProfileRequest,
   type UpdateUserRequest,
   type User,
 } from '../types'
-import { buildDashboard, DASHBOARD_KIND_BY_ROLE, MOCK_NOW } from './dashboards'
+import { buildDashboard } from './dashboards'
 import {
   MOCK_ANALYSES,
-  MOCK_AUDIT_LOG,
+  MOCK_ATTENDANCE,
+  MOCK_AUDIT_EVENTS,
   MOCK_MEETINGS,
-  MOCK_PARTICIPANTS,
+  MOCK_NOTIFICATIONS,
   MOCK_RECORDINGS,
   MOCK_SETTINGS,
   MOCK_SPEAKER_MAPPINGS,
+  MOCK_TASK_HISTORY,
   MOCK_TASKS,
   MOCK_TRANSCRIPTS,
 } from './data'
-import { MOCK_EXTRA_USERS, MOCK_USERS } from './users'
+import type { MeetingRecord, TaskRecord } from './records'
+import { MOCK_EXTRA_USERS, MOCK_USERS, MOCK_WRONG_PASSWORD } from './users'
 
 /*
   Fake backend used when VITE_USE_MOCKS is not "false".
-  It copies the rules the real server must enforce, so screens behave
-  realistically: tokens, organization filtering, role checks, meeting states
-  and task transitions. Data lives in memory and resets on page reload.
+  It answers every endpoint of SRS Appendix F and copies the rules the real
+  server must enforce: tokens, organization filtering, the role-permission
+  matrix (Table 15), meeting states, consent, task transitions (Table 16).
+  Data lives in memory and resets on page reload.
 */
 
 /** Artificial delay so loading states are visible. Tests set it to 0. */
 export const mockSettings = { delayMs: 300 }
 
+const LOCK_AFTER_FAILURES = 5
+const LOCK_MINUTES = 15
+const CHUNK_SIZE = 5 * 1024 * 1024
+const START_EARLY_MINUTES = 10
+
+interface UploadSessionRecord {
+  recordingId: string
+  meetingId: string
+  fileName: string
+  sizeBytes: number
+  format: Recording['format']
+  totalChunks: number
+  received: number[]
+}
+
 function freshDb() {
   return structuredClone({
     users: [...Object.values(MOCK_USERS), ...MOCK_EXTRA_USERS],
-    auditLog: MOCK_AUDIT_LOG,
     meetings: MOCK_MEETINGS,
-    tasks: MOCK_TASKS,
-    participants: MOCK_PARTICIPANTS,
+    attendance: MOCK_ATTENDANCE,
     recordings: MOCK_RECORDINGS,
+    transcripts: MOCK_TRANSCRIPTS,
     mappings: MOCK_SPEAKER_MAPPINGS,
+    analyses: MOCK_ANALYSES,
+    tasks: MOCK_TASKS,
+    history: MOCK_TASK_HISTORY,
+    audit: MOCK_AUDIT_EVENTS,
+    notifications: MOCK_NOTIFICATIONS,
     settings: MOCK_SETTINGS,
+    uploads: [] as UploadSessionRecord[],
+    failedLogins: {} as Record<string, { count: number; lockedUntil: string | null }>,
+    usedResetTokens: [] as string[],
+    /** Recordings that move one stage per status poll (new uploads, ended meetings). */
+    simulated: [] as string[],
   })
 }
 
@@ -64,14 +105,21 @@ export function resetMockData() {
   db = freshDb()
 }
 
-function fail(status: number, code: string, message: string): never {
-  throw new ApiRequestError(status, code, message)
+function fail(
+  status: number,
+  code: string,
+  message: string,
+  details?: Record<string, unknown>,
+): never {
+  throw new ApiRequestError(status, code, message, details)
 }
 
 function newId(prefix: string) {
   nextId += 1
   return `${prefix}-${nextId}`
 }
+
+const now = () => new Date().toISOString()
 
 function tokensFor(user: User) {
   return {
@@ -83,8 +131,8 @@ function tokensFor(user: User) {
 
 function userFromToken(token: string | null): User {
   const id = token?.startsWith('mock-access-') ? token.slice('mock-access-'.length) : null
-  const user = db.users.find((candidate) => candidate.id === id && candidate.active)
-  if (!user) fail(401, 'UNAUTHORIZED', 'Not signed in')
+  const user = db.users.find((candidate) => candidate.id === id && candidate.status === 'ACTIVE')
+  if (!user) fail(401, 'UNAUTHORIZED', 'Your session has ended. Log in again.')
   return user
 }
 
@@ -92,7 +140,7 @@ function userFromToken(token: string | null): User {
 function requireAccess(user: User, name: EndpointName) {
   const { access } = ENDPOINTS[name]
   if (access !== 'PUBLIC' && !access.includes(user.role)) {
-    fail(403, 'FORBIDDEN', 'Your role cannot do this')
+    fail(403, 'FORBIDDEN', 'Your role cannot do this.')
   }
 }
 
@@ -103,63 +151,281 @@ function paginate<T>(items: T[], query: URLSearchParams): Paginated<T> {
   return { items: items.slice(start, start + pageSize), total: items.length, page, pageSize }
 }
 
-/** Meetings the user may see: CEO sees all in the org, others only their own. */
-function visibleMeetings(user: User): Meeting[] {
-  return db.meetings.filter(
-    (m) =>
-      m.orgId === user.orgId &&
-      (user.role === 'CEO' || m.organizerId === user.id || m.participantIds.includes(user.id)),
+function audit(
+  actor: User | null,
+  action: string,
+  objectType: string,
+  objectLabel: string,
+  objectId: string | null = null,
+) {
+  const event: AuditEvent = {
+    id: newId('a'),
+    actorId: actor?.id ?? null,
+    actorName: actor?.name ?? null,
+    action,
+    objectType,
+    objectId,
+    objectLabel,
+    createdAt: now(),
+  }
+  db.audit.unshift(event)
+}
+
+function notify(
+  userId: string,
+  type: (typeof db.notifications)[number]['type'],
+  message: string,
+  meetingId: string | null,
+) {
+  db.notifications.unshift({
+    id: newId('n'),
+    userId,
+    type,
+    message,
+    meetingId,
+    readAt: null,
+    createdAt: now(),
+  })
+}
+
+// ---------------------------------------------------------------- views
+
+function userRef(id: string) {
+  return { id, name: db.users.find((u) => u.id === id)?.name ?? 'Unknown user' }
+}
+
+function recordingOf(meetingId: string) {
+  return db.recordings.find((r) => r.meetingId === meetingId) ?? null
+}
+
+function meetingView(m: MeetingRecord): Meeting {
+  const rec = recordingOf(m.id)
+  return {
+    id: m.id,
+    orgId: m.orgId,
+    title: m.title,
+    agenda: m.agenda,
+    scheduledStart: m.scheduledStart,
+    expectedMinutes: m.expectedMinutes,
+    language: m.language,
+    status: m.status,
+    organizer: userRef(m.organizerId),
+    participants: m.participantIds.map(userRef),
+    joinLink: `/meetings/${m.id}/join`,
+    startedAt: m.startedAt,
+    endedAt: m.endedAt,
+    recording: rec
+      ? { id: rec.id, source: rec.source, status: rec.status, failedStage: rec.failedStage }
+      : null,
+    createdAt: m.createdAt,
+  }
+}
+
+function taskView(t: TaskRecord): Task {
+  return {
+    ...t,
+    meetingTitle: db.meetings.find((m) => m.id === t.meetingId)?.title ?? '',
+    ownerName: t.ownerId ? userRef(t.ownerId).name : null,
+  }
+}
+
+function statusView(rec: Recording): RecordingStatusResponse {
+  return {
+    recordingId: rec.id,
+    meetingId: rec.meetingId,
+    source: rec.source,
+    status: rec.status,
+    failedStage: rec.failedStage,
+    errorMessage: rec.errorMessage,
+    updatedAt: now(),
+  }
+}
+
+// ---------------------------------------------------------------- permissions (Table 15)
+
+function canView(user: User, m: MeetingRecord) {
+  return (
+    m.orgId === user.orgId &&
+    (user.role === 'CEO' || m.organizerId === user.id || m.participantIds.includes(user.id))
   )
 }
 
-function findMeeting(user: User, id: string): Meeting {
-  const meeting = visibleMeetings(user).find((m) => m.id === id)
-  if (!meeting) fail(404, 'NOT_FOUND', 'Meeting not found')
-  return meeting
+/** Organizer or CEO (BR-03). */
+function canReview(user: User, m: MeetingRecord) {
+  return m.orgId === user.orgId && (user.role === 'CEO' || m.organizerId === user.id)
 }
 
-function requireOrganizer(user: User, meeting: Meeting) {
-  if (meeting.organizerId !== user.id) {
-    fail(403, 'FORBIDDEN', 'Only the organizer can do this')
+function findMeeting(user: User, id: string): MeetingRecord {
+  const m = db.meetings.find((x) => x.id === id && x.orgId === user.orgId)
+  if (!m) fail(404, 'NOT_FOUND', 'This meeting does not exist.')
+  if (!canView(user, m)) fail(403, 'NO_ACCESS', 'You do not have access to this meeting.')
+  return m
+}
+
+function requireOrganizer(user: User, m: MeetingRecord) {
+  if (m.organizerId !== user.id) {
+    fail(403, 'ORGANIZER_ONLY', 'Only the organizer of this meeting can do this.')
   }
 }
 
-function requireStatus(meeting: Meeting, ...allowed: Meeting['status'][]) {
-  if (!allowed.includes(meeting.status)) {
-    fail(400, 'INVALID_STATE', `Not allowed while the meeting is ${meeting.status}`)
+function findRecording(user: User, id: string) {
+  const rec = db.recordings.find((r) => r.id === id)
+  if (!rec) fail(404, 'NOT_FOUND', 'This recording does not exist.')
+  return { rec, meeting: findMeeting(user, rec.meetingId) }
+}
+
+function findTask(user: User, id: string) {
+  const t = db.tasks.find((x) => x.id === id && x.orgId === user.orgId)
+  if (!t) fail(404, 'NOT_FOUND', 'This task does not exist.')
+  const meeting = db.meetings.find((m) => m.id === t.meetingId)!
+  return { t, meeting }
+}
+
+function requireReviewer(user: User, m: MeetingRecord) {
+  if (!canReview(user, m)) {
+    fail(403, 'NOT_REVIEWER', "Only the meeting's organizer or the CEO can review its tasks.")
   }
 }
 
-function findTask(user: User, id: string): Task {
-  const task = db.tasks.find((t) => t.id === id && t.orgId === user.orgId)
-  if (!task) fail(404, 'NOT_FOUND', 'Task not found')
-  return task
+/** An owner must be an active user of the organization (BR-11). */
+function requireActiveOwner(user: User, ownerId: string) {
+  const owner = db.users.find((u) => u.id === ownerId && u.orgId === user.orgId)
+  if (!owner || owner.status !== 'ACTIVE') {
+    fail(400, 'OWNER_NOT_ACTIVE', 'Choose an active user of your organization as the owner.')
+  }
+  return owner
 }
 
-/** Records an admin action, newest first, like the server's audit log. */
-function audit(actor: User, action: string, target: string) {
-  db.auditLog.unshift({ id: newId('a'), actorId: actor.id, action, target, at: MOCK_NOW })
+function addHistory(
+  t: TaskRecord,
+  user: User | null,
+  action: TaskHistoryEntry['action'],
+  oldValues: Record<string, unknown>,
+  newValues: Record<string, unknown>,
+) {
+  db.history.push({
+    id: newId('h'),
+    taskId: t.id,
+    userId: user?.id ?? null,
+    userName: user?.name ?? null,
+    action,
+    oldValues,
+    newValues,
+    at: now(),
+  })
+  t.updatedAt = now()
 }
 
-function findOrgUser(user: User, id: string): User {
-  const found = db.users.find((u) => u.id === id && u.orgId === user.orgId)
-  if (!found) fail(404, 'NOT_FOUND', 'User not found')
-  return found
+/** Next processing stage (SRS Figure 3). Waits at Awaiting Speaker Mapping. */
+function nextStatus(rec: Recording): ProcessingStatus {
+  switch (rec.status) {
+    case 'UPLOADED':
+    case 'RECORDED':
+      return 'QUEUED'
+    case 'QUEUED':
+      return 'TRANSCRIBING'
+    case 'TRANSCRIBING':
+      return rec.source === 'UPLOAD' ? 'DIARIZING' : 'ANALYZING'
+    case 'DIARIZING':
+      return 'AWAITING_SPEAKER_MAPPING'
+    case 'ANALYZING':
+      return 'READY'
+    default:
+      return rec.status
+  }
 }
 
-/** Finds which contract endpoint a request is for, and its path parameters. */
+function advance(rec: Recording) {
+  if (!db.simulated.includes(rec.id)) return
+  const before = rec.status
+  rec.status = nextStatus(rec)
+  if (
+    rec.status !== before &&
+    (rec.status === 'READY' || rec.status === 'AWAITING_SPEAKER_MAPPING')
+  ) {
+    const m = db.meetings.find((x) => x.id === rec.meetingId)
+    if (m)
+      notify(
+        m.organizerId,
+        'PROCESSING_FINISHED',
+        'A recording has finished a processing step.',
+        m.id,
+      )
+  }
+}
+
+// ---------------------------------------------------------------- routing
+
+/** Finds which contract endpoint a request is for; literal paths win over {params}. */
 function matchEndpoint(method: string, path: string) {
+  let best: { name: EndpointName; params: Record<string, string>; score: number } | null = null
   for (const [name, endpoint] of Object.entries(ENDPOINTS)) {
     if (endpoint.method !== method) continue
     const pattern = new RegExp('^' + endpoint.path.replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$')
     const match = pattern.exec(path)
-    if (match) return { name: name as EndpointName, params: match.groups ?? {} }
+    if (!match) continue
+    const score = (endpoint.path.match(/\{/g) ?? []).length
+    if (!best || score < best.score) {
+      best = { name: name as EndpointName, params: match.groups ?? {}, score }
+    }
   }
-  return null
+  return best
 }
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function login(body: unknown) {
+  const { email = '', password = '' } = (body ?? {}) as { email?: string; password?: string }
+  const key = email.toLowerCase()
+  const lock = db.failedLogins[key]
+  if (lock?.lockedUntil && new Date(lock.lockedUntil) > new Date()) {
+    fail(
+      423,
+      'ACCOUNT_LOCKED',
+      'This account is locked for a few minutes after too many failed attempts.',
+      {
+        lockedUntil: lock.lockedUntil,
+      },
+    )
+  }
+  const user = db.users.find((candidate) => candidate.email.toLowerCase() === key)
+  if (user?.status === 'DEACTIVATED' && password !== MOCK_WRONG_PASSWORD) {
+    fail(403, 'ACCOUNT_INACTIVE', 'This account is not active. Contact your administrator.')
+  }
+  if (!user || !password || password === MOCK_WRONG_PASSWORD || user.status !== 'ACTIVE') {
+    const entry = (db.failedLogins[key] ??= { count: 0, lockedUntil: null })
+    entry.count += 1
+    audit(null, 'login_failed', 'user', email)
+    if (entry.count >= LOCK_AFTER_FAILURES) {
+      entry.lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString()
+      entry.count = 0
+      fail(
+        423,
+        'ACCOUNT_LOCKED',
+        'This account is locked for 15 minutes after five failed attempts.',
+        {
+          lockedUntil: entry.lockedUntil,
+        },
+      )
+    }
+    // Same message whether the address or the password was wrong (FR-UM-03).
+    fail(401, 'INVALID_CREDENTIALS', 'Incorrect e-mail or password.')
+  }
+  delete db.failedLogins[key]
+  user.lastLoginAt = now()
+  audit(user, 'login_succeeded', 'user', '-')
+  return tokensFor(user)
+}
+
+function passwordLinkFor(target: User) {
+  return {
+    link: `/reset-password?token=mock-reset-${target.id}`,
+    expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+    // Mock mode has no e-mail service: the Super Admin passes the link on.
+    emailSent: false,
+  }
 }
 
 export async function handleMockRequest(
@@ -179,21 +445,13 @@ export async function handleMockRequest(
 
   // ---- Public endpoints
   switch (name) {
-    case 'login': {
-      // Any password works for the mock users (e.g. ceo@omis.test).
-      const { email, password } = (body ?? {}) as { email?: string; password?: string }
-      const user = db.users.find((candidate) => candidate.email === email)
-      // Same message for every failure so the form does not reveal which accounts exist.
-      if (!user || !password || !user.active || user.invitationPending) {
-        fail(401, 'INVALID_CREDENTIALS', 'Wrong e-mail address or password')
-      }
-      return tokensFor(user)
-    }
+    case 'login':
+      return login(body)
 
-    case 'register': {
-      const input = body as RegisterRequest
-      if (db.users.some((u) => u.email === input.email)) {
-        fail(409, 'EMAIL_TAKEN', 'This email is already registered')
+    case 'registerOrganization': {
+      const input = body as RegisterOrganizationRequest
+      if (db.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) {
+        fail(409, 'EMAIL_TAKEN', 'An account with this e-mail address already exists.')
       }
       const user: User = {
         id: newId('u'),
@@ -202,9 +460,9 @@ export async function handleMockRequest(
         email: input.email,
         role: 'SUPER_ADMIN',
         department: null,
-        active: true,
-        invitationPending: false,
-        createdAt: MOCK_NOW,
+        status: 'ACTIVE',
+        createdAt: now(),
+        lastLoginAt: now(),
       }
       db.users.push(user)
       return tokensFor(user)
@@ -213,35 +471,49 @@ export async function handleMockRequest(
     case 'refresh': {
       const { refreshToken } = (body ?? {}) as { refreshToken?: string }
       const userId = refreshToken?.replace('mock-refresh-', '')
-      const user = db.users.find((u) => u.id === userId && u.active)
-      if (!user) fail(401, 'UNAUTHORIZED', 'Refresh token is not valid')
+      const user = db.users.find((u) => u.id === userId && u.status === 'ACTIVE')
+      if (!user) fail(401, 'UNAUTHORIZED', 'Your session has ended. Log in again.')
       return tokensFor(user)
+    }
+
+    case 'requestPasswordReset':
+      // Neutral: the same answer whether or not the address exists (FR-UM-06).
+      return undefined
+
+    case 'confirmPasswordReset': {
+      const input = body as { token?: string; password?: string }
+      const target = db.users.find((u) => input.token === `mock-reset-${u.id}`)
+      if (!target || db.usedResetTokens.includes(input.token ?? '')) {
+        fail(400, 'LINK_INVALID', 'This link is no longer valid. Ask for a new one.')
+      }
+      const pw = input.password ?? ''
+      if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
+        fail(400, 'WEAK_PASSWORD', 'Use at least 8 characters with a letter and a digit.')
+      }
+      db.usedResetTokens.push(input.token!)
+      if (target.status === 'INVITED') target.status = 'ACTIVE'
+      return undefined
     }
   }
 
   // ---- Everything else needs a signed-in user with the right role
   const user = userFromToken(token)
   requireAccess(user, name)
+  const orgUsers = () => db.users.filter((u) => u.orgId === user.orgId)
 
   switch (name) {
     case 'logout':
       return undefined
 
-    case 'me':
-      return user
-
-    // ---- Users
+    // ---- Users and organization
     case 'listUsers':
-      return paginate(
-        db.users.filter((u) => u.orgId === user.orgId),
-        query,
-      )
+      return paginate(orgUsers(), query)
 
     case 'createUser': {
       const input = body as CreateUserRequest
-      if (!isRole(input.role)) fail(400, 'VALIDATION', 'Unknown role')
-      if (db.users.some((u) => u.email === input.email)) {
-        fail(409, 'EMAIL_TAKEN', 'This email is already registered')
+      if (!isRole(input.role)) fail(400, 'VALIDATION', 'Choose a role.')
+      if (db.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) {
+        fail(409, 'EMAIL_TAKEN', 'A user with this e-mail address already exists.')
       }
       const created: User = {
         id: newId('u'),
@@ -250,311 +522,75 @@ export async function handleMockRequest(
         email: input.email,
         role: input.role,
         department: input.department ?? null,
-        active: true,
-        invitationPending: true,
-        createdAt: MOCK_NOW,
+        status: 'INVITED',
+        createdAt: now(),
+        lastLoginAt: null,
       }
       db.users.push(created)
-      audit(user, 'user_invited', created.name)
-      return created
+      audit(user, 'user_invited', 'user', created.name, created.id)
+      return { user: created, passwordLink: passwordLinkFor(created) }
     }
 
     case 'updateUser': {
-      const target = findOrgUser(user, id)
+      const target = orgUsers().find((u) => u.id === id)
+      if (!target) fail(404, 'NOT_FOUND', 'This user does not exist.')
       const changes = body as UpdateUserRequest
-      if (changes.role && changes.role !== target.role) audit(user, 'role_changed', target.name)
+      const losesAdmin =
+        target.role === 'SUPER_ADMIN' &&
+        target.status === 'ACTIVE' &&
+        ((changes.role && changes.role !== 'SUPER_ADMIN') || changes.status === 'DEACTIVATED')
+      const activeAdmins = orgUsers().filter(
+        (u) => u.role === 'SUPER_ADMIN' && u.status === 'ACTIVE',
+      )
+      if (losesAdmin && activeAdmins.length <= 1) {
+        fail(400, 'LAST_SUPER_ADMIN', 'An organization must have at least one active Super Admin.')
+      }
+      if (changes.role && changes.role !== target.role) {
+        audit(user, 'role_changed', 'user', target.name, target.id)
+      }
+      if (changes.status && changes.status !== target.status) {
+        if (target.status === 'INVITED' && changes.status === 'ACTIVE') {
+          fail(400, 'INVITATION_PENDING', 'This user becomes active after setting a password.')
+        }
+        audit(
+          user,
+          changes.status === 'DEACTIVATED' ? 'user_deactivated' : 'user_reactivated',
+          'user',
+          target.name,
+          target.id,
+        )
+      }
       return Object.assign(target, changes)
     }
 
-    case 'deactivateUser': {
-      const target = findOrgUser(user, id)
-      if (target.id === user.id) fail(400, 'SELF_DEACTIVATION', 'You cannot deactivate yourself')
-      target.active = false
-      audit(user, 'user_deactivated', target.name)
-      return target
+    case 'issuePasswordLink': {
+      const target = orgUsers().find((u) => u.id === id)
+      if (!target) fail(404, 'NOT_FOUND', 'This user does not exist.')
+      audit(user, 'password_link_issued', 'user', target.name, target.id)
+      return passwordLinkFor(target)
     }
 
-    case 'reactivateUser': {
-      const target = findOrgUser(user, id)
-      target.active = true
-      audit(user, 'user_reactivated', target.name)
-      return target
-    }
+    case 'userDirectory':
+      return orgUsers()
+        .filter((u) => u.status === 'ACTIVE')
+        .map(({ id: userId, name: userName, role, department }) => ({
+          id: userId,
+          name: userName,
+          role,
+          department,
+        }))
 
-    // ---- Meetings
-    case 'listMeetings':
-      return paginate(visibleMeetings(user), query)
+    case 'getProfile':
+      return user
 
-    case 'scheduleMeeting': {
-      const input = body as ScheduleMeetingRequest
-      if (!input.title?.trim()) fail(400, 'VALIDATION', 'Enter a title')
-      if (new Date(input.scheduledEnd) <= new Date(input.scheduledStart)) {
-        fail(400, 'VALIDATION', 'The meeting must end after it starts')
+    case 'updateProfile': {
+      const input = body as UpdateProfileRequest
+      if (input.newPassword && !input.currentPassword) {
+        fail(400, 'CURRENT_PASSWORD_REQUIRED', 'Enter your current password to set a new one.')
       }
-      if (input.source === 'LIVE' && new Date(input.scheduledStart).getTime() < Date.now()) {
-        fail(400, 'PAST_DATE', 'A live meeting cannot be scheduled in the past')
-      }
-      for (const participantId of input.participantIds) findOrgUser(user, participantId)
-      const meetingId = newId('m')
-      const created: Meeting = {
-        ...input,
-        id: meetingId,
-        orgId: user.orgId,
-        organizerId: user.id,
-        status: 'SCHEDULED',
-        joinLink: input.source === 'LIVE' ? `/meetings/${meetingId}/join` : null,
-        participantIds: [...new Set([user.id, ...input.participantIds])],
-        createdAt: MOCK_NOW,
-      }
-      db.meetings.push(created)
-      return created
-    }
-
-    case 'getMeeting':
-      return findMeeting(user, id)
-
-    case 'updateMeeting': {
-      const meeting = findMeeting(user, id)
-      requireOrganizer(user, meeting)
-      requireStatus(meeting, 'SCHEDULED')
-      return Object.assign(meeting, body as UpdateMeetingRequest)
-    }
-
-    case 'cancelMeeting': {
-      const meeting = findMeeting(user, id)
-      requireOrganizer(user, meeting)
-      if (meeting.status === 'LIVE') {
-        fail(400, 'INVALID_STATE', 'This meeting is live. End it instead of cancelling it.')
-      }
-      if (meeting.status === 'CANCELLED') fail(400, 'INVALID_STATE', 'Already cancelled.')
-      if (meeting.status !== 'SCHEDULED') {
-        fail(400, 'INVALID_STATE', 'This meeting has already taken place and cannot be cancelled.')
-      }
-      meeting.status = 'CANCELLED'
-      return meeting
-    }
-
-    case 'startMeeting': {
-      const meeting = findMeeting(user, id)
-      requireOrganizer(user, meeting)
-      if (meeting.source !== 'LIVE') fail(400, 'INVALID_STATE', 'Uploads cannot be started')
-      requireStatus(meeting, 'SCHEDULED')
-      meeting.status = 'LIVE'
-      return meeting
-    }
-
-    case 'endMeeting': {
-      const meeting = findMeeting(user, id)
-      requireOrganizer(user, meeting)
-      requireStatus(meeting, 'LIVE')
-      // The real server now starts processing (TRANSCRIBING, then ANALYZING).
-      meeting.status = 'RECORDED'
-      return meeting
-    }
-
-    case 'joinMeeting': {
-      const meeting = findMeeting(user, id)
-      if (!meeting.participantIds.includes(user.id)) {
-        fail(403, 'NOT_INVITED', 'Only invited users can join this meeting')
-      }
-      requireStatus(meeting, 'LIVE')
-      return {
-        token: `mock-join-${meeting.id}-${user.id}`,
-        serverUrl: 'wss://live.omis.test',
-        expiresAt: '2026-11-29T12:10:00+05:00',
-      }
-    }
-
-    case 'uploadRecording': {
-      const meeting = findMeeting(user, id)
-      const { consentConfirmed } = (body ?? {}) as { consentConfirmed?: boolean | string }
-      if (meeting.source !== 'UPLOAD') fail(400, 'INVALID_STATE', 'This is a live meeting')
-      if (consentConfirmed !== true && consentConfirmed !== 'true') {
-        fail(400, 'CONSENT_REQUIRED', 'Confirm that everyone agreed to be recorded')
-      }
-      requireStatus(meeting, 'SCHEDULED', 'FAILED')
-      meeting.status = 'UPLOADED'
-      const recording = {
-        id: newId('r'),
-        meetingId: meeting.id,
-        source: 'UPLOAD' as const,
-        files: [`uploads/${meeting.id}/recording`],
-        durationSec: 0,
-        consentConfirmed: true,
-      }
-      db.recordings.push(recording)
-      return recording
-    }
-
-    case 'getMeetingStatus': {
-      const meeting = findMeeting(user, id)
-      return {
-        meetingId: meeting.id,
-        status: meeting.status,
-        error: meeting.status === 'FAILED' ? 'Processing failed' : null,
-        updatedAt: MOCK_NOW,
-      }
-    }
-
-    // ---- Transcript and analysis
-    case 'getTranscript': {
-      const meeting = findMeeting(user, id)
-      const segments = MOCK_TRANSCRIPTS[meeting.id]
-      if (!segments) fail(404, 'NOT_READY', 'The transcript is not ready yet')
-      // Fill in mapped speakers for uploads.
-      const mappings = db.mappings[meeting.id] ?? []
-      return {
-        meetingId: meeting.id,
-        segments: segments.map((s) => {
-          const mapped = mappings.find((m) => m.label === s.speakerLabel)?.userId
-          return mapped ? { ...s, speakerUserId: mapped } : s
-        }),
-      }
-    }
-
-    case 'getSpeakerMapping': {
-      const meeting = findMeeting(user, id)
-      if (meeting.source !== 'UPLOAD') fail(400, 'LIVE_MEETING', 'Live meetings need no mapping')
-      return db.mappings[meeting.id] ?? []
-    }
-
-    case 'saveSpeakerMapping': {
-      const meeting = findMeeting(user, id)
-      if (meeting.source !== 'UPLOAD') fail(400, 'LIVE_MEETING', 'Live meetings need no mapping')
-      requireStatus(meeting, 'AWAITING_SPEAKER_MAPPING')
-      const { mappings } = body as SpeakerMappingRequest
-      for (const mapping of mappings) {
-        if (mapping.userId) findOrgUser(user, mapping.userId)
-      }
-      db.mappings[meeting.id] = mappings
-      meeting.status = 'ANALYZING'
-      return mappings
-    }
-
-    case 'getAnalysis': {
-      const analysis = MOCK_ANALYSES[findMeeting(user, id).id]
-      if (!analysis) fail(404, 'NOT_READY', 'The analysis is not ready yet')
-      return analysis
-    }
-
-    // ---- Tasks
-    case 'listTasks': {
-      const status = query.get('status')
-      const mine = query.get('mine') === 'true'
-      const visible = db.tasks.filter(
-        (task) =>
-          task.orgId === user.orgId &&
-          (!status || task.status === status) &&
-          (!mine || task.ownerId === user.id),
-      )
-      return paginate(visible, query)
-    }
-
-    case 'listMeetingTasks': {
-      const meeting = findMeeting(user, id)
-      return db.tasks.filter((t) => t.meetingId === meeting.id)
-    }
-
-    case 'approveTask':
-    case 'rejectTask': {
-      const task = findTask(user, id)
-      if (task.status !== 'SUGGESTED') {
-        fail(400, 'INVALID_TRANSITION', 'Only suggested tasks can be reviewed')
-      }
-      if (name === 'approveTask') {
-        const changes = (body ?? {}) as ApproveTaskRequest
-        if (changes.ownerId) findOrgUser(user, changes.ownerId)
-        if (changes.ownerId !== undefined) task.ownerId = changes.ownerId
-        if (changes.dueDate !== undefined) task.dueDate = changes.dueDate
-      }
-      task.status = name === 'approveTask' ? 'APPROVED' : 'REJECTED'
-      task.reviewedBy = user.id
-      return task
-    }
-
-    case 'updateTaskStatus': {
-      const task = findTask(user, id)
-      const next = (body as { status?: TaskStatus } | undefined)?.status
-      // Suggested tasks go through approve/reject, never through this endpoint.
-      if (task.status === 'SUGGESTED' || !next || !canTransition(task.status, next)) {
-        fail(400, 'INVALID_TRANSITION', `Cannot move a task from ${task.status} to ${next}`)
-      }
-      // Later status changes: the task owner or a reviewer.
-      if (task.ownerId !== user.id && !MANAGER_ROLES.includes(user.role)) {
-        fail(403, 'FORBIDDEN', 'You cannot change this task')
-      }
-      task.status = next
-      return task
-    }
-
-    case 'assignTask': {
-      const task = findTask(user, id)
-      if (task.status !== 'APPROVED' && task.status !== 'IN_PROGRESS') {
-        fail(400, 'INVALID_STATE', 'Only approved or in-progress tasks can be reassigned')
-      }
-      const { ownerId, dueDate } = body as AssignTaskRequest
-      task.ownerId = findOrgUser(user, ownerId).id
-      if (dueDate !== undefined) task.dueDate = dueDate
-      return task
-    }
-
-    // ---- Dashboards, search, admin
-    case 'getDashboard': {
-      const kind = DASHBOARD_KIND_BY_ROLE[user.role]
-      if (!kind || params.role !== kind) fail(403, 'FORBIDDEN', 'This is not your dashboard')
-      const orgMeetings = db.meetings.filter((m) => m.orgId === user.orgId)
-      return buildDashboard(kind, {
-        user,
-        users: db.users.filter((u) => u.orgId === user.orgId),
-        meetings: user.role === 'CEO' || kind === 'hr' ? orgMeetings : visibleMeetings(user),
-        tasks: db.tasks.filter((t) => t.orgId === user.orgId),
-        participants: db.participants,
-      })
-    }
-
-    case 'search': {
-      const q = (query.get('q') ?? '').toLowerCase()
-      if (!q) fail(400, 'VALIDATION', 'Search text is required')
-      const meetings = visibleMeetings(user)
-      const meetingIds = new Set(meetings.map((m) => m.id))
-      return [
-        ...meetings
-          .filter((m) => `${m.title} ${m.agenda}`.toLowerCase().includes(q))
-          .map((m) => ({
-            type: 'MEETING' as const,
-            id: m.id,
-            meetingId: m.id,
-            title: m.title,
-            snippet: m.agenda,
-          })),
-        ...db.tasks
-          .filter((t) => meetingIds.has(t.meetingId) && t.title.toLowerCase().includes(q))
-          .map((t) => ({
-            type: 'TASK' as const,
-            id: t.id,
-            meetingId: t.meetingId,
-            title: t.title,
-            snippet: t.description,
-          })),
-      ]
-    }
-
-    case 'getAuditLog': {
-      const actorId = query.get('actorId')
-      const action = query.get('action')
-      const since = query.get('since')
-      // Unknown actors (failed logins) belong to the demo organization here.
-      const orgUserIds = new Set(db.users.filter((u) => u.orgId === user.orgId).map((u) => u.id))
-      return paginate(
-        db.auditLog.filter(
-          (entry) =>
-            (entry.actorId === null || orgUserIds.has(entry.actorId)) &&
-            (!actorId || entry.actorId === actorId) &&
-            (!action || entry.action === action) &&
-            (!since || new Date(entry.at) >= new Date(since)),
-        ),
-        query,
-      )
+      if (input.name !== undefined) user.name = input.name
+      if (input.department !== undefined) user.department = input.department
+      return user
     }
 
     case 'getSettings':
@@ -562,15 +598,781 @@ export async function handleMockRequest(
 
     case 'updateSettings': {
       const input = body as OrgSettings
-      if (!Number.isInteger(input.retentionDays) || input.retentionDays < 0) {
-        fail(400, 'VALIDATION', 'Retention must be 0 or more whole days')
+      if (
+        !Number.isInteger(input.retentionDays) ||
+        input.retentionDays < 0 ||
+        input.retentionDays > RETENTION_MAX_DAYS
+      ) {
+        fail(400, 'VALIDATION', 'Retention must be a whole number of days from 0 to 365.')
       }
-      if (!input.organizationName.trim()) fail(400, 'VALIDATION', 'Organization name is required')
+      if (!input.organizationName.trim()) fail(400, 'VALIDATION', 'Organization name is required.')
       if (input.retentionDays !== db.settings.retentionDays) {
-        audit(user, 'settings_changed', 'Retention')
+        audit(user, 'settings_changed', 'organization', 'Retention')
       }
       db.settings = input
       return input
+    }
+
+    case 'listAuditEvents': {
+      const from = query.get('from')
+      const to = query.get('to')
+      const actorId = query.get('actorId')
+      const action = query.get('action')
+      const ids = new Set(orgUsers().map((u) => u.id))
+      return paginate(
+        db.audit.filter(
+          (e) =>
+            (e.actorId === null || ids.has(e.actorId)) &&
+            (!from || new Date(e.createdAt) >= new Date(from)) &&
+            (!to || new Date(e.createdAt) <= new Date(to)) &&
+            (!actorId || e.actorId === actorId) &&
+            (!action || e.action === action),
+        ),
+        query,
+      )
+    }
+
+    // ---- Meetings
+    case 'scheduleMeeting': {
+      const input = body as ScheduleMeetingRequest
+      if (!input.title?.trim()) fail(400, 'VALIDATION', 'Enter a title.')
+      if (new Date(input.scheduledStart).getTime() < Date.now()) {
+        fail(400, 'PAST_DATE', 'Choose a date and time in the future.')
+      }
+      const others = input.participantIds.filter((pid) => pid !== user.id)
+      if (others.length === 0) {
+        fail(400, 'NO_PARTICIPANTS', 'Add at least one participant besides yourself.')
+      }
+      for (const pid of others) {
+        const p = orgUsers().find((u) => u.id === pid)
+        if (!p || p.status !== 'ACTIVE')
+          fail(400, 'VALIDATION', 'Participants must be active users of your organization.')
+      }
+      const created: MeetingRecord = {
+        id: newId('m'),
+        orgId: user.orgId,
+        title: input.title.trim(),
+        agenda: input.agenda ?? '',
+        scheduledStart: input.scheduledStart,
+        expectedMinutes: input.expectedMinutes,
+        language: input.language,
+        status: 'SCHEDULED',
+        organizerId: user.id,
+        participantIds: [user.id, ...others],
+        startedAt: null,
+        endedAt: null,
+        createdAt: now(),
+      }
+      db.meetings.push(created)
+      for (const pid of others)
+        notify(pid, 'MEETING_SCHEDULED', 'You were invited to a meeting.', created.id)
+      return meetingView(created)
+    }
+
+    case 'listMeetings': {
+      const status = query.get('status')
+      const q = (query.get('q') ?? '').toLowerCase()
+      const from = query.get('from')
+      const to = query.get('to')
+      const visible = db.meetings
+        .filter((m) => canView(user, m))
+        .filter(
+          (m) =>
+            (!status || m.status === status) &&
+            (!q || m.title.toLowerCase().includes(q)) &&
+            (!from || new Date(m.scheduledStart) >= new Date(from)) &&
+            (!to || new Date(m.scheduledStart) < new Date(to)),
+        )
+        .sort((a, b) => b.scheduledStart.localeCompare(a.scheduledStart))
+      return paginate(visible.map(meetingView), query)
+    }
+
+    case 'getMeeting':
+      return meetingView(findMeeting(user, id))
+
+    case 'updateMeeting': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      const changes = body as UpdateMeetingRequest
+      const started = m.status !== 'SCHEDULED' || !!recordingOf(m.id)
+      if (started) {
+        const allowed = new Set([
+          'title',
+          'agenda',
+          ...(recordingOf(m.id)?.source === 'UPLOAD' ? ['participantIds'] : []),
+        ])
+        const blocked = Object.keys(changes).filter((key) => !allowed.has(key))
+        if (blocked.length) {
+          fail(
+            400,
+            'INVALID_STATE',
+            'After a meeting has started only the title and agenda can change.',
+          )
+        }
+      } else if (
+        changes.scheduledStart &&
+        new Date(changes.scheduledStart).getTime() < Date.now()
+      ) {
+        fail(400, 'PAST_DATE', 'Choose a date and time in the future.')
+      }
+      Object.assign(m, changes)
+      if (changes.participantIds)
+        m.participantIds = [
+          m.organizerId,
+          ...changes.participantIds.filter((p) => p !== m.organizerId),
+        ]
+      for (const pid of m.participantIds)
+        if (pid !== user.id)
+          notify(pid, 'MEETING_CHANGED', 'A meeting you are invited to was changed.', m.id)
+      return meetingView(m)
+    }
+
+    case 'cancelMeeting': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      if (m.status === 'IN_PROGRESS') {
+        fail(
+          400,
+          'INVALID_STATE',
+          'This meeting is live. End it from the meeting room instead of cancelling it.',
+        )
+      }
+      if (m.status === 'CANCELLED') fail(400, 'INVALID_STATE', 'This meeting is already cancelled.')
+      if (m.status === 'ENDED' || recordingOf(m.id)) {
+        fail(
+          400,
+          'INVALID_STATE',
+          'This meeting has already taken place, so it cannot be cancelled.',
+        )
+      }
+      m.status = 'CANCELLED'
+      for (const pid of m.participantIds)
+        if (pid !== user.id)
+          notify(pid, 'MEETING_CANCELLED', 'A meeting you were invited to was cancelled.', m.id)
+      return meetingView(m)
+    }
+
+    case 'deleteMeeting': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      const active = db.tasks.filter(
+        (t) => t.meetingId === m.id && (t.status === 'APPROVED' || t.status === 'IN_PROGRESS'),
+      )
+      if (active.length) {
+        fail(
+          409,
+          'HAS_ACTIVE_TASKS',
+          'This meeting has approved or in-progress tasks, so it cannot be deleted.',
+          {
+            taskIds: active.map((t) => t.id),
+          },
+        )
+      }
+      db.meetings = db.meetings.filter((x) => x.id !== m.id)
+      db.recordings = db.recordings.filter((r) => r.meetingId !== m.id)
+      db.tasks = db.tasks.filter((t) => t.meetingId !== m.id)
+      audit(user, 'meeting_deleted', 'meeting', m.title, m.id)
+      return undefined
+    }
+
+    // ---- Recordings
+    case 'createUploadSession': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      const input = body as CreateUploadSessionRequest
+      if (input.consentConfirmed !== true) {
+        fail(
+          400,
+          'CONSENT_REQUIRED',
+          'Confirm that all participants were told about the recording.',
+        )
+      }
+      if (recordingOf(m.id)) fail(409, 'HAS_RECORDING', 'This meeting already has a recording.')
+      if (m.status === 'IN_PROGRESS' || m.status === 'CANCELLED') {
+        fail(
+          400,
+          'INVALID_STATE',
+          'A recording can only be uploaded for a meeting that is not live or cancelled.',
+        )
+      }
+      if (!(RECORDING_FORMATS as readonly string[]).includes(input.format)) {
+        fail(400, 'UNSUPPORTED_FORMAT', 'Use an MP3, WAV, M4A, OGG or WebM file.')
+      }
+      if (input.sizeBytes > MAX_UPLOAD_BYTES) {
+        fail(413, 'FILE_TOO_LARGE', 'The file is larger than 500 MB.')
+      }
+      const session: UploadSessionRecord = {
+        recordingId: newId('r'),
+        meetingId: m.id,
+        fileName: input.fileName,
+        sizeBytes: input.sizeBytes,
+        format: input.format,
+        totalChunks: Math.max(1, Math.ceil(input.sizeBytes / CHUNK_SIZE)),
+        received: [],
+      }
+      db.uploads.push(session)
+      return {
+        recordingId: session.recordingId,
+        chunkSizeBytes: CHUNK_SIZE,
+        totalChunks: session.totalChunks,
+      }
+    }
+
+    case 'uploadChunk': {
+      const session = db.uploads.find((s) => s.recordingId === id)
+      if (!session) fail(404, 'NOT_FOUND', 'This upload does not exist.')
+      requireOrganizer(user, findMeeting(user, session.meetingId))
+      const n = Number(params.n)
+      if (!Number.isInteger(n) || n < 0 || n >= session.totalChunks)
+        fail(400, 'VALIDATION', 'Wrong chunk number.')
+      if (!session.received.includes(n)) session.received.push(n)
+      return undefined
+    }
+
+    case 'completeUpload': {
+      const session = db.uploads.find((s) => s.recordingId === id)
+      if (!session) fail(404, 'NOT_FOUND', 'This upload does not exist.')
+      const m = findMeeting(user, session.meetingId)
+      requireOrganizer(user, m)
+      if (session.received.length !== session.totalChunks) {
+        fail(400, 'INCOMPLETE_UPLOAD', 'The upload is incomplete. Try again.')
+      }
+      const rec: Recording = {
+        id: session.recordingId,
+        meetingId: m.id,
+        source: 'UPLOAD',
+        status: 'QUEUED',
+        failedStage: null,
+        errorMessage: null,
+        originalName: session.fileName,
+        format: session.format,
+        sizeBytes: session.sizeBytes,
+        durationSeconds: null,
+        consentConfirmedAt: now(),
+        incomplete: false,
+        fileDeleted: false,
+        createdAt: now(),
+      }
+      db.recordings.push(rec)
+      db.simulated.push(rec.id)
+      db.uploads = db.uploads.filter((s) => s !== session)
+      // A meeting held elsewhere is over once its recording is uploaded.
+      if (m.status === 'SCHEDULED') {
+        m.status = 'ENDED'
+        m.endedAt = now()
+      }
+      audit(user, 'recording_uploaded', 'meeting', m.title, m.id)
+      return statusView(rec)
+    }
+
+    case 'getRecordingStatus': {
+      const { rec } = findRecording(user, id)
+      const view = statusView(rec)
+      advance(rec)
+      return view
+    }
+
+    case 'retryRecording': {
+      const { rec, meeting } = findRecording(user, id)
+      requireOrganizer(user, meeting)
+      if (rec.status !== 'FAILED')
+        fail(400, 'INVALID_STATE', 'Only a failed recording can be retried.')
+      rec.status = 'QUEUED'
+      rec.failedStage = null
+      rec.errorMessage = null
+      if (!db.simulated.includes(rec.id)) db.simulated.push(rec.id)
+      return statusView(rec)
+    }
+
+    case 'deleteRecordingFile': {
+      const { rec, meeting } = findRecording(user, id)
+      requireOrganizer(user, meeting)
+      rec.fileDeleted = true
+      audit(user, 'recording_deleted', 'meeting', meeting.title, meeting.id)
+      return undefined
+    }
+
+    case 'getPlaybackUrl': {
+      const { rec } = findRecording(user, id)
+      if (rec.fileDeleted)
+        fail(410, 'FILE_DELETED', 'Playback is not available: the recording was deleted.')
+      return {
+        url: `mock://recordings/${rec.id}`,
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }
+    }
+
+    // ---- Transcript and analysis
+    case 'getTranscript': {
+      const m = findMeeting(user, id)
+      const segments = db.transcripts[m.id]
+      if (!segments) fail(404, 'NOT_READY', 'The transcript is not ready yet.')
+      const mapping = db.mappings[m.id] ?? {}
+      const confirmed = recordingOf(m.id)?.status !== 'AWAITING_SPEAKER_MAPPING'
+      return paginate(
+        segments.map((s) =>
+          s.speakerLabel && s.speakerLabel in mapping
+            ? {
+                ...s,
+                speakerUserId: mapping[s.speakerLabel],
+                speakerConfirmed: confirmed && mapping[s.speakerLabel] !== undefined,
+              }
+            : s,
+        ),
+        query,
+      )
+    }
+
+    case 'listSpeakers': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      if (recordingOf(m.id)?.source !== 'UPLOAD') {
+        fail(
+          400,
+          'LIVE_MEETING',
+          'Live meetings need no speaker mapping: each person has their own track.',
+        )
+      }
+      const segments = db.transcripts[m.id] ?? []
+      const mapping = db.mappings[m.id] ?? {}
+      const labels = [
+        ...new Set(segments.map((s) => s.speakerLabel).filter((l): l is string => !!l)),
+      ]
+      return labels.map((label) => {
+        const own = segments.filter((s) => s.speakerLabel === label)
+        return {
+          label,
+          speechSeconds: Math.round(own.reduce((sum, s) => sum + (s.endMs - s.startMs), 0) / 1000),
+          sampleSegmentIds: own.slice(0, 3).map((s) => s.id),
+          userId: mapping[label] ?? null,
+          confirmed: label in mapping,
+        }
+      })
+    }
+
+    case 'saveSpeakerMapping': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      const rec = recordingOf(m.id)
+      if (rec?.source !== 'UPLOAD') {
+        fail(
+          400,
+          'LIVE_MEETING',
+          'Live meetings need no speaker mapping: each person has their own track.',
+        )
+      }
+      if (rec.status !== 'AWAITING_SPEAKER_MAPPING' && rec.status !== 'READY') {
+        fail(
+          400,
+          'INVALID_STATE',
+          'Speakers can be matched once the recording has been separated by speaker.',
+        )
+      }
+      const input = body as SpeakerMappingRequest
+      if (!input.skip) {
+        for (const mapping of input.mappings) {
+          if (mapping.userId && !m.participantIds.includes(mapping.userId)) {
+            fail(
+              400,
+              'NOT_PARTICIPANT',
+              'Match each voice to a participant of this meeting, or Unknown.',
+            )
+          }
+        }
+        db.mappings[m.id] = Object.fromEntries(input.mappings.map((x) => [x.label, x.userId]))
+      }
+      if (rec.status === 'AWAITING_SPEAKER_MAPPING') {
+        rec.status = 'ANALYZING'
+        if (!db.simulated.includes(rec.id)) db.simulated.push(rec.id)
+      }
+      return statusView(rec)
+    }
+
+    case 'getAnalysis': {
+      const m = findMeeting(user, id)
+      const analysis = db.analyses[m.id]
+      if (!analysis) fail(404, 'NOT_READY', 'The analysis is not ready yet.')
+      return analysis
+    }
+
+    case 'rerunAnalysis': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      const rec = recordingOf(m.id)
+      if (rec?.status !== 'READY')
+        fail(400, 'INVALID_STATE', 'The analysis can run again once the meeting is Ready.')
+      rec.status = 'ANALYZING'
+      if (!db.simulated.includes(rec.id)) db.simulated.push(rec.id)
+      return statusView(rec)
+    }
+
+    // ---- Tasks
+    case 'listMeetingTasks': {
+      const m = findMeeting(user, id)
+      const reviewer = canReview(user, m)
+      return db.tasks
+        .filter(
+          (t) =>
+            t.meetingId === m.id &&
+            (reviewer || ['APPROVED', 'IN_PROGRESS', 'COMPLETED'].includes(t.status)),
+        )
+        .map(taskView)
+    }
+
+    case 'reviewQueue':
+      return db.tasks
+        .filter((t) => t.status === 'SUGGESTED')
+        .filter((t) => {
+          const m = db.meetings.find((x) => x.id === t.meetingId)
+          return !!m && canReview(user, m)
+        })
+        .map(taskView)
+
+    case 'editTask': {
+      const { t, meeting } = findTask(user, id)
+      requireReviewer(user, meeting)
+      if (t.status !== 'SUGGESTED')
+        fail(400, 'INVALID_STATE', 'Only suggested tasks can be edited.')
+      const changes = body as EditTaskRequest
+      if (changes.ownerId) requireActiveOwner(user, changes.ownerId)
+      const old = Object.fromEntries(Object.keys(changes).map((k) => [k, t[k as keyof TaskRecord]]))
+      Object.assign(t, changes)
+      if (changes.ownerId) t.ownerNeeded = false
+      addHistory(t, user, 'EDITED', old, { ...changes })
+      return taskView(t)
+    }
+
+    case 'approveTask': {
+      const { t, meeting } = findTask(user, id)
+      requireReviewer(user, meeting)
+      if (t.status !== 'SUGGESTED')
+        fail(400, 'INVALID_TRANSITION', 'Only suggested tasks can be approved.')
+      const changes = (body ?? {}) as ApproveTaskRequest
+      const ownerId = changes.ownerId !== undefined ? changes.ownerId : t.ownerId
+      if (!ownerId) fail(400, 'OWNER_REQUIRED', 'Select an owner before approving.')
+      requireActiveOwner(user, ownerId)
+      Object.assign(t, changes, { ownerId, ownerNeeded: false, status: 'APPROVED' as TaskStatus })
+      addHistory(t, user, 'APPROVED', { status: 'SUGGESTED' }, { status: 'APPROVED', ownerId })
+      audit(user, 'task_approved', 'task', t.title, t.id)
+      notify(ownerId, 'TASK_APPROVED', 'A task was assigned to you.', t.meetingId)
+      return taskView(t)
+    }
+
+    case 'approveTasksBatch': {
+      const { taskIds } = body as { taskIds: string[] }
+      const approved: Task[] = []
+      const skipped: { taskId: string; reason: string }[] = []
+      for (const taskId of taskIds) {
+        const { t, meeting } = findTask(user, taskId)
+        if (!canReview(user, meeting) || t.status !== 'SUGGESTED') {
+          skipped.push({ taskId, reason: 'Not a suggested task you can review.' })
+        } else if (!t.ownerId) {
+          skipped.push({ taskId, reason: 'No owner selected.' })
+        } else {
+          t.status = 'APPROVED'
+          addHistory(t, user, 'APPROVED', { status: 'SUGGESTED' }, { status: 'APPROVED' })
+          notify(t.ownerId, 'TASK_APPROVED', 'A task was assigned to you.', t.meetingId)
+          approved.push(taskView(t))
+        }
+      }
+      return { approved, skipped }
+    }
+
+    case 'rejectTask': {
+      const { t, meeting } = findTask(user, id)
+      requireReviewer(user, meeting)
+      if (t.status !== 'SUGGESTED')
+        fail(400, 'INVALID_TRANSITION', 'Only suggested tasks can be rejected.')
+      t.status = 'REJECTED'
+      t.rejectReason = ((body ?? {}) as { reason?: string }).reason ?? null
+      addHistory(
+        t,
+        user,
+        'REJECTED',
+        { status: 'SUGGESTED' },
+        { status: 'REJECTED', reason: t.rejectReason },
+      )
+      audit(user, 'task_rejected', 'task', t.title, t.id)
+      return taskView(t)
+    }
+
+    case 'reassignTask': {
+      const { t, meeting } = findTask(user, id)
+      requireReviewer(user, meeting)
+      if (t.status !== 'APPROVED' && t.status !== 'IN_PROGRESS') {
+        fail(400, 'INVALID_STATE', 'Only approved or in-progress tasks can be reassigned.')
+      }
+      const { ownerId } = body as { ownerId: string }
+      requireActiveOwner(user, ownerId)
+      const old = t.ownerId
+      t.ownerId = ownerId
+      addHistory(t, user, 'REASSIGNED', { ownerId: old }, { ownerId })
+      notify(ownerId, 'TASK_APPROVED', 'A task was assigned to you.', t.meetingId)
+      return taskView(t)
+    }
+
+    case 'addManualTask': {
+      const m = findMeeting(user, id)
+      requireReviewer(user, m)
+      const input = body as CreateTaskRequest
+      if (!input.title?.trim()) fail(400, 'VALIDATION', 'Enter a title.')
+      requireActiveOwner(user, input.ownerId)
+      const t: TaskRecord = {
+        id: newId('t'),
+        orgId: user.orgId,
+        meetingId: m.id,
+        title: input.title.trim(),
+        description: input.description ?? '',
+        ownerId: input.ownerId,
+        suggestedOwnerId: null,
+        ownerReason: null,
+        ownerCandidates: [],
+        ownerNeeded: false,
+        dueDate: input.dueDate ?? null,
+        status: 'APPROVED',
+        origin: 'MANUAL',
+        rejectReason: null,
+        sourceSegmentIds: [],
+        createdAt: now(),
+        updatedAt: now(),
+      }
+      db.tasks.push(t)
+      addHistory(t, user, 'CREATED', {}, { status: 'APPROVED', origin: 'MANUAL' })
+      notify(input.ownerId, 'TASK_APPROVED', 'A task was assigned to you.', m.id)
+      return taskView(t)
+    }
+
+    case 'myTasks': {
+      const status = query.get('status')
+      // Suggested and rejected tasks never reach the assignee (BR-02).
+      return paginate(
+        db.tasks
+          .filter((t) => t.orgId === user.orgId && t.ownerId === user.id)
+          .filter((t) => ['APPROVED', 'IN_PROGRESS', 'COMPLETED'].includes(t.status))
+          .filter((t) => !status || t.status === status)
+          .map(taskView),
+        query,
+      )
+    }
+
+    case 'updateTaskStatus': {
+      const { t } = findTask(user, id)
+      if (t.ownerId !== user.id)
+        fail(403, 'NOT_ASSIGNEE', 'Only the person the task is assigned to can change its status.')
+      const next = (body as { status?: TaskStatus } | undefined)?.status
+      if (t.status === 'SUGGESTED' || !next || !canTransition(t.status, next)) {
+        fail(400, 'INVALID_TRANSITION', `A task cannot move from ${t.status} to ${next}.`)
+      }
+      const old = t.status
+      t.status = next
+      addHistory(t, user, 'STATUS_CHANGED', { status: old }, { status: next })
+      return taskView(t)
+    }
+
+    case 'taskHistory': {
+      const { t, meeting } = findTask(user, id)
+      if (!canReview(user, meeting) && t.ownerId !== user.id) {
+        fail(403, 'FORBIDDEN', 'Only the reviewers and the assignee can see this history.')
+      }
+      return db.history.filter((h) => h.taskId === t.id)
+    }
+
+    // ---- Dashboard, search, notifications
+    case 'getDashboard':
+      return buildDashboard(user, {
+        users: orgUsers(),
+        meetings: db.meetings.filter((m) => m.orgId === user.orgId),
+        recordings: db.recordings,
+        tasks: db.tasks.filter((t) => t.orgId === user.orgId).map(taskView),
+        analyses: db.analyses,
+        attendance: db.attendance,
+        transcripts: db.transcripts,
+        audit: db.audit,
+        canView: (m) => canView(user, m),
+        canReview: (m) => canReview(user, m),
+        meetingView,
+      })
+
+    case 'search': {
+      const q = (query.get('q') ?? '').trim().toLowerCase()
+      if (q.length < 2) fail(400, 'QUERY_TOO_SHORT', 'Enter at least two characters.')
+      const type = query.get('type')
+      const results: SearchResult[] = []
+      for (const m of db.meetings.filter((x) => canView(user, x))) {
+        const base = { meetingId: m.id, meetingTitle: m.title, meetingDate: m.scheduledStart }
+        const add = (t: SearchResultType, itemId: string, text: string) => {
+          if (text.toLowerCase().includes(q) && (!type || type === t)) {
+            results.push({ type: t, id: itemId, excerpt: text.slice(0, 160), ...base })
+          }
+        }
+        add('MEETING', m.id, `${m.title}. ${m.agenda}`)
+        const analysis = db.analyses[m.id]
+        analysis?.decisions.forEach((d) => add('DECISION', d.id, d.statement))
+        analysis?.risks.forEach((r) => add('RISK', r.id, r.description))
+        db.tasks
+          .filter(
+            (t) => t.meetingId === m.id && t.status !== 'SUGGESTED' && t.status !== 'REJECTED',
+          )
+          .forEach((t) => add('TASK', t.id, `${t.title}. ${t.description}`))
+        ;(db.transcripts[m.id] ?? []).forEach((s) => add('TRANSCRIPT', s.id, s.text))
+      }
+      return results
+    }
+
+    case 'listNotifications': {
+      const items = db.notifications
+        .filter((n) => n.userId === user.id)
+        .map((n) => ({
+          id: n.id,
+          type: n.type,
+          message: n.message,
+          meetingId: n.meetingId,
+          readAt: n.readAt,
+          createdAt: n.createdAt,
+        }))
+      return { items, unreadCount: items.filter((n) => !n.readAt).length }
+    }
+
+    case 'markNotificationRead': {
+      const n = db.notifications.find((x) => x.id === id && x.userId === user.id)
+      if (!n) fail(404, 'NOT_FOUND', 'This notification does not exist.')
+      n.readAt ??= now()
+      return undefined
+    }
+
+    case 'markAllNotificationsRead':
+      for (const n of db.notifications) if (n.userId === user.id) n.readAt ??= now()
+      return undefined
+
+    // ---- Live meetings
+    case 'startMeeting': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      if (!(body as { noticeAcknowledged?: boolean })?.noticeAcknowledged) {
+        fail(400, 'NOTICE_REQUIRED', 'Acknowledge the recording notice first.')
+      }
+      if (m.status !== 'SCHEDULED')
+        fail(400, 'INVALID_STATE', 'Only a scheduled meeting can be started.')
+      if (new Date(m.scheduledStart).getTime() - START_EARLY_MINUTES * 60_000 > Date.now()) {
+        fail(400, 'TOO_EARLY', 'This meeting can be started at its scheduled time.')
+      }
+      m.status = 'IN_PROGRESS'
+      m.startedAt = now()
+      db.attendance.push({
+        meetingId: m.id,
+        userId: user.id,
+        noticeAckAt: now(),
+        firstJoinedAt: now(),
+        lastLeftAt: null,
+        muted: false,
+        listener: false,
+      })
+      return {
+        token: `mock-join-${m.id}-${user.id}`,
+        serverUrl: 'wss://rtc.omis.test',
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        listener: false,
+      }
+    }
+
+    case 'issueJoinToken': {
+      const m = findMeeting(user, id)
+      if (!m.participantIds.includes(user.id)) {
+        fail(403, 'NOT_INVITED', 'You are not invited to this meeting.')
+      }
+      if (m.status === 'SCHEDULED')
+        fail(
+          409,
+          'NOT_STARTED',
+          'This meeting has not started yet. Try again when the host starts it.',
+        )
+      if (m.status === 'ENDED') fail(409, 'MEETING_ENDED', 'This meeting has ended.')
+      if (m.status === 'CANCELLED') fail(409, 'MEETING_CANCELLED', 'This meeting was cancelled.')
+      const input = body as { noticeAcknowledged?: boolean; listener?: boolean }
+      if (!input?.noticeAcknowledged)
+        fail(400, 'NOTICE_REQUIRED', 'Acknowledge the recording notice first.')
+      const present = db.attendance.filter(
+        (a) => a.meetingId === m.id && a.firstJoinedAt && !a.lastLeftAt,
+      )
+      const already = present.find((a) => a.userId === user.id)
+      if (!already && present.length >= MAX_LIVE_PARTICIPANTS)
+        fail(409, 'MEETING_FULL', 'This meeting is full (10 people).')
+      if (already) {
+        already.listener = !!input.listener
+      } else {
+        const earlier = db.attendance.find((a) => a.meetingId === m.id && a.userId === user.id)
+        if (earlier) {
+          earlier.lastLeftAt = null
+          earlier.listener = !!input.listener
+        } else {
+          db.attendance.push({
+            meetingId: m.id,
+            userId: user.id,
+            noticeAckAt: now(),
+            firstJoinedAt: now(),
+            lastLeftAt: null,
+            muted: false,
+            listener: !!input.listener,
+          })
+        }
+      }
+      return {
+        token: `mock-join-${m.id}-${user.id}`,
+        serverUrl: 'wss://rtc.omis.test',
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        listener: !!input.listener,
+      }
+    }
+
+    case 'endMeeting': {
+      const m = findMeeting(user, id)
+      requireOrganizer(user, m)
+      if (m.status !== 'IN_PROGRESS')
+        fail(400, 'INVALID_STATE', 'Only a live meeting can be ended.')
+      m.status = 'ENDED'
+      m.endedAt = now()
+      for (const a of db.attendance) if (a.meetingId === m.id && !a.lastLeftAt) a.lastLeftAt = now()
+      const rec: Recording = {
+        id: newId('r'),
+        meetingId: m.id,
+        source: 'LIVE',
+        status: 'RECORDED',
+        failedStage: null,
+        errorMessage: null,
+        originalName: null,
+        format: null,
+        sizeBytes: null,
+        durationSeconds: m.startedAt
+          ? Math.round((Date.now() - new Date(m.startedAt).getTime()) / 1000)
+          : null,
+        consentConfirmedAt: null,
+        incomplete: false,
+        fileDeleted: false,
+        createdAt: now(),
+      }
+      db.recordings.push(rec)
+      db.simulated.push(rec.id)
+      return statusView(rec)
+    }
+
+    case 'getRoomState': {
+      const m = findMeeting(user, id)
+      const present = db.attendance.filter(
+        (a) => a.meetingId === m.id && a.firstJoinedAt && !a.lastLeftAt,
+      )
+      return {
+        meetingId: m.id,
+        status: m.status,
+        startedAt: m.startedAt,
+        participants: present.map((a, index) => ({
+          user: userRef(a.userId),
+          muted: a.muted || a.listener,
+          speaking: index === 0 && !a.muted,
+          listener: a.listener,
+          joinedAt: a.firstJoinedAt!,
+        })),
+        maxParticipants: MAX_LIVE_PARTICIPANTS,
+      }
     }
   }
 

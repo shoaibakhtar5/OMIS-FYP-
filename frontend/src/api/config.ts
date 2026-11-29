@@ -1,5 +1,5 @@
-/** Backend base URL, e.g. http://localhost:8000/api. */
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api'
+/** Backend base URL including the version, e.g. http://localhost:8000/api/v1 (CI-02). */
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
 
 /**
  * Mock mode is on unless VITE_USE_MOCKS is exactly "false".

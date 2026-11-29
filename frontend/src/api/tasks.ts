@@ -1,13 +1,18 @@
-import type { ApproveTaskRequest, TaskQuery, TaskStatus } from '../types'
+import type { ApproveTaskRequest, MyTasksQuery, TaskStatus } from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 
-/** Tasks in the signed-in user's organization. `mine: true` for "My tasks". */
-export function listTasks(query: TaskQuery = {}) {
-  return callEndpoint(ENDPOINTS.listTasks, { input: query })
+/** The caller's approved, in-progress and completed tasks (SC-10). */
+export function myTasks(query: MyTasksQuery = {}) {
+  return callEndpoint(ENDPOINTS.myTasks, { input: query })
 }
 
-/** Reviewer approves a suggested task, optionally fixing owner and due date. */
+/** Suggested tasks of the meetings the caller may review (SC-09). */
+export function reviewQueue() {
+  return callEndpoint(ENDPOINTS.reviewQueue)
+}
+
+/** Approve a suggested task, optionally with last edits; an owner is required. */
 export function approveTask(id: string, changes: ApproveTaskRequest = {}) {
   return callEndpoint(ENDPOINTS.approveTask, { params: { id }, input: changes })
 }
@@ -16,7 +21,7 @@ export function rejectTask(id: string, reason?: string) {
   return callEndpoint(ENDPOINTS.rejectTask, { params: { id }, input: { reason } })
 }
 
-/** Moves an approved task on. The server rejects transitions that are not allowed. */
+/** The assignee starts, completes or reopens a task (UC-19). */
 export function updateTaskStatus(id: string, status: TaskStatus) {
   return callEndpoint(ENDPOINTS.updateTaskStatus, { params: { id }, input: { status } })
 }

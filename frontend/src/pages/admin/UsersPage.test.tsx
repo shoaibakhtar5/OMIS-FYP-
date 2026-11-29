@@ -69,7 +69,11 @@ describe('UsersPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Role'), { target: { value: 'EMPLOYEE' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }))
 
-    expect(await screen.findByText('Invitation sent to zara@omis.test.')).toBeInTheDocument()
+    // E-mail is not configured in mock mode, so the one-time link is shown (UC-04 step 3).
+    const linkDialog = await screen.findByRole('dialog', { name: 'Zara Iqbal was invited' })
+    const linkBox = within(linkDialog).getByLabelText('One-time password link') as HTMLInputElement
+    expect(linkBox.value).toContain('/reset-password?token=')
+    fireEvent.click(within(linkDialog).getByRole('button', { name: 'Done' }))
     expect(within(rowOf('Zara Iqbal')).getByText('Invited')).toBeInTheDocument()
   })
 

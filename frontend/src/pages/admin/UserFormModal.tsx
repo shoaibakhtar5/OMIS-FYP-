@@ -7,7 +7,7 @@ import Modal from '../../components/Modal/Modal'
 import Notice from '../../components/Notice/Notice'
 import Select from '../../components/Select/Select'
 import { hasErrors, validateUserForm, type FormErrors, type UserForm } from '../../lib/validation'
-import { ROLE_LABELS, ROLES, type Role, type User } from '../../types'
+import { ROLE_LABELS, ROLES, type PasswordLink, type Role, type User } from '../../types'
 import styles from './admin.module.css'
 
 const ROLE_OPTIONS = ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }))
@@ -20,7 +20,8 @@ interface UserFormModalProps {
   /** The signed-in Super Admin: they cannot change their own role. */
   currentUserId: string
   onClose: () => void
-  onSaved: (user: User, isNew: boolean) => void
+  /** `link` is the one-time password link of a newly invited user, else null. */
+  onSaved: (user: User, link: PasswordLink | null) => void
 }
 
 /** "Add a user" (SC-11) and "Edit user" in one form. */
@@ -60,15 +61,22 @@ export default function UserFormModal({
     const department = form.department.trim() || null
     setSaving(true)
     try {
-      const saved = isNew
-        ? await inviteUser({
-            name: form.name.trim(),
-            email: form.email.trim(),
-            role: form.role as Role,
-            department,
-          })
-        : await updateUser(user.id, { name: form.name.trim(), role: form.role as Role, department })
-      onSaved(saved, isNew)
+      if (isNew) {
+        const created = await inviteUser({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          role: form.role as Role,
+          department,
+        })
+        onSaved(created.user, created.passwordLink)
+      } else {
+        const updated = await updateUser(user.id, {
+          name: form.name.trim(),
+          role: form.role as Role,
+          department,
+        })
+        onSaved(updated, null)
+      }
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 409) {
         setErrors({ email: 'A user with this e-mail address already exists.' })

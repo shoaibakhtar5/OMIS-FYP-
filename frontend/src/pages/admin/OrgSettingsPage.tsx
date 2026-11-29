@@ -71,6 +71,7 @@ function SettingsFormCard({ saved, onSaved, onCancel }: SettingsFormCardProps) {
         retentionDays: Number(form.retentionDays),
         consentText: form.consentText.trim(),
         defaultLanguage: language,
+        timeZone: saved.timeZone,
       })
       showToast('Settings saved.', 'success')
       onSaved(result)

@@ -2,41 +2,59 @@ import type { Id } from './common'
 
 export type TranscriptLanguage = 'en' | 'ur' | 'mixed'
 
+export const LANGUAGE_LABELS: Record<TranscriptLanguage, string> = {
+  en: 'English',
+  ur: 'Urdu',
+  mixed: 'Mixed',
+}
+
 /*
-  One piece of the transcript.
-  - Live meetings: every track belongs to a signed-in user, so speakerUserId
-    is always set and speakerLabel is not used.
-  - Uploads: diarization gives anonymous labels ("SPEAKER_00"). speakerLabel
-    is set; speakerUserId is filled in after speaker mapping.
-  Transcripts are never edited after creation.
+  One passage of the transcript (table transcript_segments).
+  - Live meetings: every track belongs to a signed-in user, so
+    speakerUserId is set and speakerLabel is null (BR-19).
+  - Uploads: diarization gives anonymous labels ("SPEAKER_00"); after
+    speaker mapping speakerUserId is filled in. speakerConfirmed is false
+    when the mapping was skipped (UI-07).
+  Transcript text is never edited (BR-13).
 */
 export interface TranscriptSegment {
   id: Id
   meetingId: Id
-  startSec: number
-  endSec: number
+  /** Order within the meeting. */
+  seq: number
+  startMs: number
+  endMs: number
   text: string
-  language: TranscriptLanguage
-  speakerUserId?: Id
-  speakerLabel?: string
-  /** True when another speaker talks at the same time. */
-  overlap: boolean
+  /** Detected language of this passage, for right-to-left display (UI-06). */
+  language: TranscriptLanguage | null
+  speakerUserId: Id | null
+  speakerLabel: string | null
+  speakerConfirmed: boolean
+  confidence: number | null
+  /** The model reported low confidence (FR-SP-10). */
+  lowConfidence: boolean
+  /** Another speaker talks at the same time (FR-SP-14). */
+  isOverlap: boolean
 }
 
-export interface Transcript {
-  meetingId: Id
-  segments: TranscriptSegment[]
+/** EP-25: one diarization label of an uploaded recording, for the mapping screen. */
+export interface SpeakerSummary {
+  label: string
+  speechSeconds: number
+  /** Passages that can be played as samples. */
+  sampleSegmentIds: Id[]
+  userId: Id | null
+  confirmed: boolean
 }
 
-/** Maps one diarization label to a real user (uploaded recordings only). */
+/** Matches one label to a participant; null means Unknown (not a participant). */
 export interface SpeakerMapping {
   label: string
-  /** Null when the speaker is not a user of the organization. */
   userId: Id | null
-  /** The reviewer could not tell who this speaker is. */
-  markUnknown: boolean
 }
 
+/** EP-25 PUT: confirm the mapping, or skip it (labels stay unconfirmed). */
 export interface SpeakerMappingRequest {
   mappings: SpeakerMapping[]
+  skip?: boolean
 }

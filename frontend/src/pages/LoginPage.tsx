@@ -14,13 +14,30 @@ import styles from './auth.module.css'
 
 /** Turns a failed login into a message for the user. */
 function loginErrorMessage(error: unknown): string {
-  if (error instanceof ApiRequestError && error.status === 401) {
-    return 'Wrong e-mail address or password. Check both and try again.'
+  if (!(error instanceof ApiRequestError)) {
+    return 'We could not reach OMIS. Check your connection and try again.'
   }
-  if (error instanceof ApiRequestError && error.status === 429) {
-    return 'Too many attempts. Wait a minute, then try again.'
+  switch (error.code) {
+    // The same message for a wrong address and a wrong password (FR-UM-03).
+    case 'INVALID_CREDENTIALS':
+      return 'Incorrect e-mail or password. Check both and try again.'
+    // UC-02 2.b and 2.c: say for how much longer the account is locked.
+    case 'ACCOUNT_LOCKED': {
+      const until = error.details?.lockedUntil
+      const minutes =
+        typeof until === 'string'
+          ? Math.max(1, Math.ceil((new Date(until).getTime() - Date.now()) / 60_000))
+          : 15
+      return `This account is locked after too many failed attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+    }
+    // UC-02 2.d
+    case 'ACCOUNT_INACTIVE':
+      return 'This account is not active. Contact your administrator.'
+    default:
+      return error.status === 429
+        ? 'Too many attempts. Wait a minute, then try again.'
+        : 'Something went wrong while logging in. Try again in a moment.'
   }
-  return 'We could not reach OMIS. Check your connection and try again.'
 }
 
 /** SC-01 Login. */

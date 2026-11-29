@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ApiRequestError } from '../../api/errors'
-import { deactivateUser, listAllUsers, reactivateUser } from '../../api/users'
+import { issuePasswordLink, listAllUsers, updateUser } from '../../api/users'
 import Avatar from '../../components/Avatar/Avatar'
 import Badge, { type BadgeTone } from '../../components/Badge/Badge'
 import Button from '../../components/Button/Button'
@@ -13,22 +13,31 @@ import Table, { type TableColumn } from '../../components/Table/Table'
 import { useToast } from '../../components/Toast/useToast'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
-import { ROLE_LABELS, ROLES, userStatus, type User, type UserStatus } from '../../types'
+import {
+  ROLE_LABELS,
+  ROLES,
+  USER_STATUS_LABELS,
+  type PasswordLink,
+  type User,
+  type UserStatus,
+} from '../../types'
 import styles from './admin.module.css'
+import PasswordLinkDialog from './PasswordLinkDialog'
 import UserFormModal from './UserFormModal'
 
-const STATUS_BADGE: Record<UserStatus, { label: string; tone: BadgeTone }> = {
-  ACTIVE: { label: 'Active', tone: 'success' },
-  INVITED: { label: 'Invited', tone: 'warning' },
-  DEACTIVATED: { label: 'Deactivated', tone: 'neutral' },
+const STATUS_TONE: Record<UserStatus, BadgeTone> = {
+  ACTIVE: 'success',
+  INVITED: 'warning',
+  DEACTIVATED: 'neutral',
 }
 
 const ROLE_FILTER_OPTIONS = ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }))
 
-/** Which dialog is open: add/edit form, or the deactivate/reactivate confirmation. */
+/** Which dialog is open: add/edit form, a confirmation, or a one-time password link. */
 type Dialog =
   | { kind: 'form'; user: User | null }
   | { kind: 'confirm'; user: User; action: 'deactivate' | 'reactivate' }
+  | { kind: 'link'; user: User; link: PasswordLink; isNew: boolean }
   | null
 
 /** SC-11 User management (Super Admin only). */
@@ -63,8 +72,9 @@ export default function UsersPage() {
   async function confirmStatusChange(target: User, action: 'deactivate' | 'reactivate') {
     setBusy(true)
     try {
-      const saved =
-        action === 'deactivate' ? await deactivateUser(target.id) : await reactivateUser(target.id)
+      const saved = await updateUser(target.id, {
+        status: action === 'deactivate' ? 'DEACTIVATED' : 'ACTIVE',
+      })
       replaceUser(saved)
       showToast(
         action === 'deactivate'
@@ -80,6 +90,16 @@ export default function UsersPage() {
       )
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** UC-05 1.b: a new one-time link to set a password. */
+  async function showPasswordLink(target: User) {
+    try {
+      const link = await issuePasswordLink(target.id)
+      setDialog({ kind: 'link', user: target, link, isNew: false })
+    } catch (err) {
+      showToast(err instanceof ApiRequestError ? err.message : 'Could not create a link.', 'danger')
     }
   }
 
@@ -106,8 +126,7 @@ export default function UsersPage() {
       key: 'status',
       header: 'Status',
       render: (u) => {
-        const badge = STATUS_BADGE[userStatus(u)]
-        return <Badge tone={badge.tone}>{badge.label}</Badge>
+        return <Badge tone={STATUS_TONE[u.status]}>{USER_STATUS_LABELS[u.status]}</Badge>
       },
     },
     {
@@ -124,8 +143,16 @@ export default function UsersPage() {
           >
             Edit
           </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void showPasswordLink(u)}
+            aria-label={`Password link for ${u.name}`}
+          >
+            Password link
+          </Button>
           {u.id !== me?.id &&
-            (u.active ? (
+            (u.status !== 'DEACTIVATED' ? (
               <Button
                 size="sm"
                 variant="ghost"
@@ -209,14 +236,25 @@ export default function UsersPage() {
           takenEmails={(users ?? []).map((u) => u.email)}
           currentUserId={me.id}
           onClose={() => setDialog(null)}
-          onSaved={(saved, isNew) => {
+          onSaved={(saved, link) => {
             replaceUser(saved)
-            setDialog(null)
-            showToast(
-              isNew ? `Invitation sent to ${saved.email}.` : `${saved.name} was updated.`,
-              'success',
-            )
+            if (link && !link.emailSent) {
+              // UC-04 step 3: without e-mail the Super Admin passes the link on.
+              setDialog({ kind: 'link', user: saved, link, isNew: true })
+            } else {
+              setDialog(null)
+            }
+            showToast(link ? `${saved.name} was invited.` : `${saved.name} was updated.`, 'success')
           }}
+        />
+      )}
+
+      {dialog?.kind === 'link' && (
+        <PasswordLinkDialog
+          user={dialog.user}
+          link={dialog.link}
+          isNew={dialog.isNew}
+          onClose={() => setDialog(null)}
         />
       )}
 

@@ -1,9 +1,9 @@
-import type { PageQuery } from '../types'
+import type { MeetingQuery } from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 
-/** Meetings in the signed-in user's organization, one page at a time. */
-export function listMeetings(query: PageQuery = {}) {
+/** Meetings the user may see, newest first, one page at a time. */
+export function listMeetings(query: MeetingQuery = {}) {
   return callEndpoint(ENDPOINTS.listMeetings, { input: query })
 }
 

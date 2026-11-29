@@ -1,14 +1,13 @@
 import type {
-  AuditLogEntry,
-  Meeting,
+  AuditEvent,
   MeetingAnalysis,
+  Notification,
   OrgSettings,
-  Participant,
   Recording,
-  SpeakerMapping,
-  Task,
+  TaskHistoryEntry,
   TranscriptSegment,
 } from '../types'
+import type { AttendanceRecord, MeetingRecord, TaskRecord } from './records'
 import { MOCK_ORG_ID } from './users'
 
 /*
@@ -17,7 +16,8 @@ import { MOCK_ORG_ID } from './users'
   - Zarai Bank: a client being onboarded to PayLink
   - AgriSense: a crop monitoring dashboard
   - Ramzan campaign: the marketing campaign for PayLink
-  Times are Pakistan time (+05:00). "Today" in the demo is 29 November 2026.
+  Times are UTC (CI-05); the app shows them in Pakistan time.
+  "Today" in the demo is 29 November 2026.
 */
 
 /**
@@ -26,350 +26,425 @@ import { MOCK_ORG_ID } from './users'
  */
 export const OTHER_ORG_ID = 'org-other'
 
-function meeting(fields: Omit<Meeting, 'orgId' | 'joinLink'>): Meeting {
-  return {
-    ...fields,
-    orgId: MOCK_ORG_ID,
-    joinLink: fields.source === 'LIVE' ? `/meetings/${fields.id}/join` : null,
-  }
+function meeting(
+  fields: Omit<MeetingRecord, 'orgId' | 'startedAt' | 'endedAt'> &
+    Partial<Pick<MeetingRecord, 'startedAt' | 'endedAt' | 'orgId'>>,
+): MeetingRecord {
+  return { orgId: MOCK_ORG_ID, startedAt: null, endedAt: null, ...fields }
 }
 
-export const MOCK_MEETINGS: Meeting[] = [
+/** A short daily meeting that starts about now, so hosting can be tried in the demo. */
+const checkInStart = new Date(Date.now() - 2 * 60_000).toISOString()
+
+export const MOCK_MEETINGS: MeetingRecord[] = [
   meeting({
     id: 'm-1',
-    language: 'en',
     title: 'PayLink sprint 14 planning',
     agenda: 'Review sprint 13, pick sprint 14 stories, discuss the Android OTP bug.',
-    scheduledStart: '2026-11-24T10:00:00+05:00',
-    scheduledEnd: '2026-11-24T11:00:00+05:00',
+    scheduledStart: '2026-11-24T05:00:00Z',
+    expectedMinutes: 60,
+    language: 'en',
+    status: 'ENDED',
     organizerId: 'u-pm',
-    source: 'LIVE',
-    status: 'COMPLETED',
     participantIds: ['u-pm', 'u-emp', 'u-ceo'],
-    createdAt: '2026-11-20T09:15:00+05:00',
+    startedAt: '2026-11-24T05:00:10Z',
+    endedAt: '2026-11-24T05:58:00Z',
+    createdAt: '2026-11-20T04:15:00Z',
   }),
   meeting({
     id: 'm-2',
-    language: 'mixed',
     title: 'Client call: Zarai Bank onboarding',
     agenda: 'Onboarding timeline, API documentation and pricing for the pilot.',
-    scheduledStart: '2026-11-26T15:30:00+05:00',
-    scheduledEnd: '2026-11-26T16:15:00+05:00',
+    scheduledStart: '2026-11-26T10:30:00Z',
+    expectedMinutes: 45,
+    language: 'mixed',
+    status: 'ENDED',
     organizerId: 'u-ceo',
-    source: 'UPLOAD',
-    status: 'AWAITING_SPEAKER_MAPPING',
     participantIds: ['u-ceo', 'u-mkt'],
-    createdAt: '2026-11-26T17:05:00+05:00',
+    createdAt: '2026-11-25T12:05:00Z',
   }),
   meeting({
     id: 'm-3',
-    language: 'ur',
     title: 'Ramzan campaign review',
     agenda: 'Social media plan, website banners and budget for the PayLink Ramzan campaign.',
-    scheduledStart: '2026-11-25T12:00:00+05:00',
-    scheduledEnd: '2026-11-25T12:40:00+05:00',
-    organizerId: 'u-ceo',
-    source: 'LIVE',
-    status: 'COMPLETED',
-    participantIds: ['u-ceo', 'u-mkt', 'u-emp'],
-    createdAt: '2026-11-21T10:00:00+05:00',
+    scheduledStart: '2026-11-25T07:00:00Z',
+    expectedMinutes: 40,
+    language: 'ur',
+    status: 'ENDED',
+    organizerId: 'u-mkt',
+    participantIds: ['u-mkt', 'u-ceo', 'u-emp', 'u-hr'],
+    startedAt: '2026-11-25T07:00:00Z',
+    endedAt: '2026-11-25T07:38:00Z',
+    createdAt: '2026-11-21T05:00:00Z',
   }),
   meeting({
     id: 'm-4',
-    language: 'en',
     title: 'Weekly engineering standup',
     agenda: 'Blockers and progress for PayLink and AgriSense.',
-    scheduledStart: '2026-11-29T11:00:00+05:00',
-    scheduledEnd: '2026-11-29T11:20:00+05:00',
+    scheduledStart: '2026-11-29T06:00:00Z',
+    expectedMinutes: 20,
+    language: 'en',
+    status: 'IN_PROGRESS',
     organizerId: 'u-pm',
-    source: 'LIVE',
-    status: 'LIVE',
-    participantIds: ['u-pm', 'u-emp'],
-    createdAt: '2026-11-22T09:00:00+05:00',
+    participantIds: ['u-pm', 'u-emp', 'u-hr'],
+    startedAt: '2026-11-29T06:00:05Z',
+    createdAt: '2026-11-22T04:00:00Z',
   }),
   meeting({
     id: 'm-5',
-    language: 'en',
     title: 'AgriSense dashboard design review',
     agenda: 'Walk through the crop health screens and agree the first release scope.',
-    scheduledStart: '2026-12-02T14:00:00+05:00',
-    scheduledEnd: '2026-12-02T15:00:00+05:00',
-    organizerId: 'u-pm',
-    source: 'LIVE',
+    scheduledStart: '2026-12-02T09:00:00Z',
+    expectedMinutes: 60,
+    language: 'en',
     status: 'SCHEDULED',
+    organizerId: 'u-pm',
     participantIds: ['u-pm', 'u-emp', 'u-ceo', 'u-mkt'],
-    createdAt: '2026-11-27T16:30:00+05:00',
+    createdAt: '2026-11-27T11:30:00Z',
   }),
   meeting({
     id: 'm-6',
-    language: 'mixed',
     title: 'Vendor call: cloud hosting quote',
     agenda: 'Recorded call with the hosting vendor about the yearly plan.',
-    scheduledStart: '2026-11-28T16:00:00+05:00',
-    scheduledEnd: '2026-11-28T16:30:00+05:00',
+    scheduledStart: '2026-11-28T11:00:00Z',
+    expectedMinutes: 30,
+    language: 'mixed',
+    status: 'ENDED',
     organizerId: 'u-ceo',
-    source: 'UPLOAD',
-    status: 'ANALYZING',
     participantIds: ['u-ceo', 'u-pm'],
-    createdAt: '2026-11-28T17:00:00+05:00',
+    createdAt: '2026-11-27T12:00:00Z',
   }),
-  {
-    id: 'm-x',
+  meeting({
+    id: 'm-7',
+    title: 'Office move planning',
+    agenda: 'Seating plan and moving day for the new Blue Area office.',
+    scheduledStart: '2026-12-01T06:00:00Z',
+    expectedMinutes: 30,
     language: 'en',
+    status: 'CANCELLED',
+    organizerId: 'u-hr',
+    participantIds: ['u-hr', 'u-emp', 'u-pm'],
+    createdAt: '2026-11-23T05:00:00Z',
+  }),
+  meeting({
+    id: 'm-8',
+    title: 'Q4 budget review',
+    agenda: 'Recorded in the board room: spending against the Q4 plan.',
+    scheduledStart: '2026-11-27T08:00:00Z',
+    expectedMinutes: 50,
+    language: 'en',
+    status: 'ENDED',
+    organizerId: 'u-ceo',
+    participantIds: ['u-ceo', 'u-pm', 'u-mkt'],
+    createdAt: '2026-11-24T06:00:00Z',
+  }),
+  meeting({
+    id: 'm-9',
+    title: 'Supplier visit debrief',
+    agenda: 'Held in the meeting room; the phone recording is still to be uploaded.',
+    scheduledStart: '2026-11-27T10:00:00Z',
+    expectedMinutes: 30,
+    language: 'mixed',
+    status: 'SCHEDULED',
+    organizerId: 'u-pm',
+    participantIds: ['u-pm', 'u-emp', 'u-mkt'],
+    createdAt: '2026-11-25T09:00:00Z',
+  }),
+  meeting({
+    id: 'm-10',
+    title: 'Daily check-in',
+    agenda: 'Fifteen minutes: what is done, what is next, what is blocked.',
+    scheduledStart: checkInStart,
+    expectedMinutes: 15,
+    language: 'en',
+    status: 'SCHEDULED',
+    organizerId: 'u-pm',
+    participantIds: ['u-pm', 'u-emp', 'u-hr'],
+    createdAt: '2026-11-28T04:00:00Z',
+  }),
+  meeting({
+    id: 'm-x',
     orgId: OTHER_ORG_ID,
     title: 'Other company board meeting',
     agenda: 'Must never be visible to Nexora users.',
-    scheduledStart: '2026-11-20T09:00:00+05:00',
-    scheduledEnd: '2026-11-20T10:00:00+05:00',
+    scheduledStart: '2026-11-20T04:00:00Z',
+    expectedMinutes: 60,
+    language: 'en',
+    status: 'ENDED',
     organizerId: 'u-other',
-    source: 'LIVE',
-    status: 'COMPLETED',
-    joinLink: '/meetings/m-x/join',
     participantIds: ['u-other'],
-    createdAt: '2026-11-19T09:00:00+05:00',
-  },
+    createdAt: '2026-11-19T04:00:00Z',
+  }),
 ]
 
-/** Who joined the live meetings. Each one has their own audio track. */
-export const MOCK_PARTICIPANTS: Record<string, Participant[]> = {
-  'm-1': [
-    {
-      userId: 'u-pm',
-      joinedAt: '2026-11-24T10:00:10+05:00',
-      leftAt: '2026-11-24T10:58:00+05:00',
-      trackFile: 'recordings/m-1/u-pm.ogg',
-    },
-    {
-      userId: 'u-emp',
-      joinedAt: '2026-11-24T10:01:30+05:00',
-      leftAt: '2026-11-24T10:58:00+05:00',
-      trackFile: 'recordings/m-1/u-emp.ogg',
-    },
-    {
-      userId: 'u-ceo',
-      joinedAt: '2026-11-24T10:05:00+05:00',
-      leftAt: '2026-11-24T10:40:00+05:00',
-      trackFile: 'recordings/m-1/u-ceo.ogg',
-    },
-  ],
-  'm-3': [
-    {
-      userId: 'u-ceo',
-      joinedAt: '2026-11-25T12:00:00+05:00',
-      leftAt: '2026-11-25T12:38:00+05:00',
-      trackFile: 'recordings/m-3/u-ceo.ogg',
-    },
-    {
-      userId: 'u-mkt',
-      joinedAt: '2026-11-25T12:00:40+05:00',
-      leftAt: '2026-11-25T12:38:00+05:00',
-      trackFile: 'recordings/m-3/u-mkt.ogg',
-    },
-    // Invited but did not join.
-    { userId: 'u-emp', joinedAt: null, leftAt: null, trackFile: null },
-  ],
-  'm-4': [
-    {
-      userId: 'u-pm',
-      joinedAt: '2026-11-29T11:00:05+05:00',
-      leftAt: null,
-      trackFile: 'recordings/m-4/u-pm.ogg',
-    },
-    {
-      userId: 'u-emp',
-      joinedAt: '2026-11-29T11:01:00+05:00',
-      leftAt: null,
-      trackFile: 'recordings/m-4/u-emp.ogg',
-    },
-  ],
+function attended(
+  meetingId: string,
+  userId: string,
+  joined: string | null,
+  left: string | null,
+  extra: Partial<AttendanceRecord> = {},
+): AttendanceRecord {
+  return {
+    meetingId,
+    userId,
+    noticeAckAt: joined,
+    firstJoinedAt: joined,
+    lastLeftAt: left,
+    muted: false,
+    listener: false,
+    ...extra,
+  }
+}
+
+/** Who joined the live meetings, with notice acknowledgement and times (FR-MM-23). */
+export const MOCK_ATTENDANCE: AttendanceRecord[] = [
+  attended('m-1', 'u-pm', '2026-11-24T05:00:10Z', '2026-11-24T05:58:00Z'),
+  attended('m-1', 'u-emp', '2026-11-24T05:01:30Z', '2026-11-24T05:58:00Z'),
+  attended('m-1', 'u-ceo', '2026-11-24T05:05:00Z', '2026-11-24T05:40:00Z'),
+  attended('m-3', 'u-mkt', '2026-11-25T07:00:00Z', '2026-11-25T07:38:00Z'),
+  attended('m-3', 'u-ceo', '2026-11-25T07:00:40Z', '2026-11-25T07:38:00Z'),
+  attended('m-4', 'u-pm', '2026-11-29T06:00:05Z', null),
+  attended('m-4', 'u-emp', '2026-11-29T06:01:00Z', null, { muted: true }),
+]
+
+function recording(
+  fields: Partial<Recording> &
+    Pick<Recording, 'id' | 'meetingId' | 'source' | 'status' | 'createdAt'>,
+): Recording {
+  return {
+    failedStage: null,
+    errorMessage: null,
+    originalName: null,
+    format: null,
+    sizeBytes: null,
+    durationSeconds: null,
+    consentConfirmedAt: null,
+    incomplete: false,
+    fileDeleted: false,
+    ...fields,
+  }
 }
 
 export const MOCK_RECORDINGS: Recording[] = [
-  {
+  recording({
     id: 'r-1',
     meetingId: 'm-1',
     source: 'LIVE',
-    files: ['recordings/m-1/u-pm.ogg', 'recordings/m-1/u-emp.ogg', 'recordings/m-1/u-ceo.ogg'],
-    durationSec: 3470,
-    consentConfirmed: true,
-  },
-  {
+    status: 'READY',
+    durationSeconds: 3470,
+    createdAt: '2026-11-24T05:58:00Z',
+  }),
+  recording({
     id: 'r-2',
     meetingId: 'm-2',
     source: 'UPLOAD',
-    files: ['uploads/m-2/zarai-bank-call.m4a'],
-    durationSec: 2580,
-    consentConfirmed: true,
-  },
-  {
+    status: 'AWAITING_SPEAKER_MAPPING',
+    originalName: 'zarai-bank-call.m4a',
+    format: 'm4a',
+    sizeBytes: 41_900_000,
+    durationSeconds: 2580,
+    consentConfirmedAt: '2026-11-26T12:05:00Z',
+    createdAt: '2026-11-26T12:05:00Z',
+  }),
+  recording({
     id: 'r-3',
     meetingId: 'm-3',
     source: 'LIVE',
-    files: ['recordings/m-3/u-ceo.ogg', 'recordings/m-3/u-mkt.ogg'],
-    durationSec: 2280,
-    consentConfirmed: true,
-  },
-  {
+    status: 'READY',
+    durationSeconds: 2280,
+    createdAt: '2026-11-25T07:38:00Z',
+  }),
+  recording({
     id: 'r-6',
     meetingId: 'm-6',
     source: 'UPLOAD',
-    files: ['uploads/m-6/hosting-vendor-call.mp3'],
-    durationSec: 1740,
-    consentConfirmed: true,
-  },
+    status: 'ANALYZING',
+    originalName: 'hosting-vendor-call.mp3',
+    format: 'mp3',
+    sizeBytes: 27_800_000,
+    durationSeconds: 1740,
+    consentConfirmedAt: '2026-11-28T12:00:00Z',
+    createdAt: '2026-11-28T12:00:00Z',
+  }),
+  recording({
+    id: 'r-8',
+    meetingId: 'm-8',
+    source: 'UPLOAD',
+    status: 'FAILED',
+    failedStage: 'transcribe',
+    errorMessage: 'No speech detected',
+    originalName: 'board-room-q4.wav',
+    format: 'wav',
+    sizeBytes: 96_000_000,
+    durationSeconds: 3000,
+    consentConfirmedAt: '2026-11-27T09:10:00Z',
+    createdAt: '2026-11-27T09:10:00Z',
+  }),
 ]
 
-type SegmentFields = Omit<TranscriptSegment, 'id' | 'meetingId' | 'overlap'> & {
-  overlap?: boolean
-}
+type SegmentFields = Pick<TranscriptSegment, 'startMs' | 'endMs' | 'text' | 'language'> &
+  Partial<TranscriptSegment>
 
 function segments(meetingId: string, list: SegmentFields[]): TranscriptSegment[] {
   return list.map((fields, index) => ({
     id: `${meetingId}-s${index + 1}`,
     meetingId,
-    overlap: false,
+    seq: index + 1,
+    speakerUserId: null,
+    speakerLabel: null,
+    speakerConfirmed: true,
+    confidence: 0.92,
+    lowConfidence: false,
+    isOverlap: false,
     ...fields,
   }))
 }
 
 export const MOCK_TRANSCRIPTS: Record<string, TranscriptSegment[]> = {
-  // Live meeting in English: every segment belongs to a signed-in user.
+  // Live meeting in English: every segment belongs to a signed-in user (BR-19).
   'm-1': segments('m-1', [
     {
-      startSec: 12,
-      endSec: 24,
+      startMs: 12_000,
+      endMs: 24_000,
       language: 'en',
       speakerUserId: 'u-pm',
       text: 'Good morning. Sprint 13 closed with 21 of 24 points done, so the carry-over is small.',
     },
     {
-      startSec: 25,
-      endSec: 41,
+      startMs: 25_000,
+      endMs: 41_000,
       language: 'en',
       speakerUserId: 'u-emp',
       text: 'The OTP timeout on Android is still open. It fails when the app goes to the background.',
     },
     {
-      startSec: 42,
-      endSec: 55,
+      startMs: 42_000,
+      endMs: 55_000,
       language: 'en',
       speakerUserId: 'u-pm',
       text: 'Hamza, keep that as the top item and aim to fix it by Wednesday.',
     },
     {
-      startSec: 56,
-      endSec: 74,
+      startMs: 56_000,
+      endMs: 74_000,
       language: 'en',
       speakerUserId: 'u-ceo',
       text: 'Zarai Bank wants the wallet top-up API before their pilot. We should freeze that API this sprint.',
     },
     {
-      startSec: 75,
-      endSec: 88,
+      startMs: 75_000,
+      endMs: 88_000,
       language: 'en',
       speakerUserId: 'u-emp',
       text: 'I can draft the OpenAPI spec for the top-up endpoints by Friday.',
     },
     {
-      startSec: 89,
-      endSec: 103,
+      startMs: 89_000,
+      endMs: 103_000,
       language: 'en',
       speakerUserId: 'u-pm',
       text: 'Agreed. I will update the sprint board after this call.',
+      confidence: 0.58,
+      lowConfidence: true,
     },
     {
-      startSec: 104,
-      endSec: 118,
+      startMs: 104_000,
+      endMs: 118_000,
       language: 'en',
       speakerUserId: 'u-emp',
       text: 'Should we also move CI to a new provider? The builds are slow.',
-      overlap: true,
+      isOverlap: true,
     },
     {
-      startSec: 105,
-      endSec: 120,
+      startMs: 105_000,
+      endMs: 120_000,
       language: 'en',
       speakerUserId: 'u-ceo',
       text: 'Not this sprint. The pilot comes first.',
-      overlap: true,
+      isOverlap: true,
     },
   ]),
 
   // Uploaded call, mixed Urdu and English. Diarization gave anonymous labels;
-  // speakerUserId is empty until speaker mapping is done.
+  // the speakers are unconfirmed until the organizer maps them (UI-07).
   'm-2': segments('m-2', [
     {
-      startSec: 5,
-      endSec: 17,
+      startMs: 5_000,
+      endMs: 17_000,
       language: 'mixed',
       speakerLabel: 'SPEAKER_00',
+      speakerConfirmed: false,
       text: 'Thank you for joining. Aaj hum onboarding timeline final karna chahte hain.',
     },
     {
-      startSec: 18,
-      endSec: 33,
+      startMs: 18_000,
+      endMs: 33_000,
       language: 'mixed',
       speakerLabel: 'SPEAKER_01',
+      speakerConfirmed: false,
       text: 'Ji bilkul. Hamari compliance team ko API documentation chahiye before the pilot.',
     },
     {
-      startSec: 34,
-      endSec: 49,
+      startMs: 34_000,
+      endMs: 49_000,
       language: 'mixed',
       speakerLabel: 'SPEAKER_00',
+      speakerConfirmed: false,
       text: 'Documentation hum is hafte share kar dein ge, aur pilot January mein start ho sakta hai.',
     },
     {
-      startSec: 50,
-      endSec: 64,
+      startMs: 50_000,
+      endMs: 64_000,
       language: 'mixed',
       speakerLabel: 'SPEAKER_02',
+      speakerConfirmed: false,
       text: 'Pricing ke bare mein, we will send a revised proposal with the volume discount.',
-      overlap: true,
+      isOverlap: true,
     },
     {
-      startSec: 52,
-      endSec: 58,
+      startMs: 52_000,
+      endMs: 58_000,
       language: 'mixed',
       speakerLabel: 'SPEAKER_01',
+      speakerConfirmed: false,
       text: 'Haan, discount hamare liye zaroori hai.',
-      overlap: true,
+      isOverlap: true,
     },
   ]),
 
   // Live meeting in Urdu.
   'm-3': segments('m-3', [
     {
-      startSec: 3,
-      endSec: 12,
+      startMs: 3_000,
+      endMs: 12_000,
       language: 'ur',
-      speakerUserId: 'u-ceo',
+      speakerUserId: 'u-mkt',
       text: 'السلام علیکم۔ آج ہم رمضان مہم کی تیاری پر بات کریں گے۔',
     },
     {
-      startSec: 13,
-      endSec: 27,
+      startMs: 13_000,
+      endMs: 27_000,
       language: 'ur',
       speakerUserId: 'u-mkt',
       text: 'سوشل میڈیا پوسٹس کا پہلا سیٹ اگلے جمعہ تک تیار ہو جائے گا۔',
     },
     {
-      startSec: 28,
-      endSec: 41,
+      startMs: 28_000,
+      endMs: 41_000,
       language: 'ur',
       speakerUserId: 'u-ceo',
       text: 'بجٹ میں دس فیصد اضافہ ممکن ہے، لیکن مجھے تفصیلی منصوبہ چاہیے۔',
     },
     {
-      startSec: 42,
-      endSec: 51,
+      startMs: 42_000,
+      endMs: 51_000,
       language: 'ur',
       speakerUserId: 'u-mkt',
       text: 'ٹھیک ہے، میں جمعرات تک منصوبہ بھیج دوں گا۔',
     },
     {
-      startSec: 52,
-      endSec: 63,
+      startMs: 52_000,
+      endMs: 63_000,
       language: 'ur',
       speakerUserId: 'u-ceo',
       text: 'ویب سائٹ کے بینر حمزہ ڈیزائن کریں گے۔',
@@ -377,76 +452,115 @@ export const MOCK_TRANSCRIPTS: Record<string, TranscriptSegment[]> = {
   ]),
 }
 
-/** Speaker mapping for uploads. All labels start unmapped. */
-export const MOCK_SPEAKER_MAPPINGS: Record<string, SpeakerMapping[]> = {
-  'm-2': [
-    { label: 'SPEAKER_00', userId: null, markUnknown: false },
-    { label: 'SPEAKER_01', userId: null, markUnknown: false },
-    { label: 'SPEAKER_02', userId: null, markUnknown: false },
-  ],
+/** Speaker mapping of uploads: label -> user id, null for Unknown. Unmapped labels are absent. */
+export const MOCK_SPEAKER_MAPPINGS: Record<string, Record<string, string | null>> = {
+  'm-2': {},
 }
 
 export const MOCK_ANALYSES: Record<string, MeetingAnalysis> = {
   'm-1': {
     meetingId: 'm-1',
+    runNumber: 1,
     summary:
       'Sprint 13 closed with 21 of 24 points. The Android OTP timeout stays the top priority. ' +
       'The wallet top-up API will be frozen this sprint for the Zarai Bank pilot. ' +
       'Moving CI to a new provider was postponed.',
+    language: 'en',
     decisions: [
-      { id: 'd-1', text: 'Freeze the wallet top-up API in sprint 14.', segmentIds: ['m-1-s4'] },
-      { id: 'd-2', text: 'Do not change the CI provider this sprint.', segmentIds: ['m-1-s8'] },
+      {
+        id: 'd-1',
+        statement: 'Freeze the wallet top-up API in sprint 14.',
+        sourceSegmentIds: ['m-1-s4'],
+      },
+      {
+        id: 'd-2',
+        statement: 'Do not change the CI provider this sprint.',
+        sourceSegmentIds: ['m-1-s8'],
+      },
     ],
     risks: [
       {
         id: 'k-1',
-        text: 'Zarai Bank pilot slips if the OTP bug is not fixed by Wednesday.',
-        severity: 'HIGH',
+        description: 'Zarai Bank pilot slips if the OTP bug is not fixed by Wednesday.',
+        raisedBy: 'Hamza Raza',
+        sourceSegmentIds: ['m-1-s2', 'm-1-s3'],
       },
-      { id: 'k-2', text: 'Slow CI builds reduce how much the team can ship.', severity: 'LOW' },
+      {
+        id: 'k-2',
+        description: 'Slow CI builds reduce how much the team can ship.',
+        raisedBy: 'Hamza Raza',
+        sourceSegmentIds: ['m-1-s7'],
+      },
     ],
-    generatedAt: '2026-11-24T11:20:00+05:00',
+    modelName: 'mock-language-model',
+    modelVersion: '1',
+    promptVersion: 'analysis-v1',
+    createdAt: '2026-11-24T06:20:00Z',
   },
   'm-3': {
     meetingId: 'm-3',
+    runNumber: 1,
     summary:
       'The Ramzan campaign social media posts will be ready next Friday. A 10% budget ' +
       'increase is possible once a detailed plan is shared. Hamza will design the website banners.',
+    language: 'en',
     decisions: [
       {
         id: 'd-3',
-        text: 'Budget can grow by 10% after the detailed plan is approved.',
-        segmentIds: ['m-3-s3'],
+        statement: 'Budget can grow by 10% after the detailed plan is approved.',
+        sourceSegmentIds: ['m-3-s3'],
       },
     ],
     risks: [
       {
         id: 'k-3',
-        text: 'Campaign start is late if the detailed plan is not sent by Thursday.',
-        severity: 'MEDIUM',
+        description: 'Campaign start is late if the detailed plan is not sent by Thursday.',
+        raisedBy: 'Ayesha Khan',
+        sourceSegmentIds: ['m-3-s3', 'm-3-s4'],
       },
     ],
-    generatedAt: '2026-11-25T13:05:00+05:00',
+    modelName: 'mock-language-model',
+    modelVersion: '1',
+    promptVersion: 'analysis-v1',
+    createdAt: '2026-11-25T08:05:00Z',
   },
 }
 
-function task(fields: Omit<Task, 'orgId' | 'createdAt'> & { createdAt?: string }): Task {
-  return { orgId: MOCK_ORG_ID, createdAt: '2026-11-24T11:20:00+05:00', ...fields }
+function task(
+  fields: Partial<TaskRecord> & Pick<TaskRecord, 'id' | 'meetingId' | 'title' | 'status'>,
+): TaskRecord {
+  return {
+    orgId: MOCK_ORG_ID,
+    description: '',
+    ownerId: null,
+    suggestedOwnerId: null,
+    ownerReason: null,
+    ownerCandidates: [],
+    ownerNeeded: false,
+    dueDate: null,
+    origin: 'SYSTEM',
+    rejectReason: null,
+    sourceSegmentIds: [],
+    createdAt: '2026-11-24T06:20:00Z',
+    updatedAt: '2026-11-24T06:20:00Z',
+    ...fields,
+  }
 }
 
 /** At least one task in every status. */
-export const MOCK_TASKS: Task[] = [
+export const MOCK_TASKS: TaskRecord[] = [
   task({
     id: 't-1',
     meetingId: 'm-1',
     title: 'Draft OpenAPI spec for wallet top-up endpoints',
     description: 'Cover top-up, balance and transaction history for the Zarai Bank pilot.',
+    suggestedOwnerId: 'u-emp',
     ownerId: 'u-emp',
-    ownerSuggestedName: 'Hamza',
-    dueDate: '2026-11-27T18:00:00+05:00',
+    ownerReason:
+      'Speaker made the commitment: "I can draft the OpenAPI spec for the top-up endpoints by Friday."',
+    dueDate: '2026-11-27',
     status: 'SUGGESTED',
     sourceSegmentIds: ['m-1-s5'],
-    reviewedBy: null,
   }),
   task({
     id: 't-2',
@@ -454,11 +568,11 @@ export const MOCK_TASKS: Task[] = [
     title: 'Update the sprint 14 board',
     description: 'Move the picked stories into sprint 14 and close sprint 13.',
     ownerId: 'u-pm',
-    ownerSuggestedName: 'Bilal',
-    dueDate: '2026-11-24T17:00:00+05:00',
+    suggestedOwnerId: 'u-pm',
+    ownerReason: 'Speaker made the commitment: "I will update the sprint board after this call."',
+    dueDate: '2026-11-24',
     status: 'APPROVED',
     sourceSegmentIds: ['m-1-s6'],
-    reviewedBy: 'u-ceo',
   }),
   task({
     id: 't-3',
@@ -466,25 +580,24 @@ export const MOCK_TASKS: Task[] = [
     title: 'Fix OTP timeout on Android',
     description: 'OTP verification fails after the app goes to the background.',
     ownerId: 'u-emp',
-    ownerSuggestedName: 'Hamza',
-    dueDate: '2026-11-26T18:00:00+05:00',
+    suggestedOwnerId: 'u-emp',
+    ownerReason: 'Named in the request: "Hamza, keep that as the top item."',
+    dueDate: '2026-11-26',
     status: 'IN_PROGRESS',
     sourceSegmentIds: ['m-1-s2', 'm-1-s3'],
-    reviewedBy: 'u-pm',
   }),
   task({
     id: 't-4',
     meetingId: 'm-3',
     title: 'Send the detailed Ramzan campaign plan',
     description: 'Channels, timeline and budget split, needed before the budget increase.',
-    // The resolver could not match the name with confidence, so a reviewer must pick.
-    ownerId: null,
-    ownerSuggestedName: 'Usman',
-    dueDate: '2026-11-26T18:00:00+05:00',
+    ownerNeeded: true,
+    ownerReason: 'The commitment was made, but the confidence was below the threshold.',
+    dueDate: '2026-11-26',
     status: 'SUGGESTED',
     sourceSegmentIds: ['m-3-s4'],
-    reviewedBy: null,
-    createdAt: '2026-11-25T13:05:00+05:00',
+    createdAt: '2026-11-25T08:05:00Z',
+    updatedAt: '2026-11-25T08:05:00Z',
   }),
   task({
     id: 't-5',
@@ -492,24 +605,22 @@ export const MOCK_TASKS: Task[] = [
     title: 'Prepare first set of campaign social media posts',
     description: 'Facebook and Instagram posts for the first Ramzan week.',
     ownerId: 'u-mkt',
-    ownerSuggestedName: 'Usman',
-    dueDate: '2026-11-27T18:00:00+05:00',
+    suggestedOwnerId: 'u-mkt',
+    dueDate: '2026-11-27',
     status: 'COMPLETED',
     sourceSegmentIds: ['m-3-s2'],
-    reviewedBy: 'u-ceo',
-    createdAt: '2026-11-25T13:05:00+05:00',
+    createdAt: '2026-11-25T08:05:00Z',
+    updatedAt: '2026-11-27T10:00:00Z',
   }),
   task({
     id: 't-6',
     meetingId: 'm-1',
     title: 'Move CI to a new provider',
     description: 'Suggested from the discussion about slow builds.',
-    ownerId: 'u-emp',
-    ownerSuggestedName: 'Hamza',
-    dueDate: null,
+    suggestedOwnerId: 'u-emp',
     status: 'REJECTED',
+    rejectReason: 'Postponed: the pilot comes first.',
     sourceSegmentIds: ['m-1-s7'],
-    reviewedBy: 'u-pm',
   }),
   task({
     id: 't-7',
@@ -517,68 +628,198 @@ export const MOCK_TASKS: Task[] = [
     title: 'Design Ramzan website banners',
     description: 'Home page and app store banners in English and Urdu.',
     ownerId: 'u-emp',
-    ownerSuggestedName: 'Hamza',
-    dueDate: '2026-12-03T18:00:00+05:00',
+    suggestedOwnerId: 'u-emp',
+    ownerReason: 'Named in the statement: "Hamza will design the website banners."',
+    dueDate: '2026-12-03',
     status: 'APPROVED',
     sourceSegmentIds: ['m-3-s5'],
-    reviewedBy: 'u-ceo',
-    createdAt: '2026-11-25T13:05:00+05:00',
+    createdAt: '2026-11-25T08:05:00Z',
+    updatedAt: '2026-11-25T09:10:00Z',
   }),
-  {
+  task({
     id: 't-x',
-    meetingId: 'm-x',
     orgId: OTHER_ORG_ID,
+    meetingId: 'm-x',
     title: 'Task from another organization',
-    description: '',
     ownerId: 'u-other',
-    ownerSuggestedName: '',
-    dueDate: null,
     status: 'APPROVED',
-    sourceSegmentIds: [],
-    reviewedBy: null,
-    createdAt: '2026-11-20T10:00:00+05:00',
+  }),
+]
+
+export const MOCK_TASK_HISTORY: TaskHistoryEntry[] = [
+  {
+    id: 'h-1',
+    taskId: 't-2',
+    userId: 'u-pm',
+    userName: 'Bilal Ahmed',
+    action: 'APPROVED',
+    oldValues: { status: 'SUGGESTED' },
+    newValues: { status: 'APPROVED', ownerId: 'u-pm' },
+    at: '2026-11-24T06:30:00Z',
+  },
+  {
+    id: 'h-2',
+    taskId: 't-3',
+    userId: 'u-pm',
+    userName: 'Bilal Ahmed',
+    action: 'APPROVED',
+    oldValues: { status: 'SUGGESTED' },
+    newValues: { status: 'APPROVED', ownerId: 'u-emp' },
+    at: '2026-11-24T06:31:00Z',
+  },
+  {
+    id: 'h-3',
+    taskId: 't-3',
+    userId: 'u-emp',
+    userName: 'Hamza Raza',
+    action: 'STATUS_CHANGED',
+    oldValues: { status: 'APPROVED' },
+    newValues: { status: 'IN_PROGRESS' },
+    at: '2026-11-25T04:10:00Z',
   },
 ]
 
-/** Newest first, like the real audit log. Action names follow the wireframes. */
-export const MOCK_AUDIT_LOG: AuditLogEntry[] = [
-  entry('a-9', 'u-admin', 'settings_changed', 'Retention', '2026-11-29T10:21:00+05:00'),
-  entry('a-8', 'u-hr', 'login_succeeded', '-', '2026-11-29T09:58:00+05:00'),
-  entry(
-    'a-7',
-    'u-ceo',
-    'recording_uploaded',
-    'Vendor call: cloud hosting quote',
-    '2026-11-28T17:01:00+05:00',
-  ),
-  entry('a-6', 'u-admin', 'user_invited', 'Areeba Shah', '2026-11-27T10:00:00+05:00'),
-  entry('a-5', null, 'login_failed', 'omar@omis.test', '2026-11-26T08:03:00+05:00'),
-  entry(
-    'a-4',
-    'u-ceo',
-    'task_approved',
-    'Design Ramzan website banners',
-    '2026-11-25T14:10:00+05:00',
-  ),
-  entry('a-3', 'u-pm', 'task_rejected', 'Move CI to a new provider', '2026-11-24T12:02:00+05:00'),
-  entry('a-2', 'u-admin', 'user_deactivated', 'Omar Farooq', '2026-11-20T16:30:00+05:00'),
-  entry('a-1', 'u-admin', 'role_changed', 'Usman Tariq', '2026-09-02T10:00:00+05:00'),
-]
-
-function entry(
+function audit(
   id: string,
   actorId: string | null,
+  actorName: string | null,
   action: string,
-  target: string,
-  at: string,
-): AuditLogEntry {
-  return { id, actorId, action, target, at }
+  objectType: string,
+  objectLabel: string,
+  createdAt: string,
+): AuditEvent {
+  return { id, actorId, actorName, action, objectType, objectId: null, objectLabel, createdAt }
 }
+
+/** Newest first, like the real audit log. Action names follow the wireframes. */
+export const MOCK_AUDIT_EVENTS: AuditEvent[] = [
+  audit(
+    'a-9',
+    'u-admin',
+    'Sana Malik',
+    'settings_changed',
+    'organization',
+    'Retention',
+    '2026-11-29T05:21:00Z',
+  ),
+  audit('a-8', 'u-hr', 'Fatima Noor', 'login_succeeded', 'user', '-', '2026-11-29T04:58:00Z'),
+  audit(
+    'a-7',
+    'u-ceo',
+    'Ayesha Khan',
+    'recording_uploaded',
+    'meeting',
+    'Vendor call: cloud hosting quote',
+    '2026-11-28T12:01:00Z',
+  ),
+  audit(
+    'a-6',
+    'u-admin',
+    'Sana Malik',
+    'user_invited',
+    'user',
+    'Areeba Shah',
+    '2026-11-27T05:00:00Z',
+  ),
+  audit('a-5', null, null, 'login_failed', 'user', 'omar@omis.test', '2026-11-26T03:03:00Z'),
+  audit(
+    'a-4',
+    'u-mkt',
+    'Usman Tariq',
+    'task_approved',
+    'task',
+    'Design Ramzan website banners',
+    '2026-11-25T09:10:00Z',
+  ),
+  audit(
+    'a-3',
+    'u-pm',
+    'Bilal Ahmed',
+    'task_rejected',
+    'task',
+    'Move CI to a new provider',
+    '2026-11-24T07:02:00Z',
+  ),
+  audit(
+    'a-2',
+    'u-admin',
+    'Sana Malik',
+    'user_deactivated',
+    'user',
+    'Omar Farooq',
+    '2026-11-20T11:30:00Z',
+  ),
+  audit(
+    'a-1',
+    'u-admin',
+    'Sana Malik',
+    'role_changed',
+    'user',
+    'Usman Tariq',
+    '2026-09-02T05:00:00Z',
+  ),
+]
+
+function note(
+  id: string,
+  userId: string,
+  type: Notification['type'],
+  message: string,
+  meetingId: string | null,
+  createdAt: string,
+): Notification & { userId: string } {
+  return { id, userId, type, message, meetingId, readAt: null, createdAt }
+}
+
+/** In-app notifications with generic text only (FR-NT-04). */
+export const MOCK_NOTIFICATIONS: (Notification & { userId: string })[] = [
+  note(
+    'n-1',
+    'u-emp',
+    'TASK_APPROVED',
+    'A task was assigned to you.',
+    'm-3',
+    '2026-11-25T09:10:00Z',
+  ),
+  note(
+    'n-2',
+    'u-emp',
+    'MEETING_SCHEDULED',
+    'You were invited to a meeting.',
+    'm-5',
+    '2026-11-27T11:30:00Z',
+  ),
+  note(
+    'n-3',
+    'u-pm',
+    'REVIEW_WAITING',
+    'Tasks are waiting for your review.',
+    'm-1',
+    '2026-11-24T06:20:00Z',
+  ),
+  note(
+    'n-4',
+    'u-ceo',
+    'PROCESSING_FINISHED',
+    'A recording has finished processing.',
+    'm-1',
+    '2026-11-24T06:20:00Z',
+  ),
+  note(
+    'n-5',
+    'u-mkt',
+    'REVIEW_WAITING',
+    'Tasks are waiting for your review.',
+    'm-3',
+    '2026-11-25T08:05:00Z',
+  ),
+]
 
 export const MOCK_SETTINGS: OrgSettings = {
   organizationName: 'Nexora Technologies',
   retentionDays: 30,
+  defaultLanguage: 'mixed',
+  timeZone: 'Asia/Karachi',
   consentText:
     'This meeting will be recorded and transcribed. By continuing you agree to be recorded.',
-  defaultLanguage: 'mixed',
 }

@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { RegisterRequest, Role, User } from '../types'
+import type { RegisterOrganizationRequest, Role, User } from '../types'
 
 export interface CurrentUserContextValue {
   /** The signed-in user, or null when signed out. */
@@ -9,7 +9,7 @@ export interface CurrentUserContextValue {
   /** True when the last session ended because it expired (not a logout). */
   sessionExpired: boolean
   signIn: (email: string, password: string, remember: boolean) => Promise<User>
-  register: (input: RegisterRequest) => Promise<User>
+  register: (input: RegisterOrganizationRequest) => Promise<User>
   signOut: () => Promise<void>
   /** Development only (mock mode): sign in as the mock user of another role. */
   switchRole: (role: Role) => Promise<void>
