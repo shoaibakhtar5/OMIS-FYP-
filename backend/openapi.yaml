@@ -1,0 +1,1225 @@
+# Draft written by Member A. Member B owns changes from week 2; agree changes in a PR.
+#
+# Written by hand from frontend/src/types and frontend/src/api/endpoints.ts.
+# Keep all three in sync: a change here needs the same change in the frontend types.
+# x-roles lists the roles allowed to call each operation. Every request is also
+# filtered by the caller's organization on the server.
+
+openapi: 3.0.3
+info:
+  title: OMIS API
+  version: 0.1.0
+  description: Organizational Meeting Intelligence System REST API.
+servers:
+  - url: http://localhost:8000/api
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+  - name: Users
+  - name: Meetings
+  - name: Transcript and analysis
+  - name: Tasks
+  - name: Dashboards
+  - name: Admin
+
+paths:
+  # ---------------------------------------------------------------- Auth
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      description: Creates the organization and its first user with role CEO.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Organization and user created, signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refresh
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      description: Revokes the refresh token.
+      x-roles: [SUPER_ADMIN, CEO, PROJECT_MANAGER, EMPLOYEE, HR_MANAGER, MARKETING_MANAGER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LogoutRequest' }
+      responses:
+        '204': { description: Signed out }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me:
+    get:
+      tags: [Auth]
+      operationId: me
+      x-roles: [SUPER_ADMIN, CEO, PROJECT_MANAGER, EMPLOYEE, HR_MANAGER, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: The signed-in user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------------------------- Users
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      description: Reviewers need the list to invite participants and assign tasks.
+      x-roles: [SUPER_ADMIN, CEO, PROJECT_MANAGER]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Users of the caller's organization
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedUsers' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Users]
+      operationId: createUser
+      x-roles: [SUPER_ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUserRequest' }
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Users]
+      operationId: updateUser
+      x-roles: [SUPER_ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUserRequest' }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{id}/deactivate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Users]
+      operationId: deactivateUser
+      x-roles: [SUPER_ADMIN]
+      responses:
+        '200':
+          description: User with active set to false
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Meetings
+  /meetings:
+    get:
+      tags: [Meetings]
+      operationId: listMeetings
+      description: Only meetings the caller organizes or is invited to (CEO sees all).
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of meetings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedMeetings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Meetings]
+      operationId: scheduleMeeting
+      x-roles: [CEO, PROJECT_MANAGER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleMeetingRequest' }
+      responses:
+        '201':
+          description: Meeting created (SCHEDULED for live, UPLOADED after the file arrives)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /meetings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Meetings]
+      operationId: getMeeting
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: The meeting
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Meetings]
+      operationId: updateMeeting
+      description: Organizer only, and only while SCHEDULED.
+      x-roles: [CEO, PROJECT_MANAGER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeetingRequest' }
+      responses:
+        '200':
+          description: Updated meeting
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /meetings/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Meetings]
+      operationId: cancelMeeting
+      description: Organizer only, and only while SCHEDULED.
+      x-roles: [CEO, PROJECT_MANAGER]
+      responses:
+        '200':
+          description: Meeting with status CANCELLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /meetings/{id}/join:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Meetings]
+      operationId: joinMeeting
+      description: Invited participants only, while LIVE. The token is short-lived.
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: Join token for the live room
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinMeetingResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /meetings/{id}/start:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Meetings]
+      operationId: startMeeting
+      description: Organizer (host) only. SCHEDULED -> LIVE.
+      x-roles: [CEO, PROJECT_MANAGER]
+      responses:
+        '200':
+          description: Meeting with status LIVE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /meetings/{id}/end:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Meetings]
+      operationId: endMeeting
+      description: Host only. LIVE -> RECORDED, then processing starts.
+      x-roles: [CEO, PROJECT_MANAGER]
+      responses:
+        '200':
+          description: Meeting with status RECORDED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /meetings/{id}/upload:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Meetings]
+      operationId: uploadRecording
+      description: Source must be UPLOAD and consentConfirmed must be true.
+      x-roles: [CEO, PROJECT_MANAGER]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/UploadRecordingRequest' }
+      responses:
+        '201':
+          description: Recording stored, meeting moves to UPLOADED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recording' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413':
+          description: File too large
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+
+  /meetings/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Meetings]
+      operationId: getMeetingStatus
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: Processing status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeetingStatusResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Transcript and analysis
+  /meetings/{id}/transcript:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Transcript and analysis]
+      operationId: getTranscript
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: Transcript segments in time order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transcript' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /meetings/{id}/speaker-mapping:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Transcript and analysis]
+      operationId: getSpeakerMapping
+      description: Uploaded recordings only.
+      x-roles: [CEO, PROJECT_MANAGER]
+      responses:
+        '200':
+          description: One entry per diarization label
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SpeakerMapping' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Transcript and analysis]
+      operationId: saveSpeakerMapping
+      description: Uploads only, while AWAITING_SPEAKER_MAPPING. Moves the meeting to ANALYZING.
+      x-roles: [CEO, PROJECT_MANAGER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SpeakerMappingRequest' }
+      responses:
+        '200':
+          description: Saved mapping
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SpeakerMapping' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /meetings/{id}/analysis:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Transcript and analysis]
+      operationId: getAnalysis
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: Summary, decisions and risks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeetingAnalysis' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /meetings/{id}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Tasks]
+      operationId: listMeetingTasks
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: Tasks extracted from this meeting
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Task' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Tasks
+  /tasks:
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      description: mine=true returns tasks owned by the caller.
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      parameters:
+        - name: mine
+          in: query
+          schema: { type: boolean }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/TaskStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of tasks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedTasks' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /tasks/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Tasks]
+      operationId: approveTask
+      description: SUGGESTED -> APPROVED. Sets reviewedBy.
+      x-roles: [CEO, PROJECT_MANAGER]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApproveTaskRequest' }
+      responses:
+        '200':
+          description: Approved task
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /tasks/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Tasks]
+      operationId: rejectTask
+      description: SUGGESTED -> REJECTED. Sets reviewedBy.
+      x-roles: [CEO, PROJECT_MANAGER]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectTaskRequest' }
+      responses:
+        '200':
+          description: Rejected task
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /tasks/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Tasks]
+      operationId: updateTaskStatus
+      description: >
+        Owner or reviewer. Allowed: APPROVED -> IN_PROGRESS or COMPLETED,
+        IN_PROGRESS -> COMPLETED, COMPLETED -> IN_PROGRESS. Not for SUGGESTED
+        tasks (use approve/reject). Anything else returns 400 INVALID_TRANSITION.
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTaskStatusRequest' }
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /tasks/{id}/assign:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Tasks]
+      operationId: assignTask
+      description: Only APPROVED or IN_PROGRESS tasks.
+      x-roles: [CEO, PROJECT_MANAGER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignTaskRequest' }
+      responses:
+        '200':
+          description: Reassigned task
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Dashboards and search
+  /dashboards/{role}:
+    parameters:
+      - name: role
+        in: path
+        required: true
+        description: Must match the caller's role.
+        schema: { $ref: '#/components/schemas/DashboardKind' }
+    get:
+      tags: [Dashboards]
+      operationId: getDashboard
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, HR_MANAGER, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: Dashboard data for that role
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CeoDashboard'
+                  - $ref: '#/components/schemas/PmDashboard'
+                  - $ref: '#/components/schemas/EmployeeDashboard'
+                  - $ref: '#/components/schemas/HrParticipationSummary'
+                  - $ref: '#/components/schemas/MarketingDashboard'
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /search:
+    get:
+      tags: [Dashboards]
+      operationId: search
+      description: Extended scope.
+      x-roles: [CEO, PROJECT_MANAGER, EMPLOYEE, MARKETING_MANAGER]
+      x-scope: extended
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Matching meetings and tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SearchResult' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ---------------------------------------------------------------- Admin
+  /audit-log:
+    get:
+      tags: [Admin]
+      operationId: getAuditLog
+      x-roles: [SUPER_ADMIN]
+      parameters:
+        - name: actorId
+          in: query
+          schema: { type: string }
+        - name: action
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of audit entries, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedAuditLog' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /settings:
+    get:
+      tags: [Admin]
+      operationId: getSettings
+      description: Everyone reads the consent text and default language.
+      x-roles: [SUPER_ADMIN, CEO, PROJECT_MANAGER, EMPLOYEE, HR_MANAGER, MARKETING_MANAGER]
+      responses:
+        '200':
+          description: Organization settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrgSettings' }
+    put:
+      tags: [Admin]
+      operationId: updateSettings
+      x-roles: [SUPER_ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrgSettings' }
+      responses:
+        '200':
+          description: Saved settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrgSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    BadRequest:
+      description: Invalid input or a state change that is not allowed (e.g. INVALID_TRANSITION)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unauthorized:
+      description: Missing, expired or invalid token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Forbidden:
+      description: The caller's role or organization may not do this
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    NotFound:
+      description: Not found in the caller's organization
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Conflict:
+      description: Already exists (e.g. email in use)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+
+  schemas:
+    # ---- common.ts
+    Id:
+      type: string
+      description: UUID
+    ISODate:
+      type: string
+      format: date-time
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: INVALID_TRANSITION }
+        message: { type: string }
+
+    # ---- auth.ts
+    Role:
+      type: string
+      enum: [SUPER_ADMIN, CEO, PROJECT_MANAGER, EMPLOYEE, HR_MANAGER, MARKETING_MANAGER]
+    Organization:
+      type: object
+      required: [id, name]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+    User:
+      type: object
+      required: [id, orgId, name, email, role, active, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        active: { type: boolean }
+        createdAt: { $ref: '#/components/schemas/ISODate' }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+    RegisterRequest:
+      type: object
+      required: [organizationName, name, email, password]
+      properties:
+        organizationName: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        password: { type: string, format: password, minLength: 8 }
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    LogoutRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken, expiresIn]
+      properties:
+        accessToken: { type: string, description: Valid 30 minutes }
+        refreshToken: { type: string, description: Valid 7 days }
+        expiresIn: { type: integer, description: Seconds until the access token expires }
+    CreateUserRequest:
+      type: object
+      required: [name, email, role, password]
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        password: { type: string, format: password, minLength: 8 }
+    UpdateUserRequest:
+      type: object
+      properties:
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+    PaginatedUsers:
+      allOf:
+        - $ref: '#/components/schemas/PageInfo'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/User' }
+
+    # ---- Paginated<T> from common.ts (OpenAPI 3.0 has no generics)
+    PageInfo:
+      type: object
+      required: [total, page, pageSize]
+      properties:
+        total: { type: integer }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer }
+
+    # ---- meetings.ts
+    MeetingSource:
+      type: string
+      enum: [LIVE, UPLOAD]
+    MeetingStatus:
+      type: string
+      description: >
+        Live: SCHEDULED, LIVE, RECORDED, TRANSCRIBING, ANALYZING, COMPLETED.
+        Upload: UPLOADED, TRANSCRIBING, DIARIZING, AWAITING_SPEAKER_MAPPING,
+        ANALYZING, COMPLETED. Any step can end in FAILED; SCHEDULED can be CANCELLED.
+      enum:
+        - SCHEDULED
+        - LIVE
+        - RECORDED
+        - UPLOADED
+        - TRANSCRIBING
+        - DIARIZING
+        - AWAITING_SPEAKER_MAPPING
+        - ANALYZING
+        - COMPLETED
+        - FAILED
+        - CANCELLED
+    Meeting:
+      type: object
+      required:
+        - id
+        - orgId
+        - title
+        - agenda
+        - scheduledStart
+        - scheduledEnd
+        - organizerId
+        - source
+        - status
+        - joinLink
+        - participantIds
+        - createdAt
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        agenda: { type: string }
+        scheduledStart: { $ref: '#/components/schemas/ISODate' }
+        scheduledEnd: { $ref: '#/components/schemas/ISODate' }
+        organizerId: { $ref: '#/components/schemas/Id' }
+        source: { $ref: '#/components/schemas/MeetingSource' }
+        status: { $ref: '#/components/schemas/MeetingStatus' }
+        joinLink: { type: string, nullable: true, description: Null for uploads }
+        participantIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+        createdAt: { $ref: '#/components/schemas/ISODate' }
+    PaginatedMeetings:
+      allOf:
+        - $ref: '#/components/schemas/PageInfo'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Meeting' }
+    ScheduleMeetingRequest:
+      type: object
+      required: [title, agenda, scheduledStart, scheduledEnd, source, participantIds]
+      properties:
+        title: { type: string }
+        agenda: { type: string }
+        scheduledStart: { $ref: '#/components/schemas/ISODate' }
+        scheduledEnd: { $ref: '#/components/schemas/ISODate' }
+        source: { $ref: '#/components/schemas/MeetingSource' }
+        participantIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+    UpdateMeetingRequest:
+      type: object
+      properties:
+        title: { type: string }
+        agenda: { type: string }
+        scheduledStart: { $ref: '#/components/schemas/ISODate' }
+        scheduledEnd: { $ref: '#/components/schemas/ISODate' }
+        participantIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+    Participant:
+      type: object
+      required: [userId, joinedAt, leftAt, trackFile]
+      properties:
+        userId: { $ref: '#/components/schemas/Id' }
+        joinedAt: { type: string, format: date-time, nullable: true }
+        leftAt: { type: string, format: date-time, nullable: true }
+        trackFile: { type: string, nullable: true }
+    Recording:
+      type: object
+      required: [id, meetingId, source, files, durationSec, consentConfirmed]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        meetingId: { $ref: '#/components/schemas/Id' }
+        source: { $ref: '#/components/schemas/MeetingSource' }
+        files:
+          type: array
+          items: { type: string }
+          description: One file per participant for live, one mixed file for uploads
+        durationSec: { type: number }
+        consentConfirmed: { type: boolean }
+    UploadRecordingRequest:
+      type: object
+      required: [file, consentConfirmed]
+      properties:
+        file: { type: string, format: binary }
+        consentConfirmed:
+          type: boolean
+          description: Must be true
+    JoinMeetingResponse:
+      type: object
+      required: [token, serverUrl, expiresAt]
+      properties:
+        token: { type: string }
+        serverUrl: { type: string }
+        expiresAt: { $ref: '#/components/schemas/ISODate' }
+    MeetingStatusResponse:
+      type: object
+      required: [meetingId, status, error, updatedAt]
+      properties:
+        meetingId: { $ref: '#/components/schemas/Id' }
+        status: { $ref: '#/components/schemas/MeetingStatus' }
+        error: { type: string, nullable: true }
+        updatedAt: { $ref: '#/components/schemas/ISODate' }
+    SearchResult:
+      type: object
+      required: [type, id, meetingId, title, snippet]
+      properties:
+        type: { type: string, enum: [MEETING, TASK] }
+        id: { $ref: '#/components/schemas/Id' }
+        meetingId: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        snippet: { type: string }
+
+    # ---- transcript.ts
+    TranscriptLanguage:
+      type: string
+      enum: [en, ur, mixed]
+    TranscriptSegment:
+      type: object
+      description: Live sets speakerUserId; upload sets speakerLabel until mapped.
+      required: [id, meetingId, startSec, endSec, text, language, overlap]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        meetingId: { $ref: '#/components/schemas/Id' }
+        startSec: { type: number }
+        endSec: { type: number }
+        text: { type: string }
+        language: { $ref: '#/components/schemas/TranscriptLanguage' }
+        speakerUserId: { $ref: '#/components/schemas/Id' }
+        speakerLabel: { type: string, example: SPEAKER_00 }
+        overlap: { type: boolean }
+    Transcript:
+      type: object
+      required: [meetingId, segments]
+      properties:
+        meetingId: { $ref: '#/components/schemas/Id' }
+        segments:
+          type: array
+          items: { $ref: '#/components/schemas/TranscriptSegment' }
+    SpeakerMapping:
+      type: object
+      required: [label, userId, markUnknown]
+      properties:
+        label: { type: string }
+        userId: { type: string, nullable: true }
+        markUnknown: { type: boolean }
+    SpeakerMappingRequest:
+      type: object
+      required: [mappings]
+      properties:
+        mappings:
+          type: array
+          items: { $ref: '#/components/schemas/SpeakerMapping' }
+
+    # ---- analysis.ts
+    Decision:
+      type: object
+      required: [id, text, segmentIds]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        text: { type: string }
+        segmentIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+    Risk:
+      type: object
+      required: [id, text, severity]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        text: { type: string }
+        severity: { type: string, enum: [LOW, MEDIUM, HIGH] }
+    MeetingAnalysis:
+      type: object
+      required: [meetingId, summary, decisions, risks, generatedAt]
+      properties:
+        meetingId: { $ref: '#/components/schemas/Id' }
+        summary: { type: string }
+        decisions:
+          type: array
+          items: { $ref: '#/components/schemas/Decision' }
+        risks:
+          type: array
+          items: { $ref: '#/components/schemas/Risk' }
+        generatedAt: { $ref: '#/components/schemas/ISODate' }
+
+    # ---- tasks.ts
+    TaskStatus:
+      type: string
+      enum: [SUGGESTED, APPROVED, REJECTED, IN_PROGRESS, COMPLETED]
+    Task:
+      type: object
+      required:
+        - id
+        - meetingId
+        - orgId
+        - title
+        - description
+        - ownerId
+        - ownerSuggestedName
+        - dueDate
+        - status
+        - sourceSegmentIds
+        - reviewedBy
+        - createdAt
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        meetingId: { $ref: '#/components/schemas/Id' }
+        orgId: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        description: { type: string }
+        ownerId:
+          type: string
+          nullable: true
+          description: Set by the owner resolver or a reviewer, never by the LLM directly
+        ownerSuggestedName: { type: string, description: Name the LLM extracted }
+        dueDate: { type: string, format: date-time, nullable: true }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        sourceSegmentIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+        reviewedBy: { type: string, nullable: true }
+        createdAt: { $ref: '#/components/schemas/ISODate' }
+    PaginatedTasks:
+      allOf:
+        - $ref: '#/components/schemas/PageInfo'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Task' }
+    ApproveTaskRequest:
+      type: object
+      properties:
+        ownerId: { type: string, nullable: true }
+        dueDate: { type: string, format: date-time, nullable: true }
+    RejectTaskRequest:
+      type: object
+      properties:
+        reason: { type: string }
+    UpdateTaskStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/TaskStatus' }
+    AssignTaskRequest:
+      type: object
+      required: [ownerId]
+      properties:
+        ownerId: { $ref: '#/components/schemas/Id' }
+        dueDate: { type: string, format: date-time, nullable: true }
+
+    # ---- dashboard.ts
+    DashboardKind:
+      type: string
+      enum: [ceo, pm, employee, hr, marketing]
+    MeetingSummary:
+      type: object
+      required: [id, title, scheduledStart, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        scheduledStart: { $ref: '#/components/schemas/ISODate' }
+        status: { $ref: '#/components/schemas/MeetingStatus' }
+    TaskSummary:
+      type: object
+      required: [id, title, status, dueDate]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        dueDate: { type: string, format: date-time, nullable: true }
+    TasksByStatus:
+      type: object
+      required: [SUGGESTED, APPROVED, REJECTED, IN_PROGRESS, COMPLETED]
+      properties:
+        SUGGESTED: { type: integer }
+        APPROVED: { type: integer }
+        REJECTED: { type: integer }
+        IN_PROGRESS: { type: integer }
+        COMPLETED: { type: integer }
+    CeoDashboard:
+      type: object
+      required: [meetingsThisMonth, pendingReview, overdueTasks, tasksByStatus, recentMeetings]
+      properties:
+        meetingsThisMonth: { type: integer }
+        pendingReview: { type: integer }
+        overdueTasks: { type: integer }
+        tasksByStatus: { $ref: '#/components/schemas/TasksByStatus' }
+        recentMeetings:
+          type: array
+          items: { $ref: '#/components/schemas/MeetingSummary' }
+    PmDashboard:
+      type: object
+      required: [pendingReview, overdueTasks, tasksByStatus, upcomingMeetings, awaitingSpeakerMapping]
+      properties:
+        pendingReview: { type: integer }
+        overdueTasks: { type: integer }
+        tasksByStatus: { $ref: '#/components/schemas/TasksByStatus' }
+        upcomingMeetings:
+          type: array
+          items: { $ref: '#/components/schemas/MeetingSummary' }
+        awaitingSpeakerMapping:
+          type: array
+          items: { $ref: '#/components/schemas/MeetingSummary' }
+    EmployeeDashboard:
+      type: object
+      required: [dueThisWeek, myOpenTasks, upcomingMeetings]
+      properties:
+        dueThisWeek: { type: integer }
+        myOpenTasks:
+          type: array
+          items: { $ref: '#/components/schemas/TaskSummary' }
+        upcomingMeetings:
+          type: array
+          items: { $ref: '#/components/schemas/MeetingSummary' }
+    MarketingDashboard:
+      type: object
+      required: [completedTasksThisMonth, myOpenTasks, upcomingMeetings]
+      properties:
+        completedTasksThisMonth: { type: integer }
+        myOpenTasks:
+          type: array
+          items: { $ref: '#/components/schemas/TaskSummary' }
+        upcomingMeetings:
+          type: array
+          items: { $ref: '#/components/schemas/MeetingSummary' }
+    UserParticipation:
+      type: object
+      required: [userId, name, meetingsInvited, meetingsAttended]
+      properties:
+        userId: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        meetingsInvited: { type: integer }
+        meetingsAttended: { type: integer }
+    HrParticipationSummary:
+      type: object
+      description: Aggregate counts only. Never meeting titles, transcripts or tasks.
+      required: [periodStart, periodEnd, totalMeetings, averageAttendanceRate, byUser]
+      properties:
+        periodStart: { $ref: '#/components/schemas/ISODate' }
+        periodEnd: { $ref: '#/components/schemas/ISODate' }
+        totalMeetings: { type: integer }
+        averageAttendanceRate: { type: number, minimum: 0, maximum: 1 }
+        byUser:
+          type: array
+          items: { $ref: '#/components/schemas/UserParticipation' }
+
+    # ---- admin.ts
+    AuditLogEntry:
+      type: object
+      required: [id, actorId, action, target, at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        actorId: { $ref: '#/components/schemas/Id' }
+        action: { type: string, example: TASK_APPROVED }
+        target: { type: string, example: 'task:t-1' }
+        at: { $ref: '#/components/schemas/ISODate' }
+    PaginatedAuditLog:
+      allOf:
+        - $ref: '#/components/schemas/PageInfo'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/AuditLogEntry' }
+    OrgSettings:
+      type: object
+      required: [retentionDays, consentText, defaultLanguage]
+      properties:
+        retentionDays: { type: integer, minimum: 1 }
+        consentText: { type: string }
+        defaultLanguage: { $ref: '#/components/schemas/TranscriptLanguage' }
