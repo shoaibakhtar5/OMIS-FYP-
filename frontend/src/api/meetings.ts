@@ -1,7 +1,9 @@
 import type {
   CreateUploadSessionRequest,
+  JoinTokenRequest,
   MeetingQuery,
   ScheduleMeetingRequest,
+  StartMeetingRequest,
   UpdateMeetingRequest,
 } from '../types'
 import { callEndpoint } from './client'
@@ -65,4 +67,19 @@ export function uploadChunk(recordingId: string, index: number, chunk: Blob) {
 /** EP-19: every part is sent; processing starts. */
 export function completeUpload(recordingId: string) {
   return callEndpoint(ENDPOINTS.completeUpload, { params: { id: recordingId } })
+}
+
+/** EP-38: the organizer starts the meeting and gets a join token. */
+export function startMeeting(meetingId: string, input: StartMeetingRequest) {
+  return callEndpoint(ENDPOINTS.startMeeting, { params: { id: meetingId }, input })
+}
+
+/** EP-39: an invited participant asks to enter a live meeting. */
+export function issueJoinToken(meetingId: string, input: JoinTokenRequest) {
+  return callEndpoint(ENDPOINTS.issueJoinToken, { params: { id: meetingId }, input })
+}
+
+/** EP-41: who is in the room now. */
+export function getRoomState(meetingId: string) {
+  return callEndpoint(ENDPOINTS.getRoomState, { params: { id: meetingId } })
 }

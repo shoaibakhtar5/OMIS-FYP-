@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import AuditLogPage from '../pages/admin/AuditLogPage'
+import DeviceCheckPage from '../pages/meetings/DeviceCheckPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
@@ -81,6 +82,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/:meetingId/join',
+    page: DeviceCheckPage,
     title: 'Device check',
     description: 'Check microphone and speakers before joining a live meeting.',
     roles: MEETING_ROLES,

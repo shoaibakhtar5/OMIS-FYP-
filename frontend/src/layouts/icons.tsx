@@ -22,6 +22,10 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'logout'
+  | 'mic'
+  | 'micOff'
+  | 'camera'
+  | 'cameraOff'
 
 const paths: Record<IconName, string> = {
   dashboard: 'M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z',
@@ -44,6 +48,11 @@ const paths: Record<IconName, string> = {
   sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z',
   logout: 'M9 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4M16 17l5-5-5-5M21 12H9',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8',
+  micOff:
+    'M3 3l18 18M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3M19 11a7 7 0 0 1-1.1 3.8M5 11a7 7 0 0 0 11.2 5.6M12 18v3M8 21h8',
+  camera: 'M15 10l5-3v10l-5-3M4 6h11v12H4V6Z',
+  cameraOff: 'M3 3l18 18M15 10l5-3v10l-5-3M10.5 6H15v4.5M15 15v3H4V6h1',
 }
 
 interface IconProps extends SVGProps<SVGSVGElement> {

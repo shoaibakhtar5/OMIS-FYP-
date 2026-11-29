@@ -40,6 +40,7 @@ export function checkDuration(seconds: number | null): string | null {
 
 /** "212 MB", "740 KB". */
 export function formatBytes(bytes: number): string {
+  if (bytes === 0) return '0 KB'
   const mb = bytes / (1024 * 1024)
   if (mb >= 1) return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB`
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
