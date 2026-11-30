@@ -9,11 +9,12 @@ function renderAt(path: string, user: User | null) {
 }
 
 /** Who may open each guarded page. Every other role must get "No access". */
-const ACCESS: [string, string, Role[]][] = [
+const ACCESS: [string, string | RegExp, Role[]][] = [
   ['/admin/users', 'Users', ['SUPER_ADMIN']],
   ['/admin/settings', 'Organization settings', ['SUPER_ADMIN']],
   ['/admin/audit-log', 'Audit log', ['SUPER_ADMIN']],
-  ['/dashboard', 'Dashboard', [...ROLES]],
+  // The dashboard greets the CEO and the employee by name.
+  ['/dashboard', /^(Dashboard|Good \w+, \w+|Your week, \w+)$/, [...ROLES]],
   ['/tasks/review', 'Review queue', ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']],
   [
     '/meetings/new',

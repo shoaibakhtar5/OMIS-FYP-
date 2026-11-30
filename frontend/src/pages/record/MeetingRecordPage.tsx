@@ -1,0 +1,410 @@
+import { useCallback, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { ApiRequestError } from '../../api/errors'
+import { getAnalysis, getMeeting, getTranscript, listMeetingTasks } from '../../api/meetings'
+import AvatarStack from '../../components/AvatarStack/AvatarStack'
+import Badge from '../../components/Badge/Badge'
+import MachineTag from '../../components/MachineTag/MachineTag'
+import Notice from '../../components/Notice/Notice'
+import ProcessingStatus from '../../components/ProcessingStatus/ProcessingStatus'
+import Tabs from '../../components/Tabs/Tabs'
+import { panelId, tabId } from '../../components/Tabs/tabIds'
+import { useAsync } from '../../hooks/useAsync'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { formatMeetingDate, meetingBadge, processingLabel, relationTo } from '../../lib/meetings'
+import { dueState, formatDue, taskBadge } from '../../lib/tasks'
+import { firstOffset, formatOffset } from '../../lib/transcript'
+import {
+  LANGUAGE_LABELS,
+  type Meeting,
+  type MeetingAnalysis,
+  type Task,
+  type TranscriptSegment,
+} from '../../types'
+import styles from './record.module.css'
+import TranscriptPanel, { type Highlight } from './TranscriptPanel'
+
+type RecordTab = 'summary' | 'decisions' | 'risks' | 'transcript' | 'tasks'
+const TABS: RecordTab[] = ['summary', 'decisions', 'risks', 'transcript', 'tasks']
+
+/** An analysis or transcript that is not ready yet is not an error. */
+async function unlessNotReady<T>(load: Promise<T>): Promise<T | null> {
+  try {
+    return await load
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.code === 'NOT_READY') return null
+    throw error
+  }
+}
+
+interface RecordData {
+  segments: TranscriptSegment[] | null
+  analysis: MeetingAnalysis | null
+  tasks: Task[]
+}
+
+interface SourceButtonProps {
+  label: string
+  segmentIds: string[]
+  onShow: (highlight: Highlight) => void
+}
+
+function SourceButton({ label, segmentIds, onShow }: SourceButtonProps) {
+  if (segmentIds.length === 0) return null
+  return (
+    <button
+      type="button"
+      className={styles.sourceButton}
+      onClick={() => onShow({ label, segmentIds })}
+    >
+      Show in transcript
+    </button>
+  )
+}
+
+/** Shown instead of the record while there is nothing to read yet. */
+function NotReady({ meeting }: { meeting: Meeting }) {
+  switch (meeting.status) {
+    case 'SCHEDULED':
+      return (
+        <Notice tone="info">
+          This meeting has not taken place yet. Its record appears here once it is processed.
+        </Notice>
+      )
+    case 'CANCELLED':
+      return <Notice tone="info">This meeting was cancelled, so it has no record.</Notice>
+    case 'IN_PROGRESS':
+      return (
+        <Notice tone="info">
+          This meeting is live. The record appears after the host ends it.{' '}
+          <Link to={`/meetings/${meeting.id}/join`}>Join the meeting</Link>
+        </Notice>
+      )
+    case 'ENDED':
+      return <Notice tone="info">No recording was made for this meeting.</Notice>
+  }
+}
+
+interface RecordBodyProps {
+  meeting: Meeting
+  userId: string
+}
+
+function RecordBody({ meeting, userId }: RecordBodyProps) {
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('tab') as RecordTab | null
+  const tab: RecordTab = requested && TABS.includes(requested) ? requested : 'summary'
+  const fromSearch = params.get('segment')
+  const [highlight, setHighlight] = useState<Highlight | null>(
+    fromSearch ? { label: 'your search result', segmentIds: [fromSearch] } : null,
+  )
+
+  const load = useCallback(async (): Promise<RecordData> => {
+    const [transcript, analysis, tasks] = await Promise.all([
+      unlessNotReady(getTranscript(meeting.id)),
+      unlessNotReady(getAnalysis(meeting.id)),
+      listMeetingTasks(meeting.id),
+    ])
+    return { segments: transcript?.items ?? null, analysis, tasks }
+  }, [meeting.id])
+  const record = useAsync(load)
+
+  const { isOrganizer } = relationTo(meeting, userId)
+  const recording = meeting.recording!
+  const people = [meeting.organizer, ...meeting.participants]
+  const segments = record.data?.segments ?? []
+  const analysis = record.data?.analysis ?? null
+  const tasks = record.data?.tasks ?? []
+  const shownTasks = tasks.filter((t) => t.status !== 'REJECTED')
+  const suggested = tasks.filter((t) => t.status === 'SUGGESTED').length
+
+  function selectTab(next: RecordTab) {
+    setParams(
+      (current) => {
+        const copy = new URLSearchParams(current)
+        copy.set('tab', next)
+        copy.delete('segment')
+        return copy
+      },
+      { replace: true },
+    )
+  }
+
+  function showSource(next: Highlight) {
+    setHighlight(next)
+    selectTab('transcript')
+  }
+
+  const time = (ids: string[]) => {
+    const ms = firstOffset(ids, segments)
+    return ms === null ? null : <span className={styles.time}>{formatOffset(ms)}</span>
+  }
+
+  let panel
+  if (record.error) {
+    panel = (
+      <Notice tone="danger">
+        {record.error instanceof ApiRequestError
+          ? record.error.message
+          : 'Could not load the meeting record. Try again in a moment.'}
+      </Notice>
+    )
+  } else if (record.loading && !record.data) {
+    panel = (
+      <p className={styles.muted} role="status">
+        Loading…
+      </p>
+    )
+  } else if (tab === 'transcript') {
+    panel = record.data?.segments ? (
+      <TranscriptPanel
+        segments={segments}
+        people={people}
+        source={recording.source}
+        highlight={highlight}
+        onClearHighlight={() => setHighlight(null)}
+      />
+    ) : (
+      <Notice tone="info">The transcript is not ready yet.</Notice>
+    )
+  } else if (tab === 'tasks') {
+    panel = (
+      <div className={styles.card}>
+        {suggested > 0 && (
+          <Notice tone="warning">
+            {suggested} suggested {suggested === 1 ? 'task waits' : 'tasks wait'} for review.{' '}
+            <Link to="/tasks/review">Open the review queue</Link>
+          </Notice>
+        )}
+        {shownTasks.length === 0 ? (
+          <p className={styles.muted}>No tasks for this meeting yet.</p>
+        ) : (
+          <ul className={styles.list}>
+            {shownTasks.map((task) => {
+              const badge = taskBadge(task.status)
+              const due = dueState(task.dueDate, task.status)
+              return (
+                <li key={task.id} className={styles.item}>
+                  <div className={styles.itemMain}>
+                    <span className={styles.itemTitle}>{task.title}</span>
+                    <span className={styles.muted}>
+                      {task.ownerName ?? 'No owner yet'}
+                      {task.dueDate && (
+                        <span className={due === 'overdue' ? styles.overdue : undefined}>
+                          {' · '}due {formatDue(task.dueDate)}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <SourceButton
+                    label={task.title}
+                    segmentIds={task.sourceSegmentIds}
+                    onShow={showSource}
+                  />
+                  <Badge tone={badge.tone}>{badge.label}</Badge>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+    )
+  } else if (!analysis) {
+    panel = (
+      <Notice tone="info">
+        The summary, decisions and risks appear here once the analysis is finished.
+      </Notice>
+    )
+  } else if (tab === 'decisions') {
+    panel = (
+      <div className={styles.card}>
+        <div className={styles.cardHead}>
+          <h2 className={styles.cardTitle}>Decisions</h2>
+          <MachineTag />
+        </div>
+        {analysis.decisions.length === 0 ? (
+          <p className={styles.muted}>No decisions were found in this meeting.</p>
+        ) : (
+          <ul className={styles.list}>
+            {analysis.decisions.map((decision) => (
+              <li key={decision.id} className={styles.item}>
+                {time(decision.sourceSegmentIds)}
+                <span className={`${styles.itemMain} ${styles.itemTitle}`}>
+                  {decision.statement}
+                </span>
+                <SourceButton
+                  label={decision.statement}
+                  segmentIds={decision.sourceSegmentIds}
+                  onShow={showSource}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    )
+  } else if (tab === 'risks') {
+    panel = (
+      <div className={styles.card}>
+        <div className={styles.cardHead}>
+          <h2 className={styles.cardTitle}>Risks</h2>
+          <MachineTag />
+        </div>
+        {analysis.risks.length === 0 ? (
+          <p className={styles.muted}>No risks were raised in this meeting.</p>
+        ) : (
+          <ul className={styles.list}>
+            {analysis.risks.map((risk) => (
+              <li key={risk.id} className={styles.item}>
+                <div className={styles.itemMain}>
+                  <span className={styles.itemTitle}>{risk.description}</span>
+                  <span className={styles.muted}>
+                    {risk.raisedBy ? `Raised by ${risk.raisedBy}` : 'Raised in the meeting'}
+                  </span>
+                </div>
+                {time(risk.sourceSegmentIds)}
+                <SourceButton
+                  label={risk.description}
+                  segmentIds={risk.sourceSegmentIds}
+                  onShow={showSource}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    )
+  } else {
+    const approved = shownTasks.filter((t) => t.status !== 'SUGGESTED')
+    panel = (
+      <div className={styles.summaryGrid}>
+        <div className={styles.card}>
+          <div className={styles.cardHead}>
+            <h2 className={styles.cardTitle}>Summary</h2>
+            <MachineTag />
+          </div>
+          <p className={styles.summary} lang={analysis.language} dir="auto">
+            {analysis.summary}
+          </p>
+          <p className={styles.footnote}>
+            Analysis run {analysis.runNumber} · {analysis.modelName} {analysis.modelVersion}
+          </p>
+        </div>
+        <div className={styles.card}>
+          <h2 className={styles.cardTitle}>Approved tasks</h2>
+          {approved.length === 0 ? (
+            <p className={styles.muted}>No approved tasks yet.</p>
+          ) : (
+            <ul className={styles.list}>
+              {approved.map((task) => {
+                const badge = taskBadge(task.status)
+                return (
+                  <li key={task.id} className={styles.item}>
+                    <div className={styles.itemMain}>
+                      <span className={styles.itemTitle}>{task.title}</span>
+                      <span className={styles.muted}>{task.ownerName}</span>
+                    </div>
+                    <Badge tone={badge.tone}>{badge.label}</Badge>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {recording.status !== 'READY' && (
+        <ProcessingStatus recordingId={recording.id} canManage={isOrganizer} />
+      )}
+      <Tabs
+        label="Meeting record"
+        idPrefix="record"
+        value={tab}
+        onChange={selectTab}
+        tabs={[
+          { id: 'summary', label: 'Summary' },
+          { id: 'decisions', label: 'Decisions', count: analysis?.decisions.length },
+          { id: 'risks', label: 'Risks', count: analysis?.risks.length },
+          { id: 'transcript', label: 'Transcript' },
+          { id: 'tasks', label: 'Tasks', count: record.data ? shownTasks.length : undefined },
+        ]}
+      />
+      <div role="tabpanel" id={panelId('record', tab)} aria-labelledby={tabId('record', tab)}>
+        {panel}
+      </div>
+    </>
+  )
+}
+
+/** SC-07 Meeting record (UC-16): summary, decisions, risks, transcript and tasks. */
+export default function MeetingRecordPage() {
+  const { meetingId = '' } = useParams()
+  const { user } = useCurrentUser()
+  const loadMeeting = useCallback(() => getMeeting(meetingId), [meetingId])
+  const meeting = useAsync(loadMeeting)
+
+  if (!user) return null
+  const m = meeting.data
+
+  if (meeting.error) {
+    return (
+      <div className={styles.page}>
+        <Notice tone="danger">
+          {meeting.error instanceof ApiRequestError
+            ? meeting.error.message
+            : 'Could not load the meeting. Try again in a moment.'}
+        </Notice>
+        <Link to="/meetings">Back to meetings</Link>
+      </div>
+    )
+  }
+  if (!m) {
+    return (
+      <p className={styles.muted} role="status">
+        Loading…
+      </p>
+    )
+  }
+
+  const { isOrganizer } = relationTo(m, user.id)
+  const status = m.recording ? processingLabel(m) : meetingBadge(m.status)
+  // While mapping is due, the processing status links to it; once ready the
+  // organizer can still correct the mapping. Live meetings never need it.
+  const canMapSpeakers =
+    isOrganizer && m.recording?.source === 'UPLOAD' && m.recording.status === 'READY'
+  const people = [m.organizer, ...m.participants.filter((p) => p.id !== m.organizer.id)]
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <div className={styles.headerMain}>
+          <p className={styles.eyebrow}>Meeting record · {formatMeetingDate(m.scheduledStart)}</p>
+          <h1 className={styles.title}>{m.title}</h1>
+          <div className={styles.meta}>
+            <span>Organizer: {m.organizer.name}</span>
+            <AvatarStack names={people.map((p) => p.name)} size={26} />
+            <span>{people.length} participants</span>
+            <Badge tone="neutral">{LANGUAGE_LABELS[m.language]}</Badge>
+            {m.recording && (
+              <span>{m.recording.source === 'LIVE' ? 'Live meeting' : 'Uploaded recording'}</span>
+            )}
+          </div>
+        </div>
+        <div className={styles.headerActions}>
+          <Badge tone={status.tone}>{status.label}</Badge>
+          {canMapSpeakers && (
+            <Link className={styles.secondaryLink} to={`/meetings/${m.id}/speakers`}>
+              Map speakers
+            </Link>
+          )}
+        </div>
+      </header>
+
+      {m.recording ? <RecordBody meeting={m} userId={user.id} /> : <NotReady meeting={m} />}
+    </div>
+  )
+}

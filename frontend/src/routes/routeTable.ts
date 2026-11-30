@@ -1,9 +1,15 @@
 import type { ComponentType } from 'react'
 import AuditLogPage from '../pages/admin/AuditLogPage'
+import DashboardPage from '../pages/dashboard/DashboardPage'
 import DeviceCheckPage from '../pages/meetings/DeviceCheckPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
+import MeetingRecordPage from '../pages/record/MeetingRecordPage'
+import SpeakerMappingPage from '../pages/record/SpeakerMappingPage'
+import SearchPage from '../pages/search/SearchPage'
+import MyTasksPage from '../pages/tasks/MyTasksPage'
+import ReviewQueuePage from '../pages/tasks/ReviewQueuePage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
@@ -28,6 +34,7 @@ export interface AppRoute {
 export const APP_ROUTES: AppRoute[] = [
   {
     path: '/dashboard',
+    page: DashboardPage,
     title: 'Dashboard',
     description:
       'Role-based overview (SRS Table 17): meetings, reviews, tasks and, for HR, aggregate participation.',
@@ -68,6 +75,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/:meetingId',
+    page: MeetingRecordPage,
     title: 'Meeting record',
     description: 'Transcript, summary, decisions, risks and action items of one meeting.',
     roles: MEETING_ROLES,
@@ -75,6 +83,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/:meetingId/speakers',
+    page: SpeakerMappingPage,
     title: 'Speaker mapping',
     description: 'Match anonymous speaker labels to real users. Uploaded recordings only.',
     roles: MANAGER_ROLES,
@@ -97,6 +106,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/tasks/review',
+    page: ReviewQueuePage,
     title: 'Review queue',
     description:
       'Approve, edit, reassign or reject suggested tasks of the meetings you may review.',
@@ -105,6 +115,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/tasks/mine',
+    page: MyTasksPage,
     title: 'My tasks',
     description: 'Tasks assigned to you, with status updates.',
     roles: MEETING_ROLES,
@@ -112,6 +123,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/search',
+    page: SearchPage,
     title: 'Search',
     description:
       'Keyword search over meetings, decisions, risks, tasks and transcripts (Extended).',

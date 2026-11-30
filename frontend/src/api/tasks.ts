@@ -1,4 +1,4 @@
-import type { ApproveTaskRequest, MyTasksQuery, TaskStatus } from '../types'
+import type { ApproveTaskRequest, EditTaskRequest, MyTasksQuery, TaskStatus } from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 
@@ -24,4 +24,19 @@ export function rejectTask(id: string, reason?: string) {
 /** The assignee starts, completes or reopens a task (UC-19). */
 export function updateTaskStatus(id: string, status: TaskStatus) {
   return callEndpoint(ENDPOINTS.updateTaskStatus, { params: { id }, input: { status } })
+}
+
+/** EP-29: a reviewer changes a suggested task before deciding. */
+export function editTask(id: string, changes: EditTaskRequest) {
+  return callEndpoint(ENDPOINTS.editTask, { params: { id }, input: changes })
+}
+
+/** EP-30: approve several tasks; those without an owner are skipped and listed. */
+export function approveTasks(taskIds: string[]) {
+  return callEndpoint(ENDPOINTS.approveTasksBatch, { input: { taskIds } })
+}
+
+/** EP-34: who changed the task and when. */
+export function taskHistory(id: string) {
+  return callEndpoint(ENDPOINTS.taskHistory, { params: { id } })
 }
