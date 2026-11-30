@@ -6,6 +6,7 @@ import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
 import MeetingRecordPage from '../pages/record/MeetingRecordPage'
 import SpeakerMappingPage from '../pages/record/SpeakerMappingPage'
+import ReviewQueuePage from '../pages/tasks/ReviewQueuePage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
@@ -101,6 +102,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/tasks/review',
+    page: ReviewQueuePage,
     title: 'Review queue',
     description:
       'Approve, edit, reassign or reject suggested tasks of the meetings you may review.',
