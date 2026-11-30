@@ -40,7 +40,8 @@ describe('LoginPage', () => {
     renderApp('/tasks/review')
     fillIn('employee@omis.test', 'password1')
     submit()
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    // The employee dashboard greets the user by name.
+    expect(await screen.findByRole('heading', { name: 'Your week, Hamza' })).toBeInTheDocument()
   })
 
   it('shows an error for a wrong e-mail address or password', async () => {
@@ -83,7 +84,7 @@ describe('LoginPage', () => {
     fillIn('ceo@omis.test', 'password1')
     fireEvent.click(screen.getByLabelText('Keep me signed in on this device'))
     submit()
-    await screen.findByRole('heading', { name: 'Dashboard' })
+    await screen.findByRole('heading', { name: /^Good \w+, Ayesha$/ })
     expect(isRemembered()).toBe(true)
   })
 })

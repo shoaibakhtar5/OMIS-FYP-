@@ -115,6 +115,12 @@
   --color-neutral: #555c58;
   --color-neutral-soft: #eae6dc;
 
+  /* Chart series, in fixed order (checked for colour-blind separation). */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+
   --color-overlay: rgba(27, 34, 32, 0.45);
 
   /* ---------- Shadows ---------- */
@@ -165,6 +171,11 @@
     --color-neutral: #c3c9c4;
     --color-neutral-soft: rgba(195, 201, 196, 0.12);
 
+    --chart-1: #3987e5;
+    --chart-2: #d95926;
+    --chart-3: #199e70;
+    --chart-4: #c98500;
+
     --color-overlay: rgba(0, 0, 0, 0.6);
 
     --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -212,6 +223,11 @@
   --color-info-soft: rgba(141, 178, 207, 0.14);
   --color-neutral: #c3c9c4;
   --color-neutral-soft: rgba(195, 201, 196, 0.12);
+
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
 
   --color-overlay: rgba(0, 0, 0, 0.6);
 

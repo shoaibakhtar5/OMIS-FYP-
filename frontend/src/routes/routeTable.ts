@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import AuditLogPage from '../pages/admin/AuditLogPage'
+import DashboardPage from '../pages/dashboard/DashboardPage'
 import DeviceCheckPage from '../pages/meetings/DeviceCheckPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
@@ -32,6 +33,7 @@ export interface AppRoute {
 export const APP_ROUTES: AppRoute[] = [
   {
     path: '/dashboard',
+    page: DashboardPage,
     title: 'Dashboard',
     description:
       'Role-based overview (SRS Table 17): meetings, reviews, tasks and, for HR, aggregate participation.',
