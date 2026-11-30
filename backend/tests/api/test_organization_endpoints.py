@@ -1,0 +1,155 @@
+"""API tests for organization settings and audit event endpoints EP-12 and EP-13."""
+
+import pytest
+
+from app.core.enums import UserRole
+from tests.conftest import _create_org_and_admin, _create_user
+
+NON_SUPER_ADMIN_ROLES = [
+    UserRole.CEO,
+    UserRole.PROJECT_MANAGER,
+    UserRole.EMPLOYEE,
+    UserRole.HR_MANAGER,
+    UserRole.MARKETING_MANAGER,
+]
+
+
+# ---------------------------------------------------------------------------
+# EP-12: GET & PUT /api/v1/organization/settings
+# ---------------------------------------------------------------------------
+
+
+def test_get_settings_super_admin_200(client, org_and_admin):
+    org, _admin, access_token, _rt = org_and_admin
+    resp = client.get(
+        "/api/v1/organization/settings",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["organizationName"] == org.name
+    assert "retentionDays" in data
+    assert "defaultLanguage" in data
+    assert "timeZone" in data
+    assert "consentText" in data
+
+
+@pytest.mark.parametrize("role", NON_SUPER_ADMIN_ROLES)
+def test_get_settings_non_super_admin_403(client, db, settings, role):
+    org, _admin, _at, _rt = _create_org_and_admin(db, settings)
+    _user, token = _create_user(db, settings, org.id, role)
+    resp = client.get(
+        "/api/v1/organization/settings",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 403
+
+
+def test_update_settings_super_admin_200(client, org_and_admin):
+    _org, _admin, access_token, _rt = org_and_admin
+    payload = {
+        "organizationName": "Updated Corp",
+        "retentionDays": 90,
+        "defaultLanguage": "ENGLISH",
+        "timeZone": "Asia/Karachi",
+        "consentText": "Meetings are recorded for internal intelligence.",
+    }
+    resp = client.put(
+        "/api/v1/organization/settings",
+        json=payload,
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["organizationName"] == "Updated Corp"
+    assert data["retentionDays"] == 90
+    assert data["defaultLanguage"] == "ENGLISH"
+    assert data["timeZone"] == "Asia/Karachi"
+    assert data["consentText"] == "Meetings are recorded for internal intelligence."
+
+
+def test_update_settings_invalid_timezone_422(client, org_and_admin):
+    _org, _admin, access_token, _rt = org_and_admin
+    resp = client.put(
+        "/api/v1/organization/settings",
+        json={
+            "organizationName": "Updated Corp",
+            "retentionDays": 90,
+            "defaultLanguage": "ENGLISH",
+            "timeZone": "Mars/Olympus_Mons",
+            "consentText": "",
+        },
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.parametrize("role", NON_SUPER_ADMIN_ROLES)
+def test_update_settings_non_super_admin_403(client, db, settings, role):
+    org, _admin, _at, _rt = _create_org_and_admin(db, settings)
+    _user, token = _create_user(db, settings, org.id, role)
+    resp = client.put(
+        "/api/v1/organization/settings",
+        json={
+            "organizationName": "Hacked Corp",
+            "retentionDays": 30,
+            "defaultLanguage": "ENGLISH",
+            "timeZone": "UTC",
+            "consentText": "",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# EP-13: GET /api/v1/audit-events
+# ---------------------------------------------------------------------------
+
+
+def test_list_audit_events_super_admin_200(client, org_and_admin):
+    _org, _admin, access_token, _rt = org_and_admin
+    # Trigger an audited action
+    client.put(
+        "/api/v1/organization/settings",
+        json={
+            "organizationName": "Audited Corp",
+            "retentionDays": 60,
+            "defaultLanguage": "AUTO",
+            "timeZone": "UTC",
+            "consentText": "",
+        },
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    resp = client.get(
+        "/api/v1/audit-events",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert "items" in data
+    assert data["total"] >= 1
+    assert any(item["action"] == "organization_settings_updated" for item in data["items"])
+
+
+def test_list_audit_events_paginated(client, org_and_admin):
+    _org, _admin, access_token, _rt = org_and_admin
+    resp = client.get(
+        "/api/v1/audit-events?page=1&pageSize=5",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["page"] == 1
+    assert data["pageSize"] == 5
+
+
+@pytest.mark.parametrize("role", NON_SUPER_ADMIN_ROLES)
+def test_list_audit_events_non_super_admin_403(client, db, settings, role):
+    org, _admin, _at, _rt = _create_org_and_admin(db, settings)
+    _user, token = _create_user(db, settings, org.id, role)
+    resp = client.get(
+        "/api/v1/audit-events",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 403
