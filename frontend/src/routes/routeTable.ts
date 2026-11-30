@@ -4,6 +4,7 @@ import DeviceCheckPage from '../pages/meetings/DeviceCheckPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
+import MeetingRecordPage from '../pages/record/MeetingRecordPage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
@@ -68,6 +69,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/:meetingId',
+    page: MeetingRecordPage,
     title: 'Meeting record',
     description: 'Transcript, summary, decisions, risks and action items of one meeting.',
     roles: MEETING_ROLES,

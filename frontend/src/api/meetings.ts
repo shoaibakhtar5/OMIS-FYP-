@@ -3,6 +3,7 @@ import type {
   JoinTokenRequest,
   MeetingQuery,
   ScheduleMeetingRequest,
+  SpeakerMappingRequest,
   StartMeetingRequest,
   UpdateMeetingRequest,
 } from '../types'
@@ -33,8 +34,24 @@ export function cancelMeeting(id: string) {
   return callEndpoint(ENDPOINTS.cancelMeeting, { params: { id } })
 }
 
-export function getTranscript(id: string) {
-  return callEndpoint(ENDPOINTS.getTranscript, { params: { id } })
+/** EP-24: the whole transcript of a meeting. Pages are large; meetings are at most 3 hours. */
+export function getTranscript(id: string, pageSize = 1000) {
+  return callEndpoint(ENDPOINTS.getTranscript, { params: { id }, input: { pageSize } })
+}
+
+/** EP-25: the voices of an uploaded recording, for speaker mapping. */
+export function listSpeakers(id: string) {
+  return callEndpoint(ENDPOINTS.listSpeakers, { params: { id } })
+}
+
+/** EP-25: confirm which participant each voice is, or skip the mapping. */
+export function saveSpeakerMapping(id: string, input: SpeakerMappingRequest) {
+  return callEndpoint(ENDPOINTS.saveSpeakerMapping, { params: { id }, input })
+}
+
+/** EP-27: tasks of a meeting. Reviewers also get suggested and rejected ones. */
+export function listMeetingTasks(id: string) {
+  return callEndpoint(ENDPOINTS.listMeetingTasks, { params: { id } })
 }
 
 export function getAnalysis(id: string) {
