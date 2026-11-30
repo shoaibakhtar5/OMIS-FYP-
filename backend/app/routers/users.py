@@ -4,7 +4,6 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query, status
-from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.authorization import require_auth, require_super_admin
@@ -106,12 +105,15 @@ def create_user(
     email_sent = False
     email_svc = EmailService(settings)
     if settings.is_email_configured:
-        org = db.get(new_user.__class__, new_user.organization_id)
+        from app.repositories.organization_repository import OrganizationRepository
+        org_repo = OrganizationRepository(db)
+        org = org_repo.get_by_id(current_user.organization_id)
+        org_name = org.name if org else "OMIS"
         link = f"{settings.frontend_app_url}/setup-password?token={raw_token}"
         email_svc.send_invitation(
             to=str(body.email),
             name=body.name,
-            org_name=current_user.organization_id,  # will be org.name after model loaded
+            org_name=org_name,
             link=link,
         )
         email_sent = True
