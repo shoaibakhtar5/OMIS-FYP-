@@ -6,6 +6,7 @@ import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
 import MeetingRecordPage from '../pages/record/MeetingRecordPage'
 import SpeakerMappingPage from '../pages/record/SpeakerMappingPage'
+import MyTasksPage from '../pages/tasks/MyTasksPage'
 import ReviewQueuePage from '../pages/tasks/ReviewQueuePage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
@@ -111,6 +112,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/tasks/mine',
+    page: MyTasksPage,
     title: 'My tasks',
     description: 'Tasks assigned to you, with status updates.',
     roles: MEETING_ROLES,
