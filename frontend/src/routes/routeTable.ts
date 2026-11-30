@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import AuditLogPage from '../pages/admin/AuditLogPage'
 import DeviceCheckPage from '../pages/meetings/DeviceCheckPage'
+import LiveRoomPage from '../pages/live/LiveRoomPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
@@ -90,6 +91,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/:meetingId/live',
+    page: LiveRoomPage,
     title: 'Live meeting',
     description: 'Participant list, mute state, active speaker and recording indicator.',
     roles: MEETING_ROLES,

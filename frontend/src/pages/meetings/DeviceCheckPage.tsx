@@ -13,18 +13,13 @@ import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { useCamera, useMicrophone } from '../../hooks/useMediaCheck'
 import { Icon } from '../../layouts/icons'
+import type { LiveEntryState } from '../../live/RoomProvider'
 import { formatTime, relationTo } from '../../lib/meetings'
-import type { JoinToken, Meeting, RoomState, User } from '../../types'
+import type { Meeting, RoomState, User } from '../../types'
 import styles from './deviceCheck.module.css'
 
 const BARS = 12
 const ROOM_REFRESH_MS = 5000
-
-/** What the live meeting page (A-05) receives when the user enters. */
-export interface LiveEntryState {
-  joinToken: JoinToken
-  microphoneId: string
-}
 
 /** Twelve bars that light up with the microphone level. */
 function LevelMeter({ level }: { level: number }) {

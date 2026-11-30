@@ -83,3 +83,8 @@ export function issueJoinToken(meetingId: string, input: JoinTokenRequest) {
 export function getRoomState(meetingId: string) {
   return callEndpoint(ENDPOINTS.getRoomState, { params: { id: meetingId } })
 }
+
+/** EP-40: the host ends the meeting for everyone; processing starts. */
+export function endMeeting(meetingId: string) {
+  return callEndpoint(ENDPOINTS.endMeeting, { params: { id: meetingId } })
+}
