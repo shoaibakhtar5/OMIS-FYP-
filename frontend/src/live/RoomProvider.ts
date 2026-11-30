@@ -7,7 +7,7 @@ import type { JoinToken } from '../types'
   that implements the same interface and register it with
   setRoomProviderFactory() in ./index.ts. Nothing else has to change.
 
-  Rules the provider must keep (SRS, CLAUDE.md):
+  Rules the provider must keep (SRS):
   - One audio track per participant is recorded; video is never recorded.
   - The identity in the room is the signed-in user (from the join token),
     so a rejoin after a disconnect is the same person, not a new one.
