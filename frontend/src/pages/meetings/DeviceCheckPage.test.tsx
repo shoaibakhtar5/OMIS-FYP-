@@ -57,7 +57,7 @@ describe('DeviceCheckPage (SC-15)', () => {
     expect(start).toBeEnabled()
     fireEvent.click(start)
 
-    expect(await screen.findByRole('heading', { name: 'Live meeting' })).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Participants' })).toBeInTheDocument()
     expect((await getMeeting('m-10')).status).toBe('IN_PROGRESS')
     // Leaving the page turns the microphone off.
     expect(track.stop).toHaveBeenCalled()
@@ -72,7 +72,7 @@ describe('DeviceCheckPage (SC-15)', () => {
     const enter = screen.getByRole('button', { name: 'Enter meeting' })
     await waitFor(() => expect(enter).toBeEnabled())
     fireEvent.click(enter)
-    expect(await screen.findByRole('heading', { name: 'Live meeting' })).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Participants' })).toBeInTheDocument()
   })
 
   it('explains a blocked microphone and still allows entering to listen', async () => {
@@ -84,7 +84,7 @@ describe('DeviceCheckPage (SC-15)', () => {
     acknowledge()
     expect(screen.getByRole('button', { name: 'Enter meeting' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Enter without a microphone' }))
-    expect(await screen.findByRole('heading', { name: 'Live meeting' })).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Participants' })).toBeInTheDocument()
   })
 
   it('says when no microphone is connected', async () => {
