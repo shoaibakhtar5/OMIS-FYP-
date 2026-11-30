@@ -5,6 +5,7 @@ import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
 import MeetingRecordPage from '../pages/record/MeetingRecordPage'
+import SpeakerMappingPage from '../pages/record/SpeakerMappingPage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
@@ -77,6 +78,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/meetings/:meetingId/speakers',
+    page: SpeakerMappingPage,
     title: 'Speaker mapping',
     description: 'Match anonymous speaker labels to real users. Uploaded recordings only.',
     roles: MANAGER_ROLES,
