@@ -4,22 +4,20 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
 
 from app.core.authorization import require_super_admin
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.enums import MeetingLanguage
 from app.models.tenant import Organization, User
 from app.repositories.user_repository import UserRepository
 from app.schemas.common import Paginated
 from app.schemas.organization import (
-    AuditEventListResponse,
     AuditEventResponse,
     OrgSettings,
     UpdateOrgSettingsRequest,
 )
 from app.services.organization_service import OrganizationService
-from sqlalchemy.orm import Session
 
 router = APIRouter(tags=["EP-12 to EP-13 – Organization & Audit"])
 

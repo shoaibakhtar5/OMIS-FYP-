@@ -3,9 +3,9 @@
 import uuid
 from datetime import datetime
 
-from pydantic import EmailStr, Field, field_validator, model_validator
+from pydantic import EmailStr, Field, field_validator
 
-from app.core.enums import MeetingLanguage, UserRole, UserStatus
+from app.core.enums import UserRole, UserStatus
 from app.core.security import validate_password_policy
 from app.schemas.common import CamelModel
 

@@ -19,7 +19,6 @@ from app.schemas.auth import (
     TokenPair,
     UserResponse,
 )
-from app.schemas.common import MessageResponse
 from app.services.auth_service import AuthService
 from app.services.email_service import EmailService
 

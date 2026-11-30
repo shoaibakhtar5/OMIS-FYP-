@@ -1,7 +1,7 @@
 """User repository – parameterized queries, always scoped by organization_id (DBR-02)."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session

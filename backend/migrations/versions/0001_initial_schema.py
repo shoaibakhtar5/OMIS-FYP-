@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "0001_initial_schema"
-down_revision: str | Sequence[str], None = None
+down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -113,6 +113,7 @@ def upgrade() -> None:
         sa.Column("default_language", meeting_language_enum, nullable=False, server_default="en"),
         sa.Column("time_zone", sa.String(length=64), nullable=False, server_default="Asia/Karachi"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("consent_text", sa.Text(), nullable=False, server_default=""),
         sa.CheckConstraint("retention_days >= 0 AND retention_days <= 365", name="ck_organizations_retention_days_range"),
         sa.PrimaryKeyConstraint("id", name="pk_organizations"),
     )
@@ -127,7 +128,7 @@ def upgrade() -> None:
         sa.Column("password_hash", sa.String(length=255), nullable=True),
         sa.Column("role", user_role_enum, nullable=False),
         sa.Column("department", sa.String(length=100), nullable=True),
-        sa.Column("status", user_status_enum, nullable=False, server_default="invited"),
+        sa.Column("status", user_status_enum, nullable=False, server_default="INVITED"),
         sa.Column("failed_login_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True),
         sa.Column("email_notifications", sa.Boolean(), nullable=False, server_default=sa.text("false")),
@@ -497,6 +498,7 @@ def upgrade() -> None:
         sa.Column("action", sa.String(length=80), nullable=False),
         sa.Column("object_type", sa.String(length=80), nullable=False),
         sa.Column("object_id", sa.String(length=120), nullable=True),
+        sa.Column("object_label", sa.String(length=300), nullable=False, server_default=""),
         sa.Column("details", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"], ondelete="CASCADE", name="fk_audit_events_organization_id_organizations"),

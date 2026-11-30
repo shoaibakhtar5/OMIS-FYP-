@@ -7,7 +7,6 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     DateTime,
-    Enum as SqlEnum,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -16,6 +15,9 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     desc,
+)
+from sqlalchemy import (
+    Enum as SqlEnum,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column

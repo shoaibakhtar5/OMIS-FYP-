@@ -16,7 +16,6 @@ from app.core.exceptions import (
     BadRequestError,
     ConflictError,
     ForbiddenError,
-    NotFoundError,
 )
 from app.core.logging import get_logger
 from app.core.security import (
@@ -228,7 +227,6 @@ class AuthService:
         if user is None or user.status == UserStatus.DEACTIVATED:
             raise AuthenticationError("User account not found or deactivated.")
 
-        org = self._orgs.get_by_id(user.organization_id)
         # Issue fresh pair with same session_id to preserve inactivity tracking
         new_session_id = token_row.session_id or uuid.uuid4()
         access_token = create_access_token(

@@ -8,11 +8,10 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.enums import MeetingLanguage
 from app.core.exceptions import NotFoundError
-from app.models.tenant import Organization
+from app.models.tenant import Organization, User
 from app.models.workflow import AuditEvent
 from app.repositories.audit_event_repository import AuditEventRepository
 from app.repositories.organization_repository import OrganizationRepository
-from app.models.tenant import User
 
 
 class OrganizationService:

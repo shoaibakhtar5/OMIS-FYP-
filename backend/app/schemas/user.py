@@ -12,7 +12,6 @@ from app.core.security import validate_password_policy
 from app.schemas.auth import PasswordLink, UserResponse
 from app.schemas.common import CamelModel
 
-
 # ---- EP-07: Create user (UC-04, FR-UM-07) ---------------------------------
 
 class CreateUserRequest(CamelModel):
