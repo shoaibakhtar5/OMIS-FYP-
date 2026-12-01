@@ -21,9 +21,9 @@ def _register_payload(suffix: str = "") -> dict:
     suffix = suffix or uuid.uuid4().hex[:6]
     return {
         "organizationName": "Test Corp",
-        "adminName": "Alice Admin",
-        "adminEmail": f"alice-{suffix}@testcorp.com",
-        "adminPassword": "Admin1234!",
+        "name": "Alice Admin",
+        "email": f"alice-{suffix}@testcorp.com",
+        "password": "Admin1234!",
     }
 
 
@@ -43,8 +43,13 @@ def test_register_organization_201(client):
     data = resp.json()
     assert "accessToken" in data
     assert "refreshToken" in data
-    assert "expiresIn" in data
-    assert data["user"]["role"] == "SUPER_ADMIN"
+    assert data["expiresIn"] > 0
+    me_resp = client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {data['accessToken']}"},
+    )
+    assert me_resp.status_code == 200
+    assert me_resp.json()["role"] == "SUPER_ADMIN"
 
 
 def test_register_duplicate_email_409(client):
@@ -57,14 +62,17 @@ def test_register_duplicate_email_409(client):
 
 def test_register_invalid_email_422(client):
     payload = _register_payload()
-    payload["adminEmail"] = "not-an-email"
+    payload["email"] = "not-an-email"
     resp = client.post(f"{BASE}/register-organization", json=payload)
     assert resp.status_code == 422
+    body = resp.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert "errors" in body["details"]
 
 
 def test_register_weak_password_422(client):
     payload = _register_payload()
-    payload["adminPassword"] = "tooweak"
+    payload["password"] = "tooweak"
     resp = client.post(f"{BASE}/register-organization", json=payload)
     assert resp.status_code == 422
 
@@ -81,9 +89,9 @@ def _register_and_get_email(client) -> str:
         f"{BASE}/register-organization",
         json={
             "organizationName": "LoginCorp",
-            "adminName": "Login User",
-            "adminEmail": email,
-            "adminPassword": "Admin1234!",
+            "name": "Login User",
+            "email": email,
+            "password": "Admin1234!",
         },
     )
     return email
@@ -103,6 +111,7 @@ def test_login_wrong_password_401(client):
     email = _register_and_get_email(client)
     resp = client.post(f"{BASE}/login", json=_login_payload(email, "WrongPass999"))
     assert resp.status_code == 401
+    assert resp.json()["code"] == "INVALID_CREDENTIALS"
 
 
 def test_login_account_locked_423(client, settings):
@@ -112,12 +121,33 @@ def test_login_account_locked_423(client, settings):
         client.post(f"{BASE}/login", json=_login_payload(email, "Wrong1234!"))
     resp = client.post(f"{BASE}/login", json=_login_payload(email, "Wrong1234!"))
     assert resp.status_code == 423
-    assert resp.json()["code"] == "ACCOUNT_LOCKED"
+    body = resp.json()
+    assert body["code"] == "ACCOUNT_LOCKED"
+    assert "lockedUntil" in body["details"]
 
 
 def test_login_unknown_email_401(client):
     resp = client.post(f"{BASE}/login", json=_login_payload("nobody@nowhere.example"))
     assert resp.status_code == 401
+    assert resp.json()["code"] == "INVALID_CREDENTIALS"
+
+
+def test_login_deactivated_user_wrong_password_gets_invalid_credentials(client, db, settings):
+    """FR-UM-03: Password is checked before deactivated status."""
+    from app.core.enums import UserRole, UserStatus
+    from tests.conftest import _create_user
+
+    org, _admin, _at, _rt = _create_org_and_admin(db, settings)
+    user, _tok = _create_user(
+        db, settings, org.id, UserRole.EMPLOYEE, password="Right123!", status=UserStatus.DEACTIVATED
+    )
+    wrong_resp = client.post(f"{BASE}/login", json=_login_payload(user.email, "Wrong999!"))
+    assert wrong_resp.status_code == 401
+    assert wrong_resp.json()["code"] == "INVALID_CREDENTIALS"
+
+    right_resp = client.post(f"{BASE}/login", json=_login_payload(user.email, "Right123!"))
+    assert right_resp.status_code == 403
+    assert right_resp.json()["code"] == "ACCOUNT_INACTIVE"
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +264,7 @@ def test_confirm_password_reset_204(client, db, settings):
 
     resp = client.post(
         f"{BASE}/password-reset/confirm",
-        json={"token": token, "newPassword": "NewPass1234!"},
+        json={"token": token, "password": "NewPass1234!"},
     )
     assert resp.status_code == 204, resp.text
 
@@ -242,7 +272,7 @@ def test_confirm_password_reset_204(client, db, settings):
 def test_confirm_invalid_token_400(client):
     resp = client.post(
         f"{BASE}/password-reset/confirm",
-        json={"token": "completely-invalid-token", "newPassword": "NewPass1234!"},
+        json={"token": "completely-invalid-token", "password": "NewPass1234!"},
     )
     assert resp.status_code == 400
     assert resp.json()["code"] == "INVALID_TOKEN"

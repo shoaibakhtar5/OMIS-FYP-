@@ -157,6 +157,36 @@ def test_refresh_tokens_rotates_token(db, settings):
     assert refresh2 != refresh1
 
 
+def test_refresh_does_not_reset_last_used_at(db, settings):
+    """NFR-SEC-14: Refreshing a token must preserve last_used_at (not reset idle clock)."""
+
+    from app.core.security import ensure_utc
+    from app.repositories.auth_token_repository import AuthTokenRepository
+
+    email = f"idle-refresh-{uuid.uuid4().hex[:6]}@corp.com"
+    svc = AuthService(db, settings)
+    svc.register_organization(
+        org_name="Idle Refresh Corp",
+        admin_name="Grace",
+        admin_email=email,
+        admin_password="Refresh123!",
+    )
+    user, _at, refresh1, _exp = svc.login(email=email, password="Refresh123!")
+
+    old_time = datetime.now(UTC) - timedelta(minutes=10)
+    token_repo = AuthTokenRepository(db)
+    row1 = token_repo.get_by_raw_token(refresh1, TokenPurpose.REFRESH)
+    assert row1 is not None
+    row1.last_used_at = old_time
+    db.flush()
+
+    _user, _at2, refresh2, _exp2 = svc.refresh_tokens(raw_refresh=refresh1)
+    row2 = token_repo.get_by_raw_token(refresh2, TokenPurpose.REFRESH)
+    assert row2 is not None
+    assert row2.last_used_at is not None
+    assert abs((ensure_utc(row2.last_used_at) - old_time).total_seconds()) < 1
+
+
 def test_refresh_revoked_token_raises(db, settings):
     """Using an already-revoked refresh token raises AuthenticationError."""
     email = f"revoked-{uuid.uuid4().hex[:6]}@corp.com"
@@ -293,12 +323,15 @@ def test_inactivity_timeout_revokes_session(db, settings):
     from sqlalchemy import select
 
     from app.models.tenant import AuthToken as AT
-    row = db.scalar(select(AT).where(
-        AT.organization_id == org.id,
-        AT.user_id == admin.id,
-        AT.purpose == TokenPurpose.REFRESH,
-        AT.revoked_at.is_(None),
-    ))
+
+    row = db.scalar(
+        select(AT).where(
+            AT.organization_id == org.id,
+            AT.user_id == admin.id,
+            AT.purpose == TokenPurpose.REFRESH,
+            AT.revoked_at.is_(None),
+        )
+    )
     assert row is not None
     row.last_used_at = stale_time
     db.flush()
@@ -318,6 +351,7 @@ def test_inactivity_timeout_revokes_session(db, settings):
     request = StarletteRequest(scope)
 
     from app.core.exceptions import AuthenticationError as AuthErr
+
     with pytest.raises(AuthErr) as exc_info:
         _get_current_user_base(request, db, settings)
     assert exc_info.value.code == "SESSION_EXPIRED"

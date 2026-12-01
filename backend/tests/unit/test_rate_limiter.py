@@ -1,6 +1,5 @@
 """Unit tests for the in-memory sliding-window rate limiter (NFR-SEC-10)."""
 
-
 import pytest
 
 from app.core.exceptions import RateLimitError

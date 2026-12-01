@@ -116,10 +116,12 @@ def client(db: Session, settings: Settings) -> TestClient:
         yield db
 
     from app.core.config import get_settings
+
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = lambda: settings
     # Also reset the rate limiter so each test starts clean
     from app.core.rate_limit import _default_login_rate_limiter
+
     _default_login_rate_limiter.reset()
     with TestClient(app, raise_server_exceptions=True) as c:
         yield c
@@ -162,6 +164,7 @@ def _create_org_and_admin(db: Session, settings: Settings) -> tuple[Organization
 
     from app.core.enums import TokenPurpose
     from app.core.security import hash_token
+
     raw_refresh = generate_opaque_token()
     token_row = AuthToken(
         id=uuid.uuid4(),
@@ -214,6 +217,7 @@ def _create_user(
 
     from app.core.enums import TokenPurpose
     from app.core.security import hash_token
+
     raw_refresh = generate_opaque_token()
     token_row = AuthToken(
         id=uuid.uuid4(),

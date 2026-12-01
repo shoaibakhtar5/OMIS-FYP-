@@ -50,7 +50,7 @@ def test_update_settings_super_admin_200(client, org_and_admin):
     payload = {
         "organizationName": "Updated Corp",
         "retentionDays": 90,
-        "defaultLanguage": "ENGLISH",
+        "defaultLanguage": "en",
         "timeZone": "Asia/Karachi",
         "consentText": "Meetings are recorded for internal intelligence.",
     }
@@ -63,7 +63,7 @@ def test_update_settings_super_admin_200(client, org_and_admin):
     data = resp.json()
     assert data["organizationName"] == "Updated Corp"
     assert data["retentionDays"] == 90
-    assert data["defaultLanguage"] == "ENGLISH"
+    assert data["defaultLanguage"] == "en"
     assert data["timeZone"] == "Asia/Karachi"
     assert data["consentText"] == "Meetings are recorded for internal intelligence."
 
@@ -75,7 +75,7 @@ def test_update_settings_invalid_timezone_422(client, org_and_admin):
         json={
             "organizationName": "Updated Corp",
             "retentionDays": 90,
-            "defaultLanguage": "ENGLISH",
+            "defaultLanguage": "en",
             "timeZone": "Mars/Olympus_Mons",
             "consentText": "",
         },
@@ -93,7 +93,7 @@ def test_update_settings_non_super_admin_403(client, db, settings, role):
         json={
             "organizationName": "Hacked Corp",
             "retentionDays": 30,
-            "defaultLanguage": "ENGLISH",
+            "defaultLanguage": "en",
             "timeZone": "UTC",
             "consentText": "",
         },
@@ -115,7 +115,7 @@ def test_list_audit_events_super_admin_200(client, org_and_admin):
         json={
             "organizationName": "Audited Corp",
             "retentionDays": 60,
-            "defaultLanguage": "AUTO",
+            "defaultLanguage": "en",
             "timeZone": "UTC",
             "consentText": "",
         },
@@ -129,7 +129,8 @@ def test_list_audit_events_super_admin_200(client, org_and_admin):
     data = resp.json()
     assert "items" in data
     assert data["total"] >= 1
-    assert any(item["action"] == "organization_settings_updated" for item in data["items"])
+    assert all(isinstance(item["id"], str) for item in data["items"])
+    assert any(item["action"] == "settings_changed" for item in data["items"])
 
 
 def test_list_audit_events_paginated(client, org_and_admin):

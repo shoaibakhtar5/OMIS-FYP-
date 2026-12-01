@@ -190,8 +190,10 @@ def test_issue_password_link_super_admin_200(client, db, settings):
     )
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    assert "passwordLink" in data
-    assert data["passwordLink"]["link"] is not None
+    assert "link" in data
+    assert "expiresAt" in data
+    assert "emailSent" in data
+    assert data["link"] is not None
 
 
 @pytest.mark.parametrize("role", NON_SUPER_ADMIN_ROLES)
