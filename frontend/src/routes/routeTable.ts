@@ -6,6 +6,7 @@ import LiveRoomPage from '../pages/live/LiveRoomPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
+import NotificationsPage from '../pages/notifications/NotificationsPage'
 import MeetingRecordPage from '../pages/record/MeetingRecordPage'
 import SpeakerMappingPage from '../pages/record/SpeakerMappingPage'
 import SearchPage from '../pages/search/SearchPage'
@@ -135,6 +136,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/notifications',
+    page: NotificationsPage,
     title: 'Notifications',
     description: 'Assigned tasks, meeting changes and pending reviews (Extended).',
     roles: [...ROLES],

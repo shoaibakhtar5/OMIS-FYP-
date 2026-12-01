@@ -3,6 +3,7 @@ import { useTheme } from '../hooks/useTheme'
 import { ROLE_LABELS, type Role } from '../types'
 import styles from './AppLayout.module.css'
 import { Icon } from './icons'
+import NotificationBell from './NotificationBell'
 
 interface TopBarProps {
   userName: string
@@ -50,6 +51,7 @@ export default function TopBar({
 
       {extra}
 
+      <NotificationBell />
       <button
         type="button"
         className={styles.iconButton}
