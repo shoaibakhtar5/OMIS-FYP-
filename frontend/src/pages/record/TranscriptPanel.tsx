@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Avatar from '../../components/Avatar/Avatar'
 import Badge from '../../components/Badge/Badge'
 import Button from '../../components/Button/Button'
@@ -12,6 +12,9 @@ import {
   type UserRef,
 } from '../../types'
 import styles from './record.module.css'
+
+/** Passages shown at first, and added by each "Show more" (UI-11). */
+export const PASSAGES_PER_STEP = 100
 
 export interface Highlight {
   /** What the passages are the source of, e.g. a decision. */
@@ -43,6 +46,7 @@ export default function TranscriptPanel({
   onPlayFrom,
 }: TranscriptPanelProps) {
   const firstHighlighted = useRef<HTMLLIElement | null>(null)
+  const [shown, setShown] = useState(PASSAGES_PER_STEP)
 
   // Bring the first source passage into view when a highlight is chosen.
   useEffect(() => {
@@ -51,6 +55,9 @@ export default function TranscriptPanel({
 
   const highlighted = new Set(highlight?.segmentIds ?? [])
   const firstId = segments.find((segment) => highlighted.has(segment.id))?.id
+  // A source passage further down is always shown, so its link can scroll to it.
+  const lastSource = segments.findLastIndex((segment) => highlighted.has(segment.id))
+  const visible = segments.slice(0, Math.max(shown, lastSource + 1))
 
   return (
     <div className={styles.card}>
@@ -76,7 +83,7 @@ export default function TranscriptPanel({
         <p className={styles.muted}>The transcript is empty.</p>
       ) : (
         <ol className={styles.transcript}>
-          {segments.map((segment) => {
+          {visible.map((segment) => {
             const speaker = segmentSpeaker(segment, people, source)
             const { dir, lang } = textDirection(segment.language)
             const isSource = highlighted.has(segment.id)
@@ -122,6 +129,21 @@ export default function TranscriptPanel({
             )
           })}
         </ol>
+      )}
+
+      {visible.length < segments.length && (
+        <div className={styles.moreRow}>
+          <span className={styles.muted}>
+            Showing {visible.length} of {segments.length} passages
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setShown(visible.length + PASSAGES_PER_STEP)}
+          >
+            Show more passages
+          </Button>
+        </div>
       )}
     </div>
   )

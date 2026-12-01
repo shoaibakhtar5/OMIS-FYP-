@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { listMeetings } from '../../api/meetings'
 import AvatarStack from '../../components/AvatarStack/AvatarStack'
@@ -7,6 +7,7 @@ import Button from '../../components/Button/Button'
 import Input from '../../components/Input/Input'
 import Notice from '../../components/Notice/Notice'
 import PageHeader from '../../components/PageHeader/PageHeader'
+import Pagination from '../../components/Pagination/Pagination'
 import SegmentedControl from '../../components/SegmentedControl/SegmentedControl'
 import Select from '../../components/Select/Select'
 import Table, { type TableColumn } from '../../components/Table/Table'
@@ -17,6 +18,7 @@ import {
   formatMeetingDate,
   meetingBadge,
   monthKey,
+  monthRange,
   processingLabel,
   relationTo,
 } from '../../lib/meetings'
@@ -39,36 +41,51 @@ const STATUS_OPTIONS = (Object.keys(MEETING_STATUS_LABELS) as MeetingStatus[]).m
 
 type View = 'table' | 'calendar'
 
+/** Meetings per page in the table (UI-11). */
+const PAGE_SIZE = 20
+/** The calendar shows one month; it fetches all of that month's meetings. */
+const MONTH_LIMIT = 200
+
 /** SC-04 Meeting list, as a table or a month calendar. */
 export default function MeetingsPage() {
   const { user } = useCurrentUser()
   const { showToast } = useToast()
   const [cancelling, setCancelling] = useState<Meeting | null>(null)
-  // One organization has at most a few hundred meetings (NFR-PERF-08).
-  const load = useCallback(() => listMeetings({ pageSize: 200 }), [])
-  const meetings = useAsync(load)
-
   const [view, setView] = useState<View>('table')
   const [search, setSearch] = useState('')
+  /** The search text sent to the server, 300 ms after typing stops. */
+  const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   /** "YYYY-MM", or "" for all dates. */
   const [month, setMonth] = useState('')
   const [calendarMonth, setCalendarMonth] = useState(() => monthKey(new Date()))
+  const [page, setPage] = useState(1)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [search])
+
+  // The server filters and pages the list (EP-14), newest first.
+  const load = useCallback(() => {
+    const filters = { q: query || undefined, status: (status || undefined) as MeetingStatus }
+    if (view === 'calendar') {
+      return listMeetings({ ...filters, ...monthRange(calendarMonth), pageSize: MONTH_LIMIT })
+    }
+    return listMeetings({
+      ...filters,
+      ...(month ? monthRange(month) : {}),
+      page,
+      pageSize: PAGE_SIZE,
+    })
+  }, [query, status, month, calendarMonth, view, page])
+  const meetings = useAsync(load)
 
   const canSchedule = !!user && MANAGER_ROLES.includes(user.role)
-  const items = meetings.data?.items
-
-  const visible = useMemo(() => {
-    const text = search.trim().toLowerCase()
-    return (items ?? [])
-      .filter(
-        (m) =>
-          (!text || m.title.toLowerCase().includes(text)) &&
-          (!status || m.status === status) &&
-          (view === 'calendar' || !month || monthKey(m.scheduledStart) === month),
-      )
-      .sort((a, b) => b.scheduledStart.localeCompare(a.scheduledStart))
-  }, [items, search, status, month, view])
+  const visible = meetings.data?.items ?? []
 
   /** Role-based actions: only the organizer hosts, uploads and maps speakers. */
   function actionsFor(meeting: Meeting) {
@@ -200,7 +217,7 @@ export default function MeetingsPage() {
     { key: 'actions', header: 'Actions', align: 'right', render: actionsFor },
   ]
 
-  const filtersOn = !!(search || status || month)
+  const filtersOn = !!(query || status || month)
 
   return (
     <div className={styles.page}>
@@ -229,14 +246,20 @@ export default function MeetingsPage() {
           placeholder="All statuses"
           options={STATUS_OPTIONS}
           value={status}
-          onChange={(event) => setStatus(event.target.value)}
+          onChange={(event) => {
+            setStatus(event.target.value)
+            setPage(1)
+          }}
         />
         {view === 'table' && (
           <Input
             label="Month"
             type="month"
             value={month}
-            onChange={(event) => setMonth(event.target.value)}
+            onChange={(event) => {
+              setMonth(event.target.value)
+              setPage(1)
+            }}
           />
         )}
         <SegmentedControl<View>
@@ -262,7 +285,7 @@ export default function MeetingsPage() {
           <p className={styles.muted} role="status">
             Loading meetings…
           </p>
-        ) : (items ?? []).length === 0 ? (
+        ) : visible.length === 0 && !filtersOn && view === 'table' ? (
           <div className={styles.empty}>
             <h2>No meetings yet</h2>
             <p>
@@ -283,13 +306,22 @@ export default function MeetingsPage() {
             onMonthChange={setCalendarMonth}
           />
         ) : (
-          <Table
-            caption="Meetings, newest first"
-            columns={columns}
-            rows={visible}
-            getRowKey={(m) => m.id}
-            emptyMessage={filtersOn ? 'No meetings match these filters.' : 'No meetings to show.'}
-          />
+          <>
+            <Table
+              caption="Meetings, newest first"
+              columns={columns}
+              rows={visible}
+              getRowKey={(m) => m.id}
+              emptyMessage={filtersOn ? 'No meetings match these filters.' : 'No meetings to show.'}
+            />
+            <Pagination
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={meetings.data?.total ?? 0}
+              onChange={setPage}
+              noun="meetings"
+            />
+          </>
         )}
       </section>
 

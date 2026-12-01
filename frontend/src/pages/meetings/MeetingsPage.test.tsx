@@ -1,7 +1,7 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { login, logout } from '../../api/auth'
-import { getMeeting } from '../../api/meetings'
+import { getMeeting, scheduleMeeting } from '../../api/meetings'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { renderApp } from '../../test/renderApp'
 
@@ -44,27 +44,53 @@ describe('MeetingsPage', () => {
     expect(row.getByText('Bilal Ahmed, Hamza Raza, Ayesha Khan')).toBeInTheDocument()
   })
 
-  it('filters by title, status and month', async () => {
+  it('filters by title, status and month on the server (EP-14)', async () => {
     await openAs('ceo@omis.test')
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'ramzan' } })
-    expect(screen.getAllByRole('row')).toHaveLength(2)
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(2))
 
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'CANCELLED' } })
-    expect(screen.getByRole('link', { name: 'Office move planning' })).toBeInTheDocument()
-    expect(screen.getAllByRole('row')).toHaveLength(2)
+    expect(await screen.findByRole('link', { name: 'Office move planning' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(2))
 
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2026-12' } })
     expect(
-      screen.getByRole('link', { name: 'AgriSense dashboard design review' }),
+      await screen.findByRole('link', { name: 'AgriSense dashboard design review' }),
     ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('link', { name: 'PayLink sprint 14 planning' }),
-    ).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('link', { name: 'PayLink sprint 14 planning' }),
+      ).not.toBeInTheDocument(),
+    )
 
     fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2025-01' } })
-    expect(screen.getByText('No meetings match these filters.')).toBeInTheDocument()
+    expect(await screen.findByText('No meetings match these filters.')).toBeInTheDocument()
+  })
+
+  it('shows 20 meetings per page and moves between pages (UI-11)', async () => {
+    const pm = await login('pm@omis.test', 'password1')
+    const start = Date.now() + 2 * 24 * 60 * 60_000
+    for (let i = 0; i < 25; i++) {
+      await scheduleMeeting({
+        title: `Extra meeting ${i + 1}`,
+        scheduledStart: new Date(start + i * 60 * 60_000).toISOString(),
+        expectedMinutes: 30,
+        language: 'en',
+        participantIds: ['u-pm', 'u-emp'],
+      })
+    }
+    renderApp('/meetings', pm)
+    const pages = await screen.findByRole('navigation', { name: 'Pages' })
+    expect(within(pages).getByText(/^1–20 of \d+ meetings$/)).toBeInTheDocument()
+    expect(screen.getAllByRole('row')).toHaveLength(21) // header + 20
+
+    fireEvent.click(within(pages).getByRole('button', { name: 'Next' }))
+    expect(await within(pages).findByText(/^21–/)).toBeInTheDocument()
+    expect(within(pages).getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(within(pages).getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(within(pages).getByRole('button', { name: 'Previous' })).toBeEnabled()
   })
 
   it('shows a month calendar with each meeting on its day', async () => {

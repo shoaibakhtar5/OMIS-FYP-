@@ -2,9 +2,11 @@ import type {
   CreateUploadSessionRequest,
   JoinTokenRequest,
   MeetingQuery,
+  Paginated,
   ScheduleMeetingRequest,
   SpeakerMappingRequest,
   StartMeetingRequest,
+  TranscriptSegment,
   UpdateMeetingRequest,
 } from '../types'
 import { callEndpoint } from './client'
@@ -34,9 +36,27 @@ export function cancelMeeting(id: string) {
   return callEndpoint(ENDPOINTS.cancelMeeting, { params: { id } })
 }
 
-/** EP-24: the whole transcript of a meeting. Pages are large; meetings are at most 3 hours. */
-export function getTranscript(id: string, pageSize = 1000) {
-  return callEndpoint(ENDPOINTS.getTranscript, { params: { id }, input: { pageSize } })
+/** Passages per request when reading a transcript (EP-24 is paged). */
+export const TRANSCRIPT_PAGE_SIZE = 200
+
+/**
+ * EP-24: the whole transcript of a meeting, read page by page so no single
+ * request is large (UI-11). A 3-hour meeting has a few thousand passages.
+ */
+export async function getTranscript(
+  id: string,
+  pageSize = TRANSCRIPT_PAGE_SIZE,
+): Promise<Paginated<TranscriptSegment>> {
+  const read = (page: number) =>
+    callEndpoint(ENDPOINTS.getTranscript, { params: { id }, input: { page, pageSize } })
+  const first = await read(1)
+  const items = [...first.items]
+  for (let page = 2; items.length < first.total; page++) {
+    const next = await read(page)
+    if (next.items.length === 0) break
+    items.push(...next.items)
+  }
+  return { items, total: first.total, page: 1, pageSize: items.length }
 }
 
 /** EP-25: the voices of an uploaded recording, for speaker mapping. */
