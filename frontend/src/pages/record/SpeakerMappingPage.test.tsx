@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
 import { getRecordingStatus, getTranscript } from '../../api/meetings'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
@@ -24,6 +24,18 @@ describe('SpeakerMappingPage (SC-08)', () => {
     const row = screen.getByText('Speaker 1').closest('tr') as HTMLElement
     expect(within(row).getByText(/onboarding timeline final/)).toBeInTheDocument()
     expect(within(row).getByLabelText('Who is Speaker 1?')).toBeInTheDocument()
+  })
+
+  it('plays a voice sample from the uploaded recording (SC-08)', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    await openAs('ceo@omis.test', 'm-2')
+    const buttons = await screen.findAllByRole('button', { name: /^Play Speaker 1 at/ })
+    const player = screen.getByLabelText<HTMLAudioElement>('Uploaded recording')
+    fireEvent.click(buttons[0])
+    const [, h, m, sec] = /at (\d+):(\d+):(\d+)/.exec(buttons[0].getAttribute('aria-label')!)!
+    expect(player.currentTime).toBe(Number(h) * 3600 + Number(m) * 60 + Number(sec))
+    expect(play).toHaveBeenCalled()
+    play.mockRestore()
   })
 
   it('asks for a choice for every voice before confirming', async () => {
