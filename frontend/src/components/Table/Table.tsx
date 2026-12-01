@@ -8,6 +8,14 @@ export interface TableColumn<Row> {
   /** How to show a cell. Defaults to row[key] as text. */
   render?: (row: Row) => ReactNode
   align?: 'left' | 'right'
+  /** Extra detail shown only on wide screens; hidden on laptops and tablets. */
+  wideOnly?: boolean
+}
+
+function cellClass<Row>(column: TableColumn<Row>) {
+  return [column.align === 'right' ? styles.right : '', column.wideOnly ? styles.wideOnly : '']
+    .filter(Boolean)
+    .join(' ')
 }
 
 interface TableProps<Row> {
@@ -33,11 +41,7 @@ export default function Table<Row>({
         <thead>
           <tr>
             {columns.map((column) => (
-              <th
-                key={column.key}
-                scope="col"
-                className={column.align === 'right' ? styles.right : ''}
-              >
+              <th key={column.key} scope="col" className={cellClass(column)}>
                 {column.header}
               </th>
             ))}
@@ -54,7 +58,7 @@ export default function Table<Row>({
             rows.map((row) => (
               <tr key={getRowKey(row)}>
                 {columns.map((column) => (
-                  <td key={column.key} className={column.align === 'right' ? styles.right : ''}>
+                  <td key={column.key} className={cellClass(column)}>
                     {column.render
                       ? column.render(row)
                       : String((row as Record<string, unknown>)[column.key] ?? '')}

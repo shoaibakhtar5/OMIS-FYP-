@@ -228,3 +228,28 @@
     padding: var(--space-6) var(--space-4);
   }
 }
+
+/* ---------- Skip link ---------- */
+/* Hidden until a keyboard user tabs to it, then shown at the top left. */
+.skipLink {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: var(--z-toast);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: var(--weight-semibold);
+  transform: translateY(-200%);
+}
+
+.skipLink:focus {
+  transform: none;
+}
+
+/* The page area takes focus from the skip link; no ring around all of it. */
+.content:focus {
+  outline: none;
+  box-shadow: none;
+}

@@ -178,7 +178,7 @@ export default function MyTasksPage() {
     )
   } else {
     body = (
-      <div className={styles.split}>
+      <div className={`${styles.split} ${styles.splitListFirst}`}>
         <div className={styles.tableCard}>
           <table className={styles.taskTable}>
             <caption className="visually-hidden">Your tasks</caption>

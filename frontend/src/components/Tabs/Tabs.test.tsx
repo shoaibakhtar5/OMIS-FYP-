@@ -37,4 +37,13 @@ describe('Tabs', () => {
     expect(screen.getByRole('tab', { name: 'Risks' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Risks' })).toHaveFocus()
   })
+
+  it('jumps to the first and last tab with Home and End', () => {
+    render(<Harness />)
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Summary' }), { key: 'End' })
+    expect(screen.getByRole('tab', { name: 'Risks' })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Risks' }), { key: 'Home' })
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true')
+  })
 })

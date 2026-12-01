@@ -279,3 +279,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* My tasks: the table needs more room than the detail panel, so it gets
+   three fifths, and the two stack once the table would be squeezed. */
+.splitListFirst {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+@media (max-width: 1100px) {
+  .splitListFirst {
+    grid-template-columns: 1fr;
+  }
+}

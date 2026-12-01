@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router'
+import { USE_MOCKS } from '../api/config'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import AppLayout from '../layouts/AppLayout'
 import { homePathForRole } from '../layouts/navigation'
@@ -21,7 +22,8 @@ function SignedInLayout() {
       userName={user.name}
       role={user.role}
       onLogout={signOut}
-      topBarExtra={<RoleSwitcher />}
+      // The switcher signs in as the demo users, so it only works on the mock.
+      topBarExtra={USE_MOCKS ? <RoleSwitcher /> : undefined}
     />
   )
 }

@@ -170,10 +170,11 @@ export default function MeetingsPage() {
       header: 'Date',
       render: (m) => <span className={styles.nowrap}>{formatMeetingDate(m.scheduledStart)}</span>,
     },
-    { key: 'organizer', header: 'Organizer', render: (m) => m.organizer.name },
+    { key: 'organizer', header: 'Organizer', wideOnly: true, render: (m) => m.organizer.name },
     {
       key: 'participants',
       header: 'Participants',
+      wideOnly: true,
       render: (m) => <AvatarStack names={m.participants.map((p) => p.name)} />,
     },
     {

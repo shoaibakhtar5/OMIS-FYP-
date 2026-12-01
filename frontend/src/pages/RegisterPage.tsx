@@ -8,6 +8,7 @@ import Notice from '../components/Notice/Notice'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { homePathForRole } from '../layouts/navigation'
 import {
+  focusFirstInvalid,
   hasErrors,
   passwordChecks,
   validateRegistration,
@@ -47,7 +48,10 @@ export default function RegisterPage() {
     setSubmitError('')
     const found = validateRegistration(form)
     setErrors(found)
-    if (hasErrors(found)) return
+    if (hasErrors(found)) {
+      focusFirstInvalid(event.currentTarget as HTMLFormElement)
+      return
+    }
 
     setSubmitting(true)
     try {
