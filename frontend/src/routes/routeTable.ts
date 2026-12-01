@@ -13,6 +13,7 @@ import MyTasksPage from '../pages/tasks/MyTasksPage'
 import ReviewQueuePage from '../pages/tasks/ReviewQueuePage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
+import ProfilePage from '../pages/profile/ProfilePage'
 import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
 
 export interface AppRoute {
@@ -165,8 +166,9 @@ export const APP_ROUTES: AppRoute[] = [
   },
   {
     path: '/profile',
+    page: ProfilePage,
     title: 'Profile',
-    description: 'Your name, password and notification preferences.',
+    description: 'Your name, department and password.',
     roles: [...ROLES],
     workPackage: 'A-02',
   },

@@ -43,7 +43,7 @@ Mock mode is on by default, so no server is needed.
   | hr@omis.test        | Fatima Noor | HR Manager        |
   | marketing@omis.test | Usman Tariq | Marketing Manager |
 
-- **Wrong password:** `wrong-password` always fails, so you can try the error and lockout messages.
+- **Wrong password:** `wrong-password` always fails, so you can try the error and lockout messages. It is also refused as the current password on the Profile page.
 - **Switching roles:** the **Dev** switcher in the top bar changes role without signing out. It appears only in mock mode.
 - **Demo data:** meetings in every status, live and uploaded recordings, transcripts in English, Urdu and mixed, and tasks in every status. The data lives in memory, so a page reload resets it.
 - **Simulated processing:** a new upload, or a live meeting that the host ends, moves one processing step forward each time its status is polled.
@@ -105,7 +105,6 @@ A few conventions:
 
 ## Screens not built yet
 
-These routes show a placeholder page:
+This route shows a placeholder page:
 
-- **Profile** (`/profile`): edit your name, department and password (EP-11).
 - **Notifications** (`/notifications`, Extended): the list of notifications.

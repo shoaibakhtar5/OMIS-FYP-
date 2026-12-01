@@ -5,6 +5,8 @@ import {
   passwordChecks,
   validateLogin,
   validateMeetingForm,
+  validatePasswordChange,
+  validateProfile,
   validateRegistration,
   validateSettings,
   validateUserForm,
@@ -161,5 +163,61 @@ describe('validateMeetingForm (UC-07)', () => {
     )
     expect(errors.title).toMatch(/200/)
     expect(errors.expectedMinutes).toBeDefined()
+  })
+})
+
+describe('validateProfile (EP-11)', () => {
+  it('accepts a name with an empty department', () => {
+    expect(hasErrors(validateProfile({ name: 'Hamza Raza', department: '' }))).toBe(false)
+  })
+
+  it('requires a name and limits both lengths', () => {
+    expect(validateProfile({ name: '  ', department: '' }).name).toBe('Enter your name.')
+    const tooLong = validateProfile({ name: 'a'.repeat(121), department: 'b'.repeat(61) })
+    expect(tooLong.name).toBe('Keep the name under 120 characters.')
+    expect(tooLong.department).toBe('Keep the department under 60 characters.')
+  })
+})
+
+describe('validatePasswordChange (EP-11)', () => {
+  const valid = {
+    currentPassword: 'oldpass123',
+    newPassword: 'newpass123',
+    confirmPassword: 'newpass123',
+  }
+
+  it('accepts a valid change', () => {
+    expect(hasErrors(validatePasswordChange(valid))).toBe(false)
+  })
+
+  it('needs the current password', () => {
+    expect(validatePasswordChange({ ...valid, currentPassword: '' }).currentPassword).toBe(
+      'Enter your current password.',
+    )
+  })
+
+  it('follows the registration rules for the new password', () => {
+    const check = (newPassword: string) =>
+      validatePasswordChange({ ...valid, newPassword, confirmPassword: newPassword }).newPassword
+    expect(check('')).toBe('Choose a password.')
+    expect(check('abc1')).toBe('The password needs: 8 or more characters.')
+    expect(check('12345678')).toBe('The password needs: a letter.')
+    expect(check('abcdefgh')).toBe('The password needs: a digit.')
+  })
+
+  it('refuses the current password as the new one', () => {
+    expect(
+      validatePasswordChange({
+        currentPassword: 'oldpass123',
+        newPassword: 'oldpass123',
+        confirmPassword: 'oldpass123',
+      }).newPassword,
+    ).toBe('Choose a password different from the current one.')
+  })
+
+  it('needs the repeat to match', () => {
+    expect(
+      validatePasswordChange({ ...valid, confirmPassword: 'newpass124' }).confirmPassword,
+    ).toBe('The two passwords do not match.')
   })
 })

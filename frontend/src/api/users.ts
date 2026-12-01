@@ -1,4 +1,4 @@
-import type { CreateUserRequest, UpdateUserRequest } from '../types'
+import type { CreateUserRequest, UpdateProfileRequest, UpdateUserRequest } from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 
@@ -25,4 +25,12 @@ export function issuePasswordLink(id: string) {
 /** Active users for participant and owner pickers (managers). */
 export function userDirectory() {
   return callEndpoint(ENDPOINTS.userDirectory)
+}
+
+/**
+ * The signed-in user changes their own name, department or password (EP-11).
+ * A new password needs the current one.
+ */
+export function updateProfile(changes: UpdateProfileRequest) {
+  return callEndpoint(ENDPOINTS.updateProfile, { input: changes })
 }
