@@ -17,6 +17,7 @@ _VALID_TZ = available_timezones()
 
 # ---- EP-12: Organization settings (UC-06, FR-UM-15) -----------------------
 
+
 class OrgSettings(CamelModel):
     """Organization settings – matches frontend/src/types/admin.ts OrgSettings."""
 
@@ -54,10 +55,11 @@ class UpdateOrgSettingsRequest(CamelModel):
 
 # ---- EP-13: Audit events (FR-UM-16) ----------------------------------------
 
+
 class AuditEventResponse(CamelModel):
     """One security/admin audit log entry – matches frontend AuditEvent."""
 
-    id: int
+    id: str
     actor_id: uuid.UUID | None = None
     actor_name: str | None = None
     action: str

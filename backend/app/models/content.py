@@ -73,6 +73,7 @@ class TranscriptSegment(Base):
     start_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     end_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_overlap: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     words: Mapped[dict | list | None] = mapped_column(JSONB, nullable=True)

@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.enums import MeetingLanguage
+from app.core.enums import AuditAction, MeetingLanguage
 from app.core.exceptions import NotFoundError
 from app.models.tenant import Organization, User
 from app.models.workflow import AuditEvent
@@ -51,7 +51,7 @@ class OrganizationService:
         self._audit.append(
             org_id=actor.organization_id,
             actor_id=actor.id,
-            action="settings_updated",
+            action=AuditAction.SETTINGS_CHANGED,
             object_type="organization",
             object_id=str(actor.organization_id),
             object_label=organization_name,

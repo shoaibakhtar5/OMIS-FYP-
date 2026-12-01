@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.enums import TokenPurpose, UserRole, UserStatus
+from app.core.enums import AuditAction, TokenPurpose, UserRole, UserStatus
 from app.core.exceptions import (
     BadRequestError,
     ConflictError,
@@ -79,7 +79,7 @@ class UserService:
         self._audit.append(
             org_id=actor.organization_id,
             actor_id=actor.id,
-            action="user_created",
+            action=AuditAction.USER_INVITED,
             object_type="user",
             object_id=str(new_user.id),
             object_label=new_user.name,
@@ -111,11 +111,16 @@ class UserService:
                 )
 
         # BR-14: cannot change the role of the last active Super Admin
-        if role is not None and role != UserRole.SUPER_ADMIN and target.role == UserRole.SUPER_ADMIN:
+        if (
+            role is not None
+            and role != UserRole.SUPER_ADMIN
+            and target.role == UserRole.SUPER_ADMIN
+        ):
             count = self._users.count_active_super_admins(actor.organization_id)
             if count <= 1:
                 raise ForbiddenError(
-                    "Cannot change the role of the last active Super Admin.", code="LAST_SUPER_ADMIN"
+                    "Cannot change the role of the last active Super Admin.",
+                    code="LAST_SUPER_ADMIN",
                 )
 
         old_role = target.role
@@ -129,17 +134,23 @@ class UserService:
             self._tokens.revoke_all_for_user(target.id, actor.organization_id)
 
         changes: dict = {}
+        audit_action = AuditAction.USER_UPDATED
         if role and role != old_role:
             changes["role"] = {"from": old_role, "to": role}
+            audit_action = AuditAction.ROLE_CHANGED
         if status and status != old_status:
             changes["status"] = {"from": old_status, "to": status}
+            if status == UserStatus.DEACTIVATED:
+                audit_action = AuditAction.USER_DEACTIVATED
+            elif status == UserStatus.ACTIVE:
+                audit_action = AuditAction.USER_REACTIVATED
         if name:
             changes["name"] = name
 
         self._audit.append(
             org_id=actor.organization_id,
             actor_id=actor.id,
-            action="user_updated",
+            action=audit_action,
             object_type="user",
             object_id=str(target.id),
             object_label=updated.name,

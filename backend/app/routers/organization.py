@@ -108,7 +108,7 @@ def list_audit_events(
 
     items = [
         AuditEventResponse(
-            id=e.id,
+            id=str(e.id),
             actor_id=e.actor_id,
             actor_name=actor_names.get(e.actor_id) if e.actor_id else None,
             action=e.action,
