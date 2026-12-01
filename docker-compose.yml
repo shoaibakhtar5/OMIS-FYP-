@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omis}
       POSTGRES_DB: ${POSTGRES_DB:-omis}
     ports:
-      - "5432:5432"
+      - "${DB_HOST_PORT:-5432}:5432"
     volumes:
       - omis_pgdata:/var/lib/postgresql/data
     healthcheck:
