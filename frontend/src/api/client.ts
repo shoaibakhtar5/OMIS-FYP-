@@ -1,4 +1,5 @@
 import { handleMockRequest } from '../mocks/handlers'
+import { getLastActivity, IDLE_LIMIT_MS, idleMs, noteActivity } from './activity'
 import type { TokenPair } from '../types'
 import { API_BASE_URL, isMocked } from './config'
 import {
@@ -37,13 +38,18 @@ export interface ApiClientConfig {
 /** Refresh this long before the access token expires. */
 const REFRESH_MARGIN_MS = 60_000
 
+/** How often to check whether the user has gone idle. */
+const IDLE_CHECK_MS = 60_000
+
 /**
  * Creates the client every API module uses to talk to the backend.
  * - Mocked paths are answered from src/mocks; real ones use fetch with JSON.
  * - The access token is sent as a bearer token.
  * - On 401 it refreshes the tokens once (one refresh at a time) and retries.
  *   If that fails the session ends with reason "expired".
- * - A timer refreshes the tokens shortly before the access token expires.
+ * - A timer refreshes the tokens shortly before the access token expires,
+ *   but only if the user did something since the last token (NFR-SEC-14).
+ * - After 30 minutes without user activity the session ends as "expired".
  */
 export function createApiClient({
   useMocks: mockChoice,
@@ -83,19 +89,38 @@ export function createApiClient({
 
   let refreshing: Promise<boolean> | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let idleWatch: ReturnType<typeof setInterval> | undefined
+  let tokenAt = 0
 
   function scheduleRefresh() {
     clearTimeout(timer)
+    tokenAt = Date.now()
+    watchIdle()
     const delay = Math.max(getAccessTokenExpiry() - Date.now() - REFRESH_MARGIN_MS, 5_000)
     timer = setTimeout(() => {
       if (!getRefreshToken()) return
+      // An idle user is not kept signed in: the token is left to lapse, and
+      // the next request refreshes it on demand if the server still allows.
+      if (getLastActivity() < tokenAt) return
       void refresh().then((ok) => {
         if (!ok) endSession('expired')
       })
     }, delay)
   }
 
-  onSessionEnd(() => clearTimeout(timer))
+  /** Ends the session after IDLE_LIMIT_MS without user activity. */
+  function watchIdle() {
+    if (idleWatch) return
+    idleWatch = setInterval(() => {
+      if (getRefreshToken() && idleMs() >= IDLE_LIMIT_MS) endSession('expired')
+    }, IDLE_CHECK_MS)
+  }
+
+  onSessionEnd(() => {
+    clearTimeout(timer)
+    clearInterval(idleWatch)
+    idleWatch = undefined
+  })
 
   /** Swaps the refresh token for a new pair. Parallel callers share one request. */
   function refresh(): Promise<boolean> {
@@ -120,6 +145,7 @@ export function createApiClient({
 
   /** Stores the tokens from login or register and starts the refresh timer. */
   function startSession(tokens: TokenPair, remember: boolean) {
+    noteActivity() // signing in counts as activity
     setTokens(tokens, remember)
     scheduleRefresh()
   }
