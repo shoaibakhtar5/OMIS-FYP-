@@ -21,11 +21,11 @@ beforeEach(async () => {
 })
 
 describe('MeetingRecordPage (SC-07)', () => {
-  it('shows the summary with the machine-output tag', async () => {
+  it('shows the summary with the AI-generated label (UI-04)', async () => {
     await openAs('pm@omis.test', '/meetings/m-1')
     expect(await screen.findByRole('heading', { name: 'PayLink sprint 14 planning' })).toBeVisible()
     expect(await screen.findByText(/Sprint 13 closed with 21 of 24 points/)).toBeInTheDocument()
-    expect(screen.getAllByText('Automatic').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('AI-generated').length).toBeGreaterThan(0)
     expect(screen.getByRole('tab', { name: 'Decisions 2' })).toBeInTheDocument()
   })
 
@@ -91,6 +91,17 @@ describe('MeetingRecordPage (SC-07)', () => {
     await openAs('pm@omis.test', '/meetings/m-1?tab=tasks')
     expect(await screen.findByText(/1 suggested task waits for review/)).toBeInTheDocument()
     expect(screen.queryByText('Move CI to a new provider')).not.toBeInTheDocument()
+  })
+
+  it('labels a suggested task AI-generated, but not a reviewed one (UI-04)', async () => {
+    await openAs('pm@omis.test', '/meetings/m-1?tab=tasks')
+    const items = within(await screen.findByRole('tabpanel')).getAllByRole('listitem')
+    const suggested = items.filter((li) => within(li).queryByText('Suggested'))
+    const reviewed = items.filter((li) => !within(li).queryByText('Suggested'))
+    expect(suggested.length).toBeGreaterThan(0)
+    expect(reviewed.length).toBeGreaterThan(0)
+    suggested.forEach((li) => expect(within(li).getByText('AI-generated')).toBeInTheDocument())
+    reviewed.forEach((li) => expect(within(li).queryByText('AI-generated')).toBeNull())
   })
 
   it('does not offer speaker mapping for a live meeting', async () => {

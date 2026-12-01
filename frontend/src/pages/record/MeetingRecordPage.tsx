@@ -186,7 +186,15 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
               return (
                 <li key={task.id} className={styles.item}>
                   <div className={styles.itemMain}>
-                    <span className={styles.itemTitle}>{task.title}</span>
+                    <span className={styles.itemTitle}>
+                      {task.title}
+                      {task.status === 'SUGGESTED' && task.origin === 'SYSTEM' && (
+                        <>
+                          {' '}
+                          <MachineTag />
+                        </>
+                      )}
+                    </span>
                     <span className={styles.muted}>
                       {task.ownerName ?? 'No owner yet'}
                       {task.dueDate && (

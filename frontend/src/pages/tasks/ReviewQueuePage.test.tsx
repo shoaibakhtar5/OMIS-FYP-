@@ -50,7 +50,7 @@ describe('ReviewQueuePage (SC-09)', () => {
       ),
     ).toBeInTheDocument()
     expect(within(panel).getByText(/Spoken by Hamza Raza/)).toBeInTheDocument()
-    expect(within(panel).getByText('Automatic')).toBeInTheDocument()
+    expect(within(panel).getByText('AI-generated')).toBeInTheDocument()
   })
 
   it('needs an owner before approving (BR-11)', async () => {
