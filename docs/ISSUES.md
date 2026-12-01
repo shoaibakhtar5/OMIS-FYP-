@@ -98,3 +98,14 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 
 - **Conflict**: `openapi.yaml` (and the frontend) name the notification types `MEETING_CHANGED`, `PROCESSING_FINISHED` and `REVIEW_WAITING`. The backend enum `NotificationType` uses `MEETING_UPDATED`, `RECORDING_PROCESSED` and `TASKS_PENDING_REVIEW` (the other three match).
 - **Action for Member B**: Use the contract's names before EP-37 is built (cheap while migration 0001 is the only one).
+
+## 21. Job queue technology (TBC-06) — Provisional: Celery with Redis
+
+- **Open item**: SRS Appendix D TBC-06 leaves the choice between Celery with Redis and a simpler database-backed queue (also CMP-04).
+- **Provisional decision (Member B)**: Celery with Redis, behind the `JobQueue` interface (`backend/app/core/job_queue.py`), so it can still be replaced. Reasons: Redis is also needed for the shared login rate limiter (item 12, NFR-SCL-01), and Celery gives late acknowledgement and redelivery without our own polling code. To be confirmed at milestone M1 with the proof-of-concept results.
+- **Settings**: `acks_late`, `reject_on_worker_lost`, concurrency 1 and prefetch 1 (FR-SP-12, one job at a time in order); Redis visibility timeout 14 400 s (4 hours), above the 10 800 s recording limit; Redis with append-only persistence.
+- **NFR-REL-04 limit and fix**: With Redis, a task whose whole worker was killed returns only after the visibility timeout (up to 4 hours). So, when the worker starts, it sets every `processing_jobs` row still `RUNNING` back to `QUEUED` and sends it again; a job starts only while `QUEUED`, so duplicate messages are skipped. **This is correct only with one worker.** With more than one worker, a starting worker would requeue jobs another worker is still running; that would need a heartbeat or lease column, which is not in SDS Table 47.
+- **Job longer than the visibility timeout**: Redis hands the message out again, but with one worker it waits until the running job finishes and is then skipped (the job is no longer `QUEUED`).
+- **Order after a restart (FR-SP-12)**: A job requeued on restart is sent again, so it goes to the back of the queue, behind jobs queued while the worker was down. Strict queue order is therefore not kept across a worker restart.
+- **Platform**: Celery does not support native Windows; the worker runs in Docker or WSL (`worker/README.md`).
+- **Action for SDS**: Record the TBC-06 decision in Appendix D once confirmed, and note the single-worker limit under CMP-04.
