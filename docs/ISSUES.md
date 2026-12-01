@@ -76,3 +76,25 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 ## 16. Branch naming rule in `CLAUDE.md` — Open
 - **Conflict**: `CLAUDE.md` and `README.md` say branches are `feature/<name>`. The agreed agent working rule is `feature/<work-package>-<short-name>` (for example `feature/b01-auth-foundation`). The current branch satisfies both.
 - **Action**: Update `CLAUDE.md` / `README.md` if the work-package prefix becomes the team rule.
+
+## 17. Dashboard widgets "load independently" (SDS 3.6.2 SC-03) vs one EP-35 payload — Open
+
+- **Conflict**: Table 52 says the dashboard widgets load independently, each with its own error state. Appendix F has one endpoint, EP-35 `GET /dashboard`, that returns every widget in one payload. One failed call therefore blanks the whole page.
+- **Current decision (Member A)**: Keep the single EP-35 call, because the contract wins. Each widget still has its own empty state.
+- **Action**: Either accept this and note it in Table 52, or split EP-35 into per-widget endpoints.
+
+## 18. Organization name in the header (UI-01) — Proposed in openapi.yaml
+
+- **Conflict**: UI-01 puts the organization name in the header of every screen. Only the Super Admin can read the organization settings (EP-12), and `User` has only `orgId`.
+- **Proposal (Member A, PR feature/screen-audit-fixes)**: `GET` and `PATCH /users/me` return a `Profile` schema, which is `User` plus `organizationName`. The frontend shows the name when it is present, and the mock sends it.
+- **Action for Member B**: Add `organization_name` to the EP-11 response (`app/routers/users.py`).
+
+## 19. Participant filter for search (SC-13) — Open
+
+- **Conflict**: Table 52 lists a participant filter for search. EP-36 has `q`, `from`, `to` and `type`, but no participant parameter.
+- **Action for Member B**: Add `participantId` to EP-36 in `openapi.yaml` when search is built (B-05). The frontend adds the filter once it is in the contract.
+
+## 20. Notification types: openapi.yaml vs `app/core/enums.py` — Open
+
+- **Conflict**: `openapi.yaml` (and the frontend) name the notification types `MEETING_CHANGED`, `PROCESSING_FINISHED` and `REVIEW_WAITING`. The backend enum `NotificationType` uses `MEETING_UPDATED`, `RECORDING_PROCESSED` and `TASKS_PENDING_REVIEW` (the other three match).
+- **Action for Member B**: Use the contract's names before EP-37 is built (cheap while migration 0001 is the only one).
