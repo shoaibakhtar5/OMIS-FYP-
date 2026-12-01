@@ -3,7 +3,7 @@
 CMP-04 (job queue), DD-02 (AI processing runs in a separate worker fed by a queue),
 FR-SP-12 (jobs run in the background, in the order they were queued).
 
-TBC-06 is provisionally Celery with Redis (docs/ISSUES.md item 17). The rest of the
+TBC-06 is provisionally Celery with Redis (docs/ISSUES.md item 21). The rest of the
 API only sees the JobQueue interface, so the queue can be replaced later.
 
 The message carries only the processing_jobs id. The worker reads everything else

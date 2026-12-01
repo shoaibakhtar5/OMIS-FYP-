@@ -16,7 +16,7 @@ services:
       timeout: 5s
       retries: 10
 
-  # Job queue broker (CMP-04; TBC-06 provisional: Celery with Redis, docs/ISSUES.md item 17).
+  # Job queue broker (CMP-04; TBC-06 provisional: Celery with Redis, docs/ISSUES.md item 21).
   # Append-only persistence keeps queued jobs if Redis restarts (NFR-REL-04).
   redis:
     image: redis:7-alpine

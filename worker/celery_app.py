@@ -1,6 +1,6 @@
 """Celery application of the AI worker (CMP-04, CMP-05, DD-02).
 
-TBC-06 is provisionally Celery with Redis (docs/ISSUES.md item 17).
+TBC-06 is provisionally Celery with Redis (docs/ISSUES.md item 21).
 
 Start it (inside Docker or WSL, not on native Windows):
     celery -A worker.celery_app worker --queues=processing --concurrency=1

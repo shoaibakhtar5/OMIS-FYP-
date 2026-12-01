@@ -26,7 +26,7 @@ The pipeline stages are built in B-02. For now the task marks each job `FAILED` 
   - A task is acknowledged only after it finishes (`acks_late`); if the process running it
     dies, it goes back to the queue.
   - When the worker starts, any job still `RUNNING` in `processing_jobs` is set back to
-    `QUEUED` and sent again. This is correct only with **one** worker (docs/ISSUES.md item 17).
+    `QUEUED` and sent again. This is correct only with **one** worker (docs/ISSUES.md item 21).
   - A job starts only while it is `QUEUED`, so a second message for the same job is skipped.
 - Redis visibility timeout: `REDIS_VISIBILITY_TIMEOUT_SECONDS`, default 14 400 s (4 hours),
   must be above 10 800 s (the 3-hour recording limit).

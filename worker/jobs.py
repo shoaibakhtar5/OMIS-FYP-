@@ -50,7 +50,7 @@ def requeue_interrupted_jobs(conn: Connection) -> list[uuid.UUID]:
 
     Called once when the worker starts, before it takes any task. A job is RUNNING
     at that moment only if a worker stopped while running it. This is correct only
-    while a single worker runs (docs/ISSUES.md item 17).
+    while a single worker runs (docs/ISSUES.md item 21).
     """
     rows = conn.execute(
         text(
