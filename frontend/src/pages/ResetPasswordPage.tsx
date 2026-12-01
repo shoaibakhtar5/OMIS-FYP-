@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { confirmPasswordReset } from '../api/auth'
-import { ApiRequestError } from '../api/errors'
+import { ApiRequestError, isInvalidLink } from '../api/errors'
 import Button from '../components/Button/Button'
 import Input from '../components/Input/Input'
 import Logo from '../components/Logo/Logo'
@@ -40,7 +40,7 @@ export default function ResetPasswordPage() {
       await confirmPasswordReset(token, password)
       setDone(true)
     } catch (error) {
-      if (error instanceof ApiRequestError && error.code === 'LINK_INVALID') {
+      if (isInvalidLink(error)) {
         setLinkInvalid(true)
       } else {
         setSubmitError(

@@ -16,14 +16,22 @@ const PERIODS = [
   { value: 'all', label: 'All time' },
 ]
 
-/** Action names the server records (see the wireframes, SC-12). */
+/**
+ * Action names the server records: AuditAction in openapi.yaml (B-01), then
+ * the meeting and task actions later packages will add (wireframe SC-12).
+ */
 const ACTIONS = [
   'login_succeeded',
   'login_failed',
+  'logout',
+  'organization_created',
   'user_invited',
+  'user_updated',
   'role_changed',
   'user_deactivated',
   'user_reactivated',
+  'password_reset_requested',
+  'password_changed',
   'settings_changed',
   'recording_uploaded',
   'recording_deleted',
