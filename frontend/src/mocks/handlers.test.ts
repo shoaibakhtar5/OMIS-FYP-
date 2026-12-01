@@ -281,7 +281,7 @@ describe('mock API: users and administration (UC-04, UC-05, UC-06)', () => {
   it('activates an invited user once a password is set from the link', async () => {
     await login('admin@omis.test', 'x')
     const link = await callEndpoint(ENDPOINTS.issuePasswordLink, { params: { id: 'u-areeba' } })
-    const token = new URLSearchParams(link.link.split('?')[1]).get('token')!
+    const token = new URLSearchParams(link.link!.split('?')[1]).get('token')!
     await logout()
     await callEndpoint(ENDPOINTS.confirmPasswordReset, { input: { token, password: 'abcdefg1' } })
     expect((await login('areeba@omis.test', 'abcdefg1')).status).toBe('ACTIVE')

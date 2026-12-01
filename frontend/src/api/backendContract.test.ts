@@ -47,10 +47,10 @@ describe('B-01 server responses', () => {
         details: { errors },
       }),
     )
-    const error = await request('/users', { method: 'POST', body: {} }).catch((e) => e)
+    const error = await request('/users', { method: 'POST', body: {} }).catch((e: Error) => e)
 
     expect(error).toMatchObject({ status: 422, code: 'VALIDATION_ERROR', details: { errors } })
-    expect(error.message).toBe('email: value is not a valid email address')
+    expect((error as Error).message).toBe('email: value is not a valid email address')
   })
 
   it('does not treat a wrong password as an expired session', async () => {
