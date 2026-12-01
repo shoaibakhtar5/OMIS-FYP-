@@ -18,7 +18,11 @@ class UserRepository:
 
     def get_by_id(self, user_id: uuid.UUID, org_id: uuid.UUID) -> User | None:
         """FR-UM-13: always scope by organization."""
-        return self._db.get(User, user_id) if self._db.get(User, user_id) and self._db.get(User, user_id).organization_id == org_id else None
+        return (
+            self._db.get(User, user_id)
+            if self._db.get(User, user_id) and self._db.get(User, user_id).organization_id == org_id
+            else None
+        )
 
     def get_by_id_unscoped(self, user_id: uuid.UUID) -> User | None:
         """Used internally when org_id is not yet known (e.g. token decode)."""

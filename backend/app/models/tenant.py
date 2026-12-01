@@ -40,7 +40,9 @@ class Organization(Base):
 
     __tablename__ = "organizations"
     __table_args__ = (
-        CheckConstraint("retention_days >= 0 AND retention_days <= 365", name="retention_days_range"),
+        CheckConstraint(
+            "retention_days >= 0 AND retention_days <= 365", name="retention_days_range"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

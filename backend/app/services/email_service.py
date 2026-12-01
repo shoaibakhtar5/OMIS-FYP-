@@ -45,7 +45,9 @@ class EmailService:
                         smtp.login(self._settings.smtp_user, self._settings.smtp_password or "")
                     smtp.sendmail(self._settings.smtp_from_email, [to], msg.as_string())
         except Exception:
-            logger.exception("SMTP send failed", extra={"extra_data": {"to": to, "subject": subject}})
+            logger.exception(
+                "SMTP send failed", extra={"extra_data": {"to": to, "subject": subject}}
+            )
 
     def send_password_reset(self, *, to: str, link: str) -> None:
         """FR-UM-06: send password reset link to user (token is in the link, not logged)."""

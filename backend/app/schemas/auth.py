@@ -43,6 +43,7 @@ class OrganizationSummary(CamelModel):
 
 # ---- EP-01: Register organization (UC-01, FR-UM-01) ---------------------
 
+
 class RegisterOrganizationRequest(CamelModel):
     """Create a new tenant org and its first Super Admin."""
 
@@ -67,6 +68,7 @@ class RegisterOrganizationRequest(CamelModel):
 
 # ---- EP-02: Login (UC-02, FR-UM-02) ------------------------------------
 
+
 class LoginRequest(CamelModel):
     """Authenticate with email and password."""
 
@@ -75,6 +77,7 @@ class LoginRequest(CamelModel):
 
 
 # ---- TokenPair – returned by login, register, refresh (matches frontend TokenPair) ----
+
 
 class TokenPair(CamelModel):
     """Short-lived access token + long-lived refresh token (NFR-SEC-03).
@@ -89,6 +92,7 @@ class TokenPair(CamelModel):
 
 # ---- EP-03: Refresh (NFR-SEC-03) ----------------------------------------
 
+
 class RefreshRequest(CamelModel):
     """Rotate refresh token and issue a fresh access token."""
 
@@ -97,6 +101,7 @@ class RefreshRequest(CamelModel):
 
 # ---- EP-04: Logout (UC-02, FR-UM-05) ------------------------------------
 
+
 class LogoutRequest(CamelModel):
     """Revoke refresh token and end session."""
 
@@ -104,6 +109,7 @@ class LogoutRequest(CamelModel):
 
 
 # ---- EP-05/06: Password reset (UC-03, FR-UM-06) -------------------------
+
 
 class PasswordResetRequest(CamelModel):
     """Request a password reset link by email."""
@@ -124,6 +130,7 @@ class PasswordResetConfirmRequest(CamelModel):
 
 
 # ---- PasswordLink – returned by EP-07 and EP-09 (FR-UM-10) -------------
+
 
 class PasswordLink(CamelModel):
     """One-time setup/reset link. link only present when email is not configured."""

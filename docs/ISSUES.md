@@ -12,19 +12,18 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Implementation Decision**: `audit_events.organization_id` remains `NOT NULL`. Failed logins for existing accounts are written to `audit_events` under that account's organization. Failed logins for unknown e-mail addresses are written to the structured application log only (never `audit_events`).
 - **Action for SDS**: Clarify `FR-UM-16` / Table 49 to state that unknown-email login failures are recorded in application logs rather than tenant-scoped `audit_events`.
 
-## 3. API Base URL Prefix (`/api/v1` vs `/api`)
-- **Conflict**: SDS `CI-02` and Appendix F require `/api/v1/...`, whereas `frontend/src/api/config.ts` (`API_BASE_URL` fallback) hardcodes `'http://localhost:8000/api'` when `VITE_API_BASE_URL` is unset (and `.env.example` previously had `http://localhost:8000/api`).
-- **Implementation Decision**: Backend serves all versioned endpoints under `/api/v1` (with `/health` at root). `.env.example` was updated to `VITE_API_BASE_URL=http://localhost:8000/api/v1`. `frontend/src/api/config.ts` was left untouched (per B-01 scope) and reported to the frontend lead.
-- **Action for Frontend**: Update the fallback URL in `frontend/src/api/config.ts` to `'http://localhost:8000/api/v1'`.
+## 3. API Base URL Prefix (`/api/v1` vs `/api`) — Resolved
+- **Conflict**: SDS `CI-02` and Appendix F require `/api/v1/...`, whereas older `.env.example` had `http://localhost:8000/api`.
+- **Resolution**: Backend serves all versioned endpoints under `/api/v1` (with `/health` at root). `.env.example` and `frontend/src/api/config.ts` both use `http://localhost:8000/api/v1`.
 
-## 4. JSON Field Casing (`camelCase` vs `snake_case`)
-- **Conflict**: SDS Table 25 specifies `snake_case` for Python and DB columns and defers JSON schema definitions to the generated OpenAPI document. Meanwhile, `frontend/src/api/auth.ts` and `frontend/src/types/*.ts` already expect `camelCase` fields (`accessToken`, `refreshToken`, `organizationId`).
-- **Implementation Decision**: Keep `snake_case` in Python and PostgreSQL, and expose `camelCase` consistently in all JSON request/response payloads and `backend/openapi.yaml` using Pydantic v2 aliases.
+## 4. JSON Field Casing (`camelCase` vs `snake_case`) — Resolved
+- **Conflict**: SDS Table 25 specifies `snake_case` for Python and DB columns and defers JSON schema definitions to the generated OpenAPI document, whereas the frontend and `backend/openapi.yaml` use `camelCase`.
+- **Resolution**: Python and PostgreSQL use `snake_case`; all JSON request/response payloads and `backend/openapi.yaml` use `camelCase` via Pydantic v2 aliases.
 - **Action for SDS**: Note `camelCase` JSON convention in SDS Table 25 / Appendix F.
 
-## 5. Error Response Body Shape (`CI-04` vs `frontend/src/api/client.ts`)
-- **Conflict**: `CI-04` requires a machine-readable `code` and a human-readable `message`, whereas `frontend/src/api/client.ts` reads `data.detail ?? data.message`.
-- **Implementation Decision**: All backend error responses return `{"code": "...", "message": "...", "detail": "..."}` (plus an `errors` per-field list for 422 validation errors), satisfying both `CI-04` and the frontend client.
+## 5. Error Response Body Shape (`CI-04` vs `frontend/src/api/client.ts`) — Resolved
+- **Conflict**: `CI-04` and `backend/openapi.yaml` (`ApiError`) define `{code, message, details?}`, while `frontend/src/api/client.ts` reads `data.detail ?? data.message`.
+- **Resolution**: Backend error responses return `{"code": "...", "message": "...", "detail": "...", "details": {...}}` (with `details.errors` for 422 validation errors and `details.lockedUntil` for `ACCOUNT_LOCKED`), satisfying both `openapi.yaml` and the frontend client.
 
 ## 6. Idle Session Timeout Tracking (`NFR-SEC-14` vs SDS Table 46 `auth_tokens`)
 - **Conflict**: `NFR-SEC-14` requires ending a user's session after 30 minutes of inactivity, while SDS Table 46 `auth_tokens` only defines `used_at` and `revoked_at` (no `session_id` or `last_used_at`).

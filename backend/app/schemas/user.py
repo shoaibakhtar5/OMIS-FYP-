@@ -14,6 +14,7 @@ from app.schemas.common import CamelModel
 
 # ---- EP-07: Create user (UC-04, FR-UM-07) ---------------------------------
 
+
 class CreateUserRequest(CamelModel):
     """Super Admin invites a new user to the organization."""
 
@@ -48,6 +49,7 @@ class CreateUserResponse(CamelModel):
 
 # ---- EP-08: Update user (UC-05, FR-UM-09) ---------------------------------
 
+
 class UpdateUserRequest(CamelModel):
     """Super Admin changes role, status, name, or department."""
 
@@ -73,6 +75,7 @@ class UpdateUserRequest(CamelModel):
 
 # ---- EP-09: Issue password link (FR-UM-10) --------------------------------
 
+
 class PasswordLinkResponse(CamelModel):
     """Response from POST /users/{id}/password-link."""
 
@@ -80,6 +83,7 @@ class PasswordLinkResponse(CamelModel):
 
 
 # ---- EP-10: User directory (UC-07) ----------------------------------------
+
 
 class DirectoryEntry(CamelModel):
     """Active user entry for participant/owner pickers – matches frontend DirectoryEntry."""
@@ -91,6 +95,7 @@ class DirectoryEntry(CamelModel):
 
 
 # ---- EP-11: Profile (FR-UM-14) --------------------------------------------
+
 
 class UpdateProfileRequest(CamelModel):
     """Signed-in user edits own name, department, or password (EP-11)."""

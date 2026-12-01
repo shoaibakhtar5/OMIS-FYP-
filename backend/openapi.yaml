@@ -11,7 +11,14 @@ openapi: 3.0.3
 info:
   title: OMIS API
   version: 0.2.0
-  description: Organizational Meeting Intelligence System REST API (SRS v1.1, Appendix F).
+  description: |-
+    Organizational Meeting Intelligence System REST API (SRS v1.1, Appendix F).
+
+    Agreed B-01 deviations from SRS/SDS v1.1:
+    - `PasswordLink.link` is nullable (`null` when `emailSent` is `true` and SMTP delivered the link).
+    - `audit_events.organization_id` is NOT NULL (DBR-02); failed logins for unknown emails are logged to application logs only.
+    - All org-scoped child tables carry `organization_id` (DBR-02).
+    - Error responses follow `{code, message, details?}` and also include `detail` for client compatibility.
 servers:
 - url: http://localhost:8000/api/v1
   description: Local development
@@ -1995,6 +2002,8 @@ components:
       properties:
         link:
           type: string
+          nullable: true
+          description: Setup link; null when emailSent is true
         expiresAt:
           $ref: '#/components/schemas/ISODate'
         emailSent:
@@ -2056,6 +2065,22 @@ components:
         newPassword:
           type: string
           format: password
+    AuditAction:
+      type: string
+      enum:
+      - organization_created
+      - login_succeeded
+      - login_failed
+      - logout
+      - password_reset_requested
+      - password_changed
+      - user_invited
+      - role_changed
+      - user_deactivated
+      - user_reactivated
+      - user_updated
+      - password_link_issued
+      - settings_changed
     AuditEvent:
       type: object
       required:
@@ -2078,8 +2103,7 @@ components:
           type: string
           nullable: true
         action:
-          type: string
-          example: role_changed
+          $ref: '#/components/schemas/AuditAction'
         objectType:
           type: string
         objectId:
