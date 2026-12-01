@@ -63,6 +63,11 @@ export function getRecordingStatus(recordingId: string) {
   return callEndpoint(ENDPOINTS.getRecordingStatus, { params: { id: recordingId } })
 }
 
+/** EP-23: a time-limited link to play a recording (NFR-SEC-08). */
+export function getPlaybackUrl(recordingId: string) {
+  return callEndpoint(ENDPOINTS.getPlaybackUrl, { params: { id: recordingId } })
+}
+
 /** EP-21: the organizer runs a failed recording again. */
 export function retryRecording(recordingId: string) {
   return callEndpoint(ENDPOINTS.retryRecording, { params: { id: recordingId } })

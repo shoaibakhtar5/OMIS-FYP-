@@ -34,6 +34,7 @@ import {
   type User,
 } from '../types'
 import { buildDashboard } from './dashboards'
+import { demoAudioUrl } from './demoAudio'
 import {
   MOCK_ANALYSES,
   MOCK_ATTENDANCE,
@@ -959,7 +960,8 @@ export async function handleMockRequest(
       if (rec.fileDeleted)
         fail(410, 'FILE_DELETED', 'Playback is not available: the recording was deleted.')
       return {
-        url: `mock://recordings/${rec.id}`,
+        // A tone clip built from the transcript timings (see demoAudio.ts).
+        url: demoAudioUrl(rec.id, db.transcripts[rec.meetingId] ?? []),
         expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
       }
     }

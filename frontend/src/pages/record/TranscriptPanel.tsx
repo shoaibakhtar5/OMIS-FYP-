@@ -25,6 +25,8 @@ interface TranscriptPanelProps {
   source: RecordingSource
   highlight: Highlight | null
   onClearHighlight: () => void
+  /** Plays the recording from this passage; the time becomes a button. */
+  onPlayFrom?: (segment: TranscriptSegment) => void
 }
 
 /**
@@ -38,6 +40,7 @@ export default function TranscriptPanel({
   source,
   highlight,
   onClearHighlight,
+  onPlayFrom,
 }: TranscriptPanelProps) {
   const firstHighlighted = useRef<HTMLLIElement | null>(null)
 
@@ -85,7 +88,18 @@ export default function TranscriptPanel({
                 aria-current={isSource ? 'true' : undefined}
                 data-testid={`segment-${segment.id}`}
               >
-                <span className={styles.time}>{formatOffset(segment.startMs)}</span>
+                {onPlayFrom ? (
+                  <button
+                    type="button"
+                    className={`${styles.time} ${styles.timeButton}`}
+                    onClick={() => onPlayFrom(segment)}
+                    aria-label={`Play from ${formatOffset(segment.startMs)}`}
+                  >
+                    ▶ {formatOffset(segment.startMs)}
+                  </button>
+                ) : (
+                  <span className={styles.time}>{formatOffset(segment.startMs)}</span>
+                )}
                 <span className={styles.speaker}>
                   <Avatar name={speaker.name} size={28} />
                   <span>

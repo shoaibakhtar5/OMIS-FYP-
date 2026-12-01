@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { MOCK_USERS } from '../../mocks/users'
@@ -27,6 +27,16 @@ describe('MeetingRecordPage (SC-07)', () => {
     expect(await screen.findByText(/Sprint 13 closed with 21 of 24 points/)).toBeInTheDocument()
     expect(screen.getAllByText('AI-generated').length).toBeGreaterThan(0)
     expect(screen.getByRole('tab', { name: 'Decisions 2' })).toBeInTheDocument()
+  })
+
+  it('plays the recording from a passage when its time is clicked', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    await openAs('pm@omis.test', '/meetings/m-1?tab=transcript')
+    const player = await screen.findByLabelText<HTMLAudioElement>('Meeting recording')
+    fireEvent.click(await screen.findByRole('button', { name: 'Play from 00:00:42' }))
+    expect(player.currentTime).toBe(42)
+    expect(play).toHaveBeenCalled()
+    play.mockRestore()
   })
 
   it('names the speakers directly in a live meeting', async () => {
@@ -95,7 +105,8 @@ describe('MeetingRecordPage (SC-07)', () => {
 
   it('labels a suggested task AI-generated, but not a reviewed one (UI-04)', async () => {
     await openAs('pm@omis.test', '/meetings/m-1?tab=tasks')
-    const items = within(await screen.findByRole('tabpanel')).getAllByRole('listitem')
+    await screen.findByText(/1 suggested task waits for review/)
+    const items = within(screen.getByRole('tabpanel')).getAllByRole('listitem')
     const suggested = items.filter((li) => within(li).queryByText('Suggested'))
     const reviewed = items.filter((li) => !within(li).queryByText('Suggested'))
     expect(suggested.length).toBeGreaterThan(0)
