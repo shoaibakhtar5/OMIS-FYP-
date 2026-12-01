@@ -16,6 +16,42 @@ services:
       timeout: 5s
       retries: 10
 
+  # Job queue broker (CMP-04; TBC-06 provisional: Celery with Redis, docs/ISSUES.md item 17).
+  # Append-only persistence keeps queued jobs if Redis restarts (NFR-REL-04).
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - omis_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # AI worker (CMP-05, DD-02). Celery does not support native Windows: run it here
+  # (Docker) or in WSL. It needs only the database, the queue and (later) the file
+  # storage, so it can run on another machine (NFR-SCL-01).
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      # The API applies the migrations on start; the worker needs processing_jobs.
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-omis}:${POSTGRES_PASSWORD:-omis}@db:5432/${POSTGRES_DB:-omis}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_VISIBILITY_TIMEOUT_SECONDS: ${REDIS_VISIBILITY_TIMEOUT_SECONDS:-14400}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
   api:
     build:
       context: ./backend
@@ -24,8 +60,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-omis}:${POSTGRES_PASSWORD:-omis}@db:5432/${POSTGRES_DB:-omis}
+      REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-change-me-dev-secret-at-least-32-chars}
       ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-30}
       REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
@@ -52,3 +91,4 @@ services:
 
 volumes:
   omis_pgdata:
+  omis_redisdata:
