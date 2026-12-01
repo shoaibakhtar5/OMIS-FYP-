@@ -3,7 +3,7 @@
 Usage in routers:
     get_current_user = Depends(require_auth())                   # any authenticated role
     get_current_user = Depends(require_role(UserRole.SUPER_ADMIN))
-    get_current_user = Depends(require_meeting_access())         # block super_admin + hr_manager
+    get_current_user = Depends(require_meeting_access())         # block super_admin (BR-07)
 """
 
 import uuid
