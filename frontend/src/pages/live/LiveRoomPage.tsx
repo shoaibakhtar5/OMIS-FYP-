@@ -10,6 +10,7 @@ import Notice from '../../components/Notice/Notice'
 import ProcessingStatus from '../../components/ProcessingStatus/ProcessingStatus'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { useCamera } from '../../hooks/useMediaCheck'
 import { Icon } from '../../layouts/icons'
 import { relationTo } from '../../lib/meetings'
 import { MockRoomProvider } from '../../live/MockRoomProvider'
@@ -85,6 +86,10 @@ interface RoomProps {
 /** SC-16 The live room: tiles, people, recording indicator and controls. */
 function Room({ meeting, user, entry }: RoomProps) {
   const isHost = meeting.organizer.id === user.id
+  // SC-16 camera toggle: shows your own camera in your tile. Video is never
+  // recorded; other people's video arrives with the real RTC provider (B-03).
+  const [cameraOn, setCameraOn] = useState(false)
+  const camera = useCamera(cameraOn)
   const listener = entry.joinToken.listener
   const fetchToken = useCallback(
     () => issueJoinToken(meeting.id, { noticeAcknowledged: true, listener }),
@@ -197,7 +202,21 @@ function Room({ meeting, user, entry }: RoomProps) {
                 className={speaking ? `${styles.tile} ${styles.speaking}` : styles.tile}
                 aria-label={`${p.name}${p.isLocal ? ' (you)' : ''}${speaking ? ', speaking' : ''}`}
               >
-                <Avatar name={p.name} size={72} />
+                {p.isLocal && camera.stream?.active ? (
+                  <video
+                    className={styles.tileVideo}
+                    aria-label="Your camera"
+                    autoPlay
+                    muted
+                    playsInline
+                    ref={(video) => {
+                      if (video && video.srcObject !== camera.stream)
+                        video.srcObject = camera.stream
+                    }}
+                  />
+                ) : (
+                  <Avatar name={p.name} size={72} />
+                )}
                 <span className={styles.nameChip}>
                   <Icon name={micIcon(p)} size={14} />
                   {p.name}
@@ -238,6 +257,7 @@ function Room({ meeting, user, entry }: RoomProps) {
           <p className={styles.note}>
             Audio only is recorded, one track per person. Video is not recorded.
           </p>
+          {camera.error && <p className={styles.note}>{camera.error}</p>}
         </aside>
       </div>
 
@@ -253,6 +273,15 @@ function Room({ meeting, user, entry }: RoomProps) {
           <span className="visually-hidden">
             {canTalk ? 'Mute microphone' : 'Listening only, no microphone'}
           </span>
+        </button>
+        <button
+          type="button"
+          className={`${styles.roundButton} ${styles.cameraButton}`}
+          aria-pressed={cameraOn}
+          onClick={() => setCameraOn((on) => !on)}
+        >
+          <Icon name={cameraOn ? 'camera' : 'cameraOff'} size={20} />
+          <span className="visually-hidden">Camera</span>
         </button>
         <Button variant="secondary" onClick={() => void room.leave()}>
           Leave
