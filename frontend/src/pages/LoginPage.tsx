@@ -144,9 +144,10 @@ export default function LoginPage() {
                 value={form.password}
                 error={errors.password}
                 onChange={(event) => update('password', event.target.value)}
+                aria-describedby={errors.password ? undefined : 'password-hint'}
               />
               <div className={styles.passwordRow}>
-                <span>{errors.password ? '' : 'At least 8 characters'}</span>
+                <span id="password-hint">{errors.password ? '' : 'At least 8 characters'}</span>
                 <Link to="/forgot-password" className={styles.linkButton}>
                   Forgot password?
                 </Link>

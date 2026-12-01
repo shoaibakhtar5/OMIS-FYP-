@@ -79,6 +79,11 @@ describe('LoginPage', () => {
     expect(screen.getByText(/Passwords have at least 8 characters/)).toBeInTheDocument()
   })
 
+  it('reads the password hint together with the password field', () => {
+    renderApp('/login')
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('At least 8 characters')
+  })
+
   it('moves the focus to the first field with an error', async () => {
     renderApp('/login')
     fillIn('ayesha@omis.test', 'short')

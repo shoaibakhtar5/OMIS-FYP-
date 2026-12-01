@@ -112,11 +112,13 @@
   gap: var(--space-4);
 }
 
+/* Hint on the left, "Forgot password?" on the right, 4px under the field
+   like every other field hint. */
 .passwordRow {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin-top: -6px;
+  margin-top: var(--space-1);
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
