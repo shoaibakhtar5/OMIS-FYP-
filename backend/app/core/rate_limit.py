@@ -1,0 +1,86 @@
+"""Rate limiting interface and in-process sliding-window limiter (NFR-SEC-10)."""
+
+import threading
+import time
+from abc import ABC, abstractmethod
+from collections import defaultdict, deque
+
+from fastapi import Depends, Request
+
+from app.core.config import Settings, get_settings
+from app.core.exceptions import RateLimitError
+
+
+class RateLimiter(ABC):
+    """Abstract rate limiter interface so in-memory limiter can be swapped for Redis/proxy."""
+
+    @abstractmethod
+    def check_and_consume(self, key: str, *, limit: int, window_seconds: int) -> None:
+        """Record an attempt for key or raise RateLimitError if limit exceeded."""
+
+    @abstractmethod
+    def reset(self) -> None:
+        """Clear recorded attempts (primarily for testing)."""
+
+
+class InMemorySlidingWindowRateLimiter(RateLimiter):
+    """Thread-safe in-process sliding-window rate limiter.
+
+    Note: In-process state is per worker process and is not shared across multiple
+    API replicas (see backend/README.md). Production deployments use CMP-02 or Redis.
+    """
+
+    def __init__(self, clock=time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._buckets: dict[str, deque[float]] = defaultdict(deque)
+
+    def check_and_consume(self, key: str, *, limit: int, window_seconds: int) -> None:
+        now = self._clock()
+        cutoff = now - window_seconds
+        with self._lock:
+            bucket = self._buckets[key]
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                retry_after = max(1, int(bucket[0] + window_seconds - now) + 1)
+                raise RateLimitError(retry_after=retry_after)
+            bucket.append(now)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._buckets.clear()
+
+
+_default_login_rate_limiter = InMemorySlidingWindowRateLimiter()
+
+
+def get_login_rate_limiter() -> RateLimiter:
+    """FastAPI dependency returning the configured login rate limiter."""
+    return _default_login_rate_limiter
+
+
+def extract_client_ip(request: Request) -> str:
+    """Resolve client IP address from forwarded header or socket peer."""
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def enforce_login_rate_limit(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_login_rate_limiter),
+) -> None:
+    """Enforce NFR-SEC-10: max 10 login attempts per minute per client IP."""
+    client_ip = extract_client_ip(request)
+    limiter.check_and_consume(
+        f"login:{client_ip}",
+        limit=settings.login_rate_limit_requests,
+        window_seconds=settings.login_rate_limit_window_seconds,
+    )
