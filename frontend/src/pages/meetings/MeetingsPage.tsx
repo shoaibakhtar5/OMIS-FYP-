@@ -14,6 +14,7 @@ import Table, { type TableColumn } from '../../components/Table/Table'
 import { useToast } from '../../components/Toast/useToast'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
+import { useStatusPolling } from '../../hooks/useStatusPolling'
 import {
   formatMeetingDate,
   meetingBadge,
@@ -29,6 +30,7 @@ import {
   type Meeting,
   type MeetingStatus,
 } from '../../types'
+import { stopsPolling } from '../../lib/processing'
 import CancelMeetingDialog from './CancelMeetingDialog'
 import MeetingCalendar from './MeetingCalendar'
 import { meetingLink } from './meetingLinks'
@@ -86,6 +88,24 @@ export default function MeetingsPage() {
 
   const canSchedule = !!user && MANAGER_ROLES.includes(user.role)
   const visible = meetings.data?.items ?? []
+
+  // Processing badges follow the recording status by polling EP-20 (SC-04).
+  const processing = visible
+    .filter((m) => m.recording && !stopsPolling(m.recording.status))
+    .map((m) => m.recording!.id)
+  useStatusPolling(processing, (next) =>
+    meetings.setData((page) => ({
+      ...page!,
+      items: page!.items.map((m) =>
+        m.recording?.id === next.recordingId
+          ? {
+              ...m,
+              recording: { ...m.recording, status: next.status, failedStage: next.failedStage },
+            }
+          : m,
+      ),
+    })),
+  )
 
   /** Role-based actions: only the organizer hosts, uploads and maps speakers. */
   function actionsFor(meeting: Meeting) {

@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
-import { getMeeting, scheduleMeeting } from '../../api/meetings'
+import { endMeeting, getMeeting, scheduleMeeting } from '../../api/meetings'
+import { STATUS_POLL_MS } from '../../hooks/useStatusPolling'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { renderApp } from '../../test/renderApp'
 
@@ -67,6 +68,22 @@ describe('MeetingsPage', () => {
 
     fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2025-01' } })
     expect(await screen.findByText('No meetings match these filters.')).toBeInTheDocument()
+  })
+
+  it('updates a processing badge by polling the recording status (SC-04)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] })
+    const pm = await login('pm@omis.test', 'password1')
+    await endMeeting('m-4')
+    renderApp('/meetings', pm)
+    const row = () => within(rowOf('Weekly engineering standup'))
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(row().getByText('Recorded')).toBeInTheDocument()
+
+    // The mock moves one step after each poll, so the second poll shows Queued.
+    await act(() => vi.advanceTimersByTimeAsync(STATUS_POLL_MS))
+    await act(() => vi.advanceTimersByTimeAsync(STATUS_POLL_MS))
+    expect(await row().findByText('Queued')).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it('shows 20 meetings per page and moves between pages (UI-11)', async () => {
