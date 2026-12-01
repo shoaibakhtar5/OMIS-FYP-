@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockSettings, resetMockData } from '../mocks/handlers'
 import { login, logout, restoreSession } from './auth'
+import { noteActivity } from './activity'
 import { createApiClient } from './client'
 import {
   clearTokens,
@@ -142,5 +143,63 @@ describe('refresh and expiry (real client)', () => {
     await vi.advanceTimersByTimeAsync(2_000)
     expect(fetchFn).toHaveBeenCalledTimes(1)
     expect(getAccessToken()).toBe('new')
+  })
+})
+
+describe('inactivity (NFR-SEC-14)', () => {
+  const MINUTE = 60_000
+  const newTokens = () => json(200, { accessToken: 'new', refreshToken: 'r2', expiresIn: 1800 })
+
+  function startClient() {
+    vi.useFakeTimers()
+    const fetchFn = vi.fn().mockImplementation(async () => newTokens())
+    const client = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
+    client.startSession({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 1800 }, false)
+    return fetchFn
+  }
+
+  it('ends the session after 30 minutes without activity', async () => {
+    const ended = vi.fn()
+    const stop = onSessionEnd(ended)
+    startClient()
+
+    await vi.advanceTimersByTimeAsync(29 * MINUTE)
+    expect(ended).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2 * MINUTE)
+    expect(ended).toHaveBeenCalledWith('expired')
+    expect(getRefreshToken()).toBeNull()
+    stop()
+  })
+
+  it('keeps an active user signed in and refreshes for them', async () => {
+    const ended = vi.fn()
+    const stop = onSessionEnd(ended)
+    const fetchFn = startClient()
+
+    for (let minute = 0; minute < 70; minute += 10) {
+      await vi.advanceTimersByTimeAsync(10 * MINUTE)
+      noteActivity()
+    }
+    expect(ended).not.toHaveBeenCalled()
+    expect(fetchFn).toHaveBeenCalledTimes(2) // at about 29 and 58 minutes
+    stop()
+  })
+
+  it('does not refresh for a user who did nothing since the last token', async () => {
+    vi.useFakeTimers()
+    const fetchFn = vi
+      .fn()
+      .mockImplementation(async () =>
+        json(200, { accessToken: 'new', refreshToken: 'r2', expiresIn: 300 }),
+      )
+    const client = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
+    // Five-minute tokens, so refreshes come well before the idle limit.
+    client.startSession({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 300 }, false)
+
+    await vi.advanceTimersByTimeAsync(4 * MINUTE) // signing in counted as activity
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(5 * MINUTE) // nothing done since that token
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(getRefreshToken()).toBe('r2') // still signed in: the idle limit is not reached
   })
 })
