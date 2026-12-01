@@ -15,3 +15,12 @@ export class ApiRequestError extends Error {
     this.details = details
   }
 }
+
+/**
+ * True for a used or expired password link (UC-03 4.a). The contract code is
+ * LINK_INVALID; the B-01 server sends INVALID_TOKEN, so both are accepted
+ * until openapi.yaml settles on one.
+ */
+export function isInvalidLink(error: unknown): boolean {
+  return error instanceof ApiRequestError && ['LINK_INVALID', 'INVALID_TOKEN'].includes(error.code)
+}

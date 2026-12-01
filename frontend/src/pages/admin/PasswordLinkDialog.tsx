@@ -31,11 +31,16 @@ export default function PasswordLinkDialog({
   onClose,
 }: PasswordLinkDialogProps) {
   const [copied, setCopied] = useState(false)
-  const fullLink = link.link.startsWith('http')
-    ? link.link
-    : `${window.location.origin}${link.link}`
+  // The server leaves the link out when it was e-mailed (agreed in openapi.yaml).
+  const fullLink =
+    link.link === null
+      ? null
+      : link.link.startsWith('http')
+        ? link.link
+        : `${window.location.origin}${link.link}`
 
   async function copy() {
+    if (!fullLink) return
     try {
       await navigator.clipboard.writeText(fullLink)
       setCopied(true)
@@ -51,9 +56,11 @@ export default function PasswordLinkDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={() => void copy()}>
-            {copied ? 'Copied' : 'Copy link'}
-          </Button>
+          {fullLink && (
+            <Button variant="secondary" onClick={() => void copy()}>
+              {copied ? 'Copied' : 'Copy link'}
+            </Button>
+          )}
           <Button onClick={onClose}>Done</Button>
         </>
       }
@@ -66,13 +73,15 @@ export default function PasswordLinkDialog({
             E-mail is not set up, so the link was not sent. Copy it and give it to {user.name}.
           </Notice>
         )}
-        <input
-          className={styles.linkBox}
-          readOnly
-          value={fullLink}
-          aria-label="One-time password link"
-          onFocus={(event) => event.target.select()}
-        />
+        {fullLink && (
+          <input
+            className={styles.linkBox}
+            readOnly
+            value={fullLink}
+            aria-label="One-time password link"
+            onFocus={(event) => event.target.select()}
+          />
+        )}
         <p className={styles.fieldHint}>
           It works once and expires at {expiryFormat.format(new Date(link.expiresAt))}.
         </p>

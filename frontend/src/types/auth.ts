@@ -128,7 +128,8 @@ export interface PasswordResetConfirm {
 
 /** A one-time link to set a password (FR-UM-10), valid 30 minutes. */
 export interface PasswordLink {
-  link: string
+  /** Null when the link was e-mailed: the server does not show it again. */
+  link: string | null
   expiresAt: ISODate
   /** False when e-mail is not configured: the Super Admin passes the link on. */
   emailSent: boolean
