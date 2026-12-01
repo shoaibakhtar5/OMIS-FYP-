@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://omis:omis@localhost:5432/omis"
     test_database_url: str = "postgresql+psycopg://omis:omis@localhost:5432/omis_test"
 
+    # Job queue broker (CMP-04, TBC-06 provisional: Celery with Redis)
+    redis_url: str = "redis://localhost:6379/0"
+
     # Security & Tokens (NFR-SEC-03, NFR-SEC-09, NFR-SEC-14, FR-UM-06, FR-UM-10)
     jwt_secret: str = Field(default=_DEFAULT_DEV_JWT_SECRET, min_length=16)
     jwt_algorithm: str = "HS256"
