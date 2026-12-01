@@ -42,6 +42,13 @@ export function passwordChecks(password: string) {
   ]
 }
 
+/** The message for a new password that breaks a rule, as used by registration and the profile. */
+function newPasswordError(password: string): string | undefined {
+  if (!password) return 'Choose a password.'
+  const failedRule = passwordChecks(password).find((check) => !check.ok)
+  return failedRule ? `The password needs: ${failedRule.label.toLowerCase()}.` : undefined
+}
+
 function emailError(email: string): string | undefined {
   if (!email.trim()) return 'Enter your e-mail address.'
   if (!isEmail(email)) return 'Enter a valid e-mail address, like name@company.com.'
@@ -73,18 +80,62 @@ export interface RegistrationForm {
 }
 
 export function validateRegistration(form: RegistrationForm): FormErrors<keyof RegistrationForm> {
-  const failedRule = passwordChecks(form.password).find((check) => !check.ok)
   return {
     organizationName: form.organizationName.trim() ? undefined : 'Enter the organization name.',
     name: form.name.trim() ? undefined : 'Enter your name.',
     email: emailError(form.email),
-    password: !form.password
-      ? 'Choose a password.'
-      : failedRule
-        ? `The password needs: ${failedRule.label.toLowerCase()}.`
-        : undefined,
+    password: newPasswordError(form.password),
     confirmPassword:
       form.confirmPassword !== form.password ? 'The two passwords do not match.' : undefined,
+  }
+}
+
+export const NAME_MAX = 120
+export const DEPARTMENT_MAX = 60
+
+export interface ProfileForm {
+  name: string
+  department: string
+}
+
+/** EP-11: the signed-in user's own name and department (FR-UM-14). */
+export function validateProfile(form: ProfileForm): FormErrors<keyof ProfileForm> {
+  const name = form.name.trim()
+  return {
+    name: !name
+      ? 'Enter your name.'
+      : name.length > NAME_MAX
+        ? `Keep the name under ${NAME_MAX} characters.`
+        : undefined,
+    department:
+      form.department.trim().length > DEPARTMENT_MAX
+        ? `Keep the department under ${DEPARTMENT_MAX} characters.`
+        : undefined,
+  }
+}
+
+export interface PasswordChangeForm {
+  currentPassword: string
+  newPassword: string
+  confirmPassword: string
+}
+
+/**
+ * EP-11: changing your own password needs the current password, a new one
+ * that follows the registration rules, and the same new password again.
+ */
+export function validatePasswordChange(
+  form: PasswordChangeForm,
+): FormErrors<keyof PasswordChangeForm> {
+  return {
+    currentPassword: form.currentPassword ? undefined : 'Enter your current password.',
+    newPassword:
+      newPasswordError(form.newPassword) ??
+      (form.newPassword === form.currentPassword
+        ? 'Choose a password different from the current one.'
+        : undefined),
+    confirmPassword:
+      form.confirmPassword !== form.newPassword ? 'The two passwords do not match.' : undefined,
   }
 }
 
@@ -113,7 +164,9 @@ export function validateUserForm(
         : undefined),
     role: isRole(form.role) ? undefined : 'Choose a role.',
     department:
-      form.department.length > 60 ? 'Keep the department under 60 characters.' : undefined,
+      form.department.length > DEPARTMENT_MAX
+        ? `Keep the department under ${DEPARTMENT_MAX} characters.`
+        : undefined,
   }
 }
 
