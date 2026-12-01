@@ -40,3 +40,39 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 
 ## 9. `tasks` Table `organization_id` in Table 49 vs Figure 17
 - Covered in Item 1 above: Figure 17 (ERD) shows `organization_id` on `Task`, while Table 49 text omitted it.
+
+## 10. Ownership of the auth and admin backend (Work Division A-02 vs branch B-01) — Open
+- **Conflict**: `docs/OMIS_Work_Division.pdf` assigns the backend of A-02 (FR-UM-01 to 16, UC-01 to 06, EP-01 to EP-13) to Member A (Shoaib Akhtar). It was built by Member B on `feature/b01-auth-foundation`. B-01 itself covers the backend skeleton, schema, migrations, containers, the proof of concept and the RTC trial.
+- Related documents also disagree with the Work Division: `CLAUDE.md` says "A owns `frontend/`, B owns `backend/`", and SDS Table 45 (Section 3.4.3) still uses the older split and names.
+- **Decision (Member B)**: Keep the built auth/admin backend. Member B will agree the hour rebalancing with Member A (Work Division Section 7). `CLAUDE.md` and `docs/WORK_PACKAGES.md` are not changed until that is agreed.
+- **Action**: After agreement, update `CLAUDE.md`, `docs/WORK_PACKAGES.md` and SDS Section 3.4.3 / Table 45.
+
+## 11. `transcript_segments.language` not in SDS Table 48 — Open
+- **Conflict**: The column `transcript_segments.language` (nullable `varchar(10)`) exists in the model and migration, and `TranscriptSegment.language` is required (nullable) in `backend/openapi.yaml` and `frontend/src/types/transcript.ts` (used for right-to-left display, UI-06). SDS Table 48 does not list it.
+- **Action for SDS**: Either add `language` to Table 48 or remove it from the schema and the contract. To be agreed by both members.
+
+## 12. In-process login rate limiter vs NFR-SCL-01 — Open
+- **Conflict**: NFR-SCL-01 requires that the API keeps no user state in its own memory. The login rate limiter (NFR-SEC-10, `app/core/rate_limit.py`) keeps its counters in process memory, so limits are not shared between API processes.
+- **Planned fix**: Replace it with a Redis-backed implementation behind the existing `RateLimiter` interface once Redis is added for the job queue (TBC-06).
+
+## 13. Branching model: `develop` (SDS Table 44) vs `main` (repository) — Open
+- **Conflict**: SDS Table 44 describes `main`, `develop` and feature branches, with pull requests merged into `develop`. The repository has no `develop` branch, and `CLAUDE.md` / `README.md` send pull requests to `main`.
+- **Action**: Agree which model applies and update SDS Table 44 or the repository rules to match.
+
+## 14. `/health` endpoint not in SDS Appendix F — Open
+- **Note**: The API serves `GET /health` and `GET /api/v1/health` (used for the container health check). These are not listed in Appendix F (EP-01 to EP-42).
+- **Action for SDS**: Add the health endpoint to Appendix F, or agree to remove it.
+
+## 15. Large binary files committed to the repository — Open (not removed)
+- The following binaries are tracked in git (sizes from `git cat-file -s`). They are not removed, and pushed history is not rewritten.
+  - `OMIS_SRS & SDS.pdf` (6,016,356 bytes)
+  - `Project Design Phase/OMIS_SRS_SDS.pdf` (6,016,356 bytes; identical blob to the file above, so git stores it once)
+  - `Project Design Phase/Sequence_diagrams.vpp` (1,183,744 bytes)
+  - `Project Design Phase/Top-level use case diagram of OMIS.vpp` (983,040 bytes)
+  - `Project Design Phase/OMIS-Component Diagram.vpp` (823,296 bytes)
+  - `Project Design Phase/class_diagram.vpp` (823,296 bytes)
+- **Action**: Both members to decide whether these stay in git, move to Git LFS, or are kept outside the repository.
+
+## 16. Branch naming rule in `CLAUDE.md` — Open
+- **Conflict**: `CLAUDE.md` and `README.md` say branches are `feature/<name>`. The agreed agent working rule is `feature/<work-package>-<short-name>` (for example `feature/b01-auth-foundation`). The current branch satisfies both.
+- **Action**: Update `CLAUDE.md` / `README.md` if the work-package prefix becomes the team rule.
