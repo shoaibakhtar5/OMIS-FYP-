@@ -30,4 +30,22 @@ describe('Table', () => {
     render(<Table columns={columns} rows={[]} getRowKey={(r) => r.id} emptyMessage="No meetings" />)
     expect(screen.getByText('No meetings')).toBeInTheDocument()
   })
+
+  it('marks wide-only columns so they can give way on smaller screens', () => {
+    render(
+      <Table
+        columns={[
+          { key: 'name', header: 'Name' },
+          { key: 'team', header: 'Team', wideOnly: true },
+        ]}
+        rows={[{ name: 'Ayesha', team: 'Management' }]}
+        getRowKey={(row) => row.name}
+      />,
+    )
+    const team = screen.getByRole('columnheader', { name: 'Team' })
+    const name = screen.getByRole('columnheader', { name: 'Name' })
+    expect(team.className).toMatch(/wideOnly/)
+    expect(name.className).not.toMatch(/wideOnly/)
+    expect(screen.getByRole('cell', { name: 'Management' }).className).toMatch(/wideOnly/)
+  })
 })

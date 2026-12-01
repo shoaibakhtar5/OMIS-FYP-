@@ -47,3 +47,10 @@
   text-align: center;
   color: var(--color-text-muted);
 }
+
+/* Columns marked wideOnly give way on laptop and tablet screens. */
+@media (max-width: 1366px) {
+  .wideOnly {
+    display: none;
+  }
+}

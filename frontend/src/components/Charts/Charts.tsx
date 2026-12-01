@@ -64,7 +64,9 @@ export function BarList({ label, items, max }: { label: string; items: BarItem[]
       <ul className={styles.barList}>
         {items.map((item) => (
           <li key={item.label} className={styles.barRow}>
-            <span className={styles.barLabel}>{item.label}</span>
+            <span className={styles.barLabel} title={item.label}>
+              {item.label}
+            </span>
             <span className={styles.track} aria-hidden="true">
               <span
                 className={styles.bar}

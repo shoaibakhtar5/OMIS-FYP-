@@ -57,7 +57,10 @@
 
 .rowActions {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-1);
+  max-width: 200px;
 }
 
 .dangerText {
