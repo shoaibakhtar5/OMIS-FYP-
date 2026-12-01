@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { login, logout, registerOrganization, restoreSession } from '../api/auth'
 import { isRemembered, onSessionEnd } from '../api/tokens'
+import { updateProfile } from '../api/users'
 import { MOCK_USERS } from '../mocks/users'
-import type { RegisterOrganizationRequest, Role, User } from '../types'
+import type { RegisterOrganizationRequest, Role, UpdateProfileRequest, User } from '../types'
 import { CurrentUserContext } from './currentUserContext'
 
 interface CurrentUserProviderProps {
@@ -59,6 +60,20 @@ export default function CurrentUserProvider({ children, initialUser }: CurrentUs
     return created
   }, [])
 
+  const saveProfile = useCallback(async (changes: UpdateProfileRequest) => {
+    const saved = await updateProfile(changes)
+    if (changes.newPassword) {
+      // The server signs out every session when the password changes (it
+      // revokes the refresh tokens), so sign in again to keep this one.
+      const signedIn = await login(saved.email, changes.newPassword, isRemembered())
+      setUser(signedIn)
+      return signedIn
+    }
+    // Store a copy so React sees a new object and the top bar shows the new name.
+    setUser({ ...saved })
+    return saved
+  }, [])
+
   const signOut = useCallback(async () => {
     await logout()
     setUser(null)
@@ -73,8 +88,8 @@ export default function CurrentUserProvider({ children, initialUser }: CurrentUs
   )
 
   const value = useMemo(
-    () => ({ user, checking, sessionExpired, signIn, register, signOut, switchRole }),
-    [user, checking, sessionExpired, signIn, register, signOut, switchRole],
+    () => ({ user, checking, sessionExpired, signIn, register, saveProfile, signOut, switchRole }),
+    [user, checking, sessionExpired, signIn, register, saveProfile, signOut, switchRole],
   )
 
   return <CurrentUserContext.Provider value={value}>{children}</CurrentUserContext.Provider>

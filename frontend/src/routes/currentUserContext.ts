@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { RegisterOrganizationRequest, Role, User } from '../types'
+import type { RegisterOrganizationRequest, Role, UpdateProfileRequest, User } from '../types'
 
 export interface CurrentUserContextValue {
   /** The signed-in user, or null when signed out. */
@@ -10,6 +10,8 @@ export interface CurrentUserContextValue {
   sessionExpired: boolean
   signIn: (email: string, password: string, remember: boolean) => Promise<User>
   register: (input: RegisterOrganizationRequest) => Promise<User>
+  /** EP-11: save your own name, department or password and update `user`. */
+  saveProfile: (changes: UpdateProfileRequest) => Promise<User>
   signOut: () => Promise<void>
   /** Development only (mock mode): sign in as the mock user of another role. */
   switchRole: (role: Role) => Promise<void>
