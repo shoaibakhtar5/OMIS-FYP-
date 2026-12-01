@@ -117,6 +117,17 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+/* Organization name at the start of the header (UI-01). */
+.orgName {
+  overflow: hidden;
+  color: var(--color-text);
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .topbarSpacer {
   flex: 1;
 }

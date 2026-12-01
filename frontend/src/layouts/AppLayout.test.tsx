@@ -83,6 +83,25 @@ describe('homePathForRole', () => {
   )
 })
 
+describe('AppLayout header (UI-01)', () => {
+  it('shows the organization name when the profile has it', () => {
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route
+            element={
+              <AppLayout userName="Ayesha Khan" organizationName="Nexora Technologies" role="CEO" />
+            }
+          >
+            <Route index element={<p>Page content</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(within(screen.getByRole('banner')).getByText('Nexora Technologies')).toBeInTheDocument()
+  })
+})
+
 describe('AppLayout keyboard use', () => {
   it('offers a skip link to the page content first', () => {
     renderLayout('EMPLOYEE')

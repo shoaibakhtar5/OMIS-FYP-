@@ -7,6 +7,7 @@ import TopBar from './TopBar'
 
 interface AppLayoutProps {
   userName: string
+  organizationName?: string
   role: Role
   onLogout?: () => void
   topBarExtra?: ReactNode
@@ -17,7 +18,13 @@ interface AppLayoutProps {
  * and the current page (<Outlet />) in the main area.
  * On small screens the sidebar slides in from the menu button.
  */
-export default function AppLayout({ userName, role, onLogout, topBarExtra }: AppLayoutProps) {
+export default function AppLayout({
+  userName,
+  organizationName,
+  role,
+  onLogout,
+  topBarExtra,
+}: AppLayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   // Escape closes the slide-in menu on small screens.
@@ -44,6 +51,7 @@ export default function AppLayout({ userName, role, onLogout, topBarExtra }: App
       <div className={styles.main}>
         <TopBar
           userName={userName}
+          organizationName={organizationName}
           role={role}
           onMenuClick={() => setMenuOpen(true)}
           onLogout={onLogout}

@@ -74,6 +74,11 @@ export interface User {
   status: UserStatus
   createdAt: ISODate
   lastLoginAt: ISODate | null
+  /**
+   * Only on the signed-in user's own profile (GET /users/me, schema Profile),
+   * for the header (UI-01). Optional until the server sends it.
+   */
+  organizationName?: string
 }
 
 /** One row of GET /users/directory: what pickers need, no e-mail address. */

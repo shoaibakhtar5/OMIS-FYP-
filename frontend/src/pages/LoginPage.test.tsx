@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { logout } from '../api/auth'
 import { isRemembered } from '../api/tokens'
@@ -27,6 +27,15 @@ describe('LoginPage', () => {
     fillIn('hr@omis.test', 'password1')
     submit()
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('shows the organization name from the profile in the header (UI-01)', async () => {
+    renderApp('/login')
+    fillIn('ceo@omis.test', 'password1')
+    submit()
+    // The top bar is the first header on the page.
+    const [topBar] = await screen.findAllByRole('banner')
+    expect(await within(topBar).findByText('Nexora Technologies')).toBeInTheDocument()
   })
 
   it('returns to the page the user first asked for', async () => {

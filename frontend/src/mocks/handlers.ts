@@ -192,6 +192,11 @@ function standInFor(token: string): User | undefined {
   return db.users.find((u) => u.id === claims.sub)
 }
 
+/** EP-11 returns the user with the organization name, for the header (UI-01). */
+function profileOf(user: User): User {
+  return { ...user, organizationName: db.settings.organizationName }
+}
+
 /** Same check as the server: the role must be in the endpoint's access list. */
 function requireAccess(user: User, name: EndpointName) {
   const { access } = ENDPOINTS[name]
@@ -637,7 +642,7 @@ export async function handleMockRequest(
         }))
 
     case 'getProfile':
-      return user
+      return profileOf(user)
 
     case 'updateProfile': {
       const input = body as UpdateProfileRequest
@@ -653,7 +658,7 @@ export async function handleMockRequest(
       }
       if (input.name !== undefined) user.name = input.name
       if (input.department !== undefined) user.department = input.department
-      return user
+      return profileOf(user)
     }
 
     case 'getSettings':
