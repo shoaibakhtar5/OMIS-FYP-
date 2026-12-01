@@ -21,18 +21,20 @@ class AppError(Exception):
         code: str,
         message: str,
         headers: dict[str, str] | None = None,
-        errors: list[dict[str, str]] | None = None,
+        details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.headers = headers
-        self.errors = errors
+        self.details = details
 
 
 class AuthenticationError(AppError):
-    def __init__(self, message: str = "Not authenticated", code: str = "AUTHENTICATION_FAILED") -> None:
+    def __init__(
+        self, message: str = "Not authenticated", code: str = "AUTHENTICATION_FAILED"
+    ) -> None:
         super().__init__(
             status_code=status.HTTP_401_UNAUTHORIZED,
             code=code,
@@ -42,16 +44,22 @@ class AuthenticationError(AppError):
 
 
 class AccountLockedError(AppError):
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, *, locked_until: str | None = None) -> None:
+        details = {"lockedUntil": locked_until} if locked_until else None
         super().__init__(
             status_code=status.HTTP_423_LOCKED,
             code="ACCOUNT_LOCKED",
             message=message,
+            details=details,
         )
 
 
 class ForbiddenError(AppError):
-    def __init__(self, message: str = "You do not have permission to perform this action", code: str = "FORBIDDEN") -> None:
+    def __init__(
+        self,
+        message: str = "You do not have permission to perform this action",
+        code: str = "FORBIDDEN",
+    ) -> None:
         super().__init__(
             status_code=status.HTTP_403_FORBIDDEN,
             code=code,
@@ -88,7 +96,7 @@ class DomainValidationError(AppError):
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             code=code,
             message=message,
-            errors=errors,
+            details={"errors": errors} if errors is not None else None,
         )
 
 
@@ -119,16 +127,16 @@ def error_payload(
     *,
     code: str,
     message: str,
-    errors: list[dict[str, str]] | None = None,
+    details: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build standard error payload matching CI-04 and frontend ApiError."""
+    """Build standard error payload matching CI-04, openapi.yaml ApiError, and frontend client."""
     body: dict[str, Any] = {
         "code": code,
         "message": message,
         "detail": message,
     }
-    if errors is not None:
-        body["errors"] = errors
+    if details is not None:
+        body["details"] = details
     return body
 
 
@@ -139,12 +147,14 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content=error_payload(code=exc.code, message=exc.message, errors=exc.errors),
+            content=error_payload(code=exc.code, message=exc.message, details=exc.details),
             headers=exc.headers,
         )
 
     @app.exception_handler(RequestValidationError)
-    async def handle_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def handle_validation_error(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
         field_errors: list[dict[str, str]] = []
         for err in exc.errors():
             loc_parts = [str(part) for part in err.get("loc", ()) if part != "body"]
@@ -162,7 +172,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             content=error_payload(
                 code="VALIDATION_ERROR",
                 message=summary,
-                errors=field_errors,
+                details={"errors": field_errors},
             ),
         )
 

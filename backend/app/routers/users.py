@@ -17,7 +17,6 @@ from app.schemas.user import (
     CreateUserRequest,
     CreateUserResponse,
     DirectoryEntry,
-    PasswordLinkResponse,
     UpdateProfileRequest,
     UpdateUserRequest,
 )
@@ -106,6 +105,7 @@ def create_user(
     email_svc = EmailService(settings)
     if settings.is_email_configured:
         from app.repositories.organization_repository import OrganizationRepository
+
         org_repo = OrganizationRepository(db)
         org = org_repo.get_by_id(current_user.organization_id)
         org_name = org.name if org else "OMIS"
@@ -117,7 +117,9 @@ def create_user(
             link=link,
         )
         email_sent = True
-    password_link = _build_password_link(raw_token, expires_at, settings=settings, email_sent=email_sent)
+    password_link = _build_password_link(
+        raw_token, expires_at, settings=settings, email_sent=email_sent
+    )
     return CreateUserResponse(user=_user_to_response(new_user), password_link=password_link)
 
 
@@ -132,13 +134,13 @@ def user_directory(
     settings: Settings = Depends(get_settings),
 ) -> list[DirectoryEntry]:
     from app.core.exceptions import ForbiddenError
+
     if current_user.role not in MANAGER_ROLES_FOR_DIRECTORY:
         raise ForbiddenError("Only manager roles can access the user directory.")
     svc = UserService(db, settings)
     users = svc.list_directory(org_id=current_user.organization_id)
     return [
-        DirectoryEntry(id=u.id, name=u.name, role=u.role, department=u.department)
-        for u in users
+        DirectoryEntry(id=u.id, name=u.name, role=u.role, department=u.department) for u in users
     ]
 
 
@@ -199,7 +201,7 @@ def update_user(
 
 @router.post(
     "/{user_id}/password-link",
-    response_model=PasswordLinkResponse,
+    response_model=PasswordLink,
     summary="EP-09 – Issue password setup link (FR-UM-10)",
 )
 def issue_password_link(
@@ -207,12 +209,13 @@ def issue_password_link(
     current_user: User = Depends(require_super_admin()),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
-) -> PasswordLinkResponse:
+) -> PasswordLink:
     svc = UserService(db, settings)
     raw_token, expires_at = svc.issue_password_link(actor=current_user, target_id=user_id)
     email_sent = False
     if settings.is_email_configured:
         from app.repositories.user_repository import UserRepository
+
         user_repo = UserRepository(db)
         target = user_repo.get_by_id(user_id, current_user.organization_id)
         if target:
@@ -221,5 +224,4 @@ def issue_password_link(
                 to=target.email, name=target.name, org_name="OMIS", link=link
             )
             email_sent = True
-    password_link = _build_password_link(raw_token, expires_at, settings=settings, email_sent=email_sent)
-    return PasswordLinkResponse(password_link=password_link)
+    return _build_password_link(raw_token, expires_at, settings=settings, email_sent=email_sent)
