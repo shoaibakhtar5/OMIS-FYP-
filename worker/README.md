@@ -1,0 +1,45 @@
+# OMIS AI worker (CMP-05)
+
+Runs processing jobs taken from the job queue, in a separate process from the API (DD-02).
+The pipeline stages are built in B-02. For now the task marks each job `FAILED` with
+"Processing pipeline not implemented yet (B-02)".
+
+## Where it runs
+
+**Docker or WSL only.** Celery does not support native Windows. On Windows, use
+`docker compose up worker` (Docker Desktop runs it under WSL 2).
+
+## Folders (SDS Table 43)
+
+| Folder | Content |
+|---|---|
+| `pipeline/` | Stages: convert, transcribe, diarize, merge, analyze, suggest tasks |
+| `adapters/` | Interfaces and implementations for WhisperX, pyannote.audio and the language model (DD-06) |
+| `prompts/` | Instructions and the JSON schema for the language model |
+
+## Queue (TBC-06, provisional: Celery with Redis)
+
+- The API sends the task `omis.run_processing_job` with one argument, the `processing_jobs.id`,
+  to the queue `processing`. The worker reads everything else from the database.
+- One job at a time, in the order queued (FR-SP-12): concurrency 1, prefetch 1.
+- A job is not lost if the worker stops (NFR-REL-04):
+  - A task is acknowledged only after it finishes (`acks_late`); if the process running it
+    dies, it goes back to the queue.
+  - When the worker starts, any job still `RUNNING` in `processing_jobs` is set back to
+    `QUEUED` and sent again. This is correct only with **one** worker (docs/ISSUES.md item 21).
+  - A job starts only while it is `QUEUED`, so a second message for the same job is skipped.
+- Redis visibility timeout: `REDIS_VISIBILITY_TIMEOUT_SECONDS`, default 14 400 s (4 hours),
+  must be above 10 800 s (the 3-hour recording limit).
+
+## Tests
+
+Run from the repository root (the code is the package `worker`):
+
+```
+cd worker && python -m venv .venv && .venv/Scripts/pip install -e ".[dev]" && cd ..
+worker/.venv/Scripts/ruff check worker
+worker/.venv/Scripts/python -m pytest worker
+```
+
+The job tests need `TEST_DATABASE_URL` (a database whose name ends with `_test`). They use a
+temporary table inside a rolled-back transaction, so no real table is touched.
