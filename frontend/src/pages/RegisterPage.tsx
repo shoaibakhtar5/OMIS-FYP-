@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { ApiRequestError } from '../api/errors'
 import Button from '../components/Button/Button'
@@ -33,14 +33,25 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState<FormErrors<keyof RegistrationForm>>({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const typed = useRef(new Set<keyof RegistrationForm>())
 
   if (!checking && user && !submitting) {
     return <Navigate to={homePathForRole(user.role)} replace />
   }
 
   function update(field: keyof RegistrationForm, value: string) {
+    typed.current.add(field)
     setForm((current) => ({ ...current, [field]: value }))
     if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }))
+  }
+
+  /**
+   * SC-02 inline validation: a field is checked when the user leaves it,
+   * once they have typed in it. Untouched fields are checked on Register.
+   */
+  function checkField(field: keyof RegistrationForm) {
+    if (!typed.current.has(field)) return
+    setErrors((current) => ({ ...current, [field]: validateRegistration(form)[field] }))
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -97,6 +108,7 @@ export default function RegisterPage() {
               value={form.organizationName}
               error={errors.organizationName}
               onChange={(event) => update('organizationName', event.target.value)}
+              onBlur={() => checkField('organizationName')}
               autoComplete="organization"
               autoFocus
             />
@@ -106,6 +118,7 @@ export default function RegisterPage() {
                 value={form.name}
                 error={errors.name}
                 onChange={(event) => update('name', event.target.value)}
+                onBlur={() => checkField('name')}
                 autoComplete="name"
               />
               <Input
@@ -114,6 +127,7 @@ export default function RegisterPage() {
                 value={form.email}
                 error={errors.email}
                 onChange={(event) => update('email', event.target.value)}
+                onBlur={() => checkField('email')}
                 autoComplete="email"
               />
             </div>
@@ -124,6 +138,7 @@ export default function RegisterPage() {
                 value={form.password}
                 error={errors.password}
                 onChange={(event) => update('password', event.target.value)}
+                onBlur={() => checkField('password')}
                 autoComplete="new-password"
               />
               <Input
@@ -133,6 +148,7 @@ export default function RegisterPage() {
                 value={form.confirmPassword}
                 error={errors.confirmPassword}
                 onChange={(event) => update('confirmPassword', event.target.value)}
+                onBlur={() => checkField('confirmPassword')}
                 autoComplete="new-password"
               />
             </div>

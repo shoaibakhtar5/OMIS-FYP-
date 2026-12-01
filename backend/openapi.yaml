@@ -316,6 +316,7 @@ paths:
       - EP-11
       operationId: getProfile
       summary: View own profile
+      description: Includes the organization name for the header (UI-01).
       x-roles:
       - SUPER_ADMIN
       - CEO
@@ -329,7 +330,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/Profile'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -359,7 +360,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/Profile'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1895,6 +1896,19 @@ components:
           type: string
           format: date-time
           nullable: true
+    Profile:
+      description: >-
+        The signed-in user (EP-11), with the organization name shown in the
+        header of every screen (UI-01). Other users cannot read the
+        organization settings, so the name comes with the profile.
+      allOf:
+      - $ref: '#/components/schemas/User'
+      - type: object
+        required:
+        - organizationName
+        properties:
+          organizationName:
+            type: string
     DirectoryEntry:
       type: object
       required:

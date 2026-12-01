@@ -20,6 +20,7 @@ function SignedInLayout() {
   return (
     <AppLayout
       userName={user.name}
+      organizationName={user.organizationName}
       role={user.role}
       onLogout={signOut}
       // The switcher signs in as the demo users, so it only works on the mock.

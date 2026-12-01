@@ -127,6 +127,18 @@ export function karachiToIso(date: string, time: string): string {
   return new Date(`${date}T${time}:00${KARACHI_OFFSET}`).toISOString()
 }
 
+/**
+ * The start and end of a "YYYY-MM" month in Pakistan time, as the from/to
+ * filter of the meeting list (EP-14). The end is the first moment of the
+ * next month.
+ */
+export function monthRange(month: string): { from: string; to: string } {
+  return {
+    from: karachiToIso(`${month}-01`, '00:00'),
+    to: karachiToIso(`${shiftMonth(month, 1)}-01`, '00:00'),
+  }
+}
+
 /** The Pakistan date and time of a UTC date-time, for form fields. */
 export function isoToKarachi(iso: string): { date: string; time: string } {
   return { date: dayKey(iso), time: formatTime(iso) }

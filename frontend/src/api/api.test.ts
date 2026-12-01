@@ -5,7 +5,7 @@ import { login, logout } from './auth'
 import { callEndpoint, createApiClient } from './client'
 import { ENDPOINTS } from './endpoints'
 import { ApiRequestError } from './errors'
-import { getMeeting, listMeetings } from './meetings'
+import { getMeeting, getTranscript, listMeetings } from './meetings'
 import { approveTask, myTasks, rejectTask, reviewQueue, updateTaskStatus } from './tasks'
 import { clearTokens, getAccessToken, setTokens } from './tokens'
 
@@ -56,6 +56,15 @@ describe('mock API: auth (UC-02)', () => {
 })
 
 describe('mock API: meetings (Table 15)', () => {
+  it('reads a transcript page by page until every passage is in (EP-24, UI-11)', async () => {
+    await login('pm@omis.test', 'x')
+    const whole = await getTranscript('m-1')
+    const paged = await getTranscript('m-1', 3)
+    expect(whole.items.length).toBeGreaterThan(3)
+    expect(paged.items.map((s) => s.id)).toEqual(whole.items.map((s) => s.id))
+    expect(paged.total).toBe(whole.items.length)
+  })
+
   it('only returns meetings of the organization the user takes part in', async () => {
     await login('employee@omis.test', 'x')
     const page = await listMeetings()

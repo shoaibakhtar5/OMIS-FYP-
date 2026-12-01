@@ -5,6 +5,7 @@ import {
   isoToKarachi,
   karachiToIso,
   monthKey,
+  monthRange,
   processingLabel,
   relationTo,
 } from './meetings'
@@ -41,6 +42,14 @@ describe('dates in Pakistan time (UI-08)', () => {
 
   it('puts a late-evening UTC time in the next day and month', () => {
     expect(monthKey('2026-11-30T20:00:00Z')).toBe('2026-12')
+  })
+
+  it('gives the start and end of a month in Pakistan time for list filters', () => {
+    expect(monthRange('2026-11')).toEqual({
+      from: '2026-10-31T19:00:00.000Z',
+      to: '2026-11-30T19:00:00.000Z',
+    })
+    expect(monthRange('2026-12').to).toBe('2026-12-31T19:00:00.000Z')
   })
 })
 

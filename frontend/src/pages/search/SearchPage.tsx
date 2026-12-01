@@ -10,7 +10,7 @@ import PageHeader from '../../components/PageHeader/PageHeader'
 import Select from '../../components/Select/Select'
 import { useAsync } from '../../hooks/useAsync'
 import { formatMeetingDate } from '../../lib/meetings'
-import { resultLink } from '../../lib/search'
+import { resultLink, searchDates } from '../../lib/search'
 import type { SearchResultType } from '../../types'
 import styles from './search.module.css'
 
@@ -48,12 +48,19 @@ export default function SearchPage() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q')?.trim() ?? ''
   const type = (params.get('type') ?? '') as SearchResultType | ''
+  /** "YYYY-MM-DD" dates in Pakistan time, or "". */
+  const from = params.get('from') ?? ''
+  const to = params.get('to') ?? ''
+  const datesWrong = !!from && !!to && from > to
   const [text, setText] = useState(q)
   const [error, setError] = useState('')
 
   const load = useCallback(
-    () => (q.length >= 2 ? search({ q, ...(type ? { type } : {}) }) : Promise.resolve(null)),
-    [q, type],
+    () =>
+      q.length >= 2 && !datesWrong
+        ? search({ q, ...(type ? { type } : {}), ...searchDates(from, to) })
+        : Promise.resolve(null),
+    [q, type, from, to, datesWrong],
   )
   const results = useAsync(load)
 
@@ -65,7 +72,17 @@ export default function SearchPage() {
       return
     }
     setError('')
-    setParams(type ? { q: query, type } : { q: query })
+    setFilter('q', query)
+  }
+
+  /** Changes one search parameter in the address, keeping the others. */
+  function setFilter(name: 'q' | 'type' | 'from' | 'to', value: string) {
+    setParams((current) => {
+      const copy = new URLSearchParams(current)
+      if (value) copy.set(name, value)
+      else copy.delete(name)
+      return copy
+    })
   }
 
   let body
@@ -76,6 +93,8 @@ export default function SearchPage() {
         open.
       </p>
     )
+  } else if (datesWrong) {
+    body = <Notice tone="warning">The From date is after the To date. Change one of them.</Notice>
   } else if (results.error) {
     body = (
       <Notice tone="danger">
@@ -94,7 +113,7 @@ export default function SearchPage() {
     body = (
       <div className={styles.empty}>
         <p className={styles.emptyTitle}>Nothing found for “{q}”.</p>
-        <p className={styles.muted}>Try another word, or search all types.</p>
+        <p className={styles.muted}>Try another word, all types, or a wider date range.</p>
       </div>
     )
   } else {
@@ -140,15 +159,19 @@ export default function SearchPage() {
           placeholder="All types"
           options={TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
           value={type}
-          onChange={(event) => {
-            const next = event.target.value
-            setParams((current) => {
-              const copy = new URLSearchParams(current)
-              if (next) copy.set('type', next)
-              else copy.delete('type')
-              return copy
-            })
-          }}
+          onChange={(event) => setFilter('type', event.target.value)}
+        />
+        <Input
+          label="From"
+          type="date"
+          value={from}
+          onChange={(event) => setFilter('from', event.target.value)}
+        />
+        <Input
+          label="To"
+          type="date"
+          value={to}
+          onChange={(event) => setFilter('to', event.target.value)}
         />
         <Button type="submit" className={styles.submit}>
           Search

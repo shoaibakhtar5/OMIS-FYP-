@@ -291,3 +291,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+.sourceBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

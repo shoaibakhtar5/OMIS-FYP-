@@ -34,6 +34,7 @@ import {
   type User,
 } from '../types'
 import { buildDashboard } from './dashboards'
+import { demoAudioUrl } from './demoAudio'
 import {
   MOCK_ANALYSES,
   MOCK_ATTENDANCE,
@@ -189,6 +190,11 @@ function standInFor(token: string): User | undefined {
   db = JSON.parse(text) as typeof db
   standInIds[claims.role] = claims.sub
   return db.users.find((u) => u.id === claims.sub)
+}
+
+/** EP-11 returns the user with the organization name, for the header (UI-01). */
+function profileOf(user: User): User {
+  return { ...user, organizationName: db.settings.organizationName }
 }
 
 /** Same check as the server: the role must be in the endpoint's access list. */
@@ -636,7 +642,7 @@ export async function handleMockRequest(
         }))
 
     case 'getProfile':
-      return user
+      return profileOf(user)
 
     case 'updateProfile': {
       const input = body as UpdateProfileRequest
@@ -652,7 +658,7 @@ export async function handleMockRequest(
       }
       if (input.name !== undefined) user.name = input.name
       if (input.department !== undefined) user.department = input.department
-      return user
+      return profileOf(user)
     }
 
     case 'getSettings':
@@ -959,7 +965,8 @@ export async function handleMockRequest(
       if (rec.fileDeleted)
         fail(410, 'FILE_DELETED', 'Playback is not available: the recording was deleted.')
       return {
-        url: `mock://recordings/${rec.id}`,
+        // A tone clip built from the transcript timings (see demoAudio.ts).
+        url: demoAudioUrl(rec.id, db.transcripts[rec.meetingId] ?? []),
         expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
       }
     }
@@ -1259,8 +1266,13 @@ export async function handleMockRequest(
       const q = (query.get('q') ?? '').trim().toLowerCase()
       if (q.length < 2) fail(400, 'QUERY_TOO_SHORT', 'Enter at least two characters.')
       const type = query.get('type')
+      const from = query.get('from')
+      const to = query.get('to')
+      const inRange = (m: MeetingRecord) =>
+        (!from || new Date(m.scheduledStart) >= new Date(from)) &&
+        (!to || new Date(m.scheduledStart) < new Date(to))
       const results: SearchResult[] = []
-      for (const m of db.meetings.filter((x) => canView(user, x))) {
+      for (const m of db.meetings.filter((x) => canView(user, x) && inRange(x))) {
         const base = { meetingId: m.id, meetingTitle: m.title, meetingDate: m.scheduledStart }
         const add = (t: SearchResultType, itemId: string, text: string) => {
           if (text.toLowerCase().includes(q) && (!type || type === t)) {

@@ -1,10 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiRequestError } from '../../api/errors'
 import { getMeeting, getTranscript, listSpeakers, saveSpeakerMapping } from '../../api/meetings'
 import Button from '../../components/Button/Button'
 import Notice from '../../components/Notice/Notice'
 import ProcessingStatus from '../../components/ProcessingStatus/ProcessingStatus'
+import RecordingPlayer, {
+  type PlayerHandle,
+} from '../../components/RecordingPlayer/RecordingPlayer'
 import Select from '../../components/Select/Select'
 import { useToast } from '../../components/Toast/useToast'
 import { useAsync } from '../../hooks/useAsync'
@@ -39,6 +42,8 @@ function MappingForm({ meeting, speakers, segments }: MappingFormProps) {
   const [missing, setMissing] = useState<string[]>([])
   const [saving, setSaving] = useState<'confirm' | 'skip' | null>(null)
   const [error, setError] = useState('')
+  const player = useRef<PlayerHandle>(null)
+  const recordingId = meeting.recording?.id
 
   const people = [
     meeting.organizer,
@@ -83,11 +88,14 @@ function MappingForm({ meeting, speakers, segments }: MappingFormProps) {
   return (
     <>
       <Notice tone="info">
-        The system found {speakers.length} {speakers.length === 1 ? 'voice' : 'voices'}. Read the
-        samples and choose who it is. If you skip, the names stay unconfirmed and task owners come
-        only from names said in the meeting.
+        The system found {speakers.length} {speakers.length === 1 ? 'voice' : 'voices'}. Play or
+        read the samples and choose who it is. If you skip, the names stay unconfirmed and task
+        owners come only from names said in the meeting.
       </Notice>
       {error && <Notice tone="danger">{error}</Notice>}
+      {recordingId && (
+        <RecordingPlayer recordingId={recordingId} label="Uploaded recording" ref={player} />
+      )}
 
       <div className={styles.card}>
         <table className={styles.mappingTable}>
@@ -114,7 +122,18 @@ function MappingForm({ meeting, speakers, segments }: MappingFormProps) {
                         const { dir, lang } = textDirection(sample.language)
                         return (
                           <li key={sample.id} className={styles.sample}>
-                            <span className={styles.time}>{formatOffset(sample.startMs)}</span>
+                            {recordingId ? (
+                              <button
+                                type="button"
+                                className={`${styles.time} ${styles.timeButton}`}
+                                onClick={() => player.current?.playFrom(sample.startMs)}
+                                aria-label={`Play ${name} at ${formatOffset(sample.startMs)}`}
+                              >
+                                ▶ {formatOffset(sample.startMs)}
+                              </button>
+                            ) : (
+                              <span className={styles.time}>{formatOffset(sample.startMs)}</span>
+                            )}
                             <q dir={dir} lang={lang}>
                               {sample.text}
                             </q>

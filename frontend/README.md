@@ -47,6 +47,7 @@ Mock mode is on by default, so no server is needed.
 - **Switching roles:** the **Dev** switcher in the top bar changes role without signing out. It appears only in mock mode.
 - **Demo data:** meetings in every status, live and uploaded recordings, transcripts in English, Urdu and mixed, and tasks in every status. The data lives in memory, so a page reload resets it.
 - **Simulated processing:** a new upload, or a live meeting that the host ends, moves one processing step forward each time its status is polled.
+- **Demo audio:** the mock has no real recordings, so the playback link (EP-23) is a short tone clip built in the browser from the transcript timings (`src/mocks/demoAudio.ts`), one tone per passage and a different pitch per speaker. "Play from here" therefore lands on the right passage.
 - **Source:** `src/mocks/` (`handlers.ts` answers the requests; `data.ts` and `users.ts` hold the demo data).
 
 ## Connect to the real API
@@ -103,8 +104,6 @@ A few conventions:
 - **Rules** such as allowed task transitions, the two processing paths (live and upload) and form validation live in `src/lib/` or `src/types/`, not inside components, so they can be unit-tested.
 - **Tests** sit next to the code they test (`*.test.ts` / `*.test.tsx`).
 
-## Screens not built yet
+## Screen status
 
-This route shows a placeholder page:
-
-- **Notifications** (`/notifications`, Extended): the list of notifications.
+Every screen of SDS 3.6.2 (SC-01 to SC-16) is built. What each one has, and the few points that wait for a contract change with the backend, are in [docs/screen-status.md](../docs/screen-status.md).

@@ -1,7 +1,7 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { login, logout } from '../../api/auth'
-import { resultLink } from '../../lib/search'
+import { resultLink, searchDates } from '../../lib/search'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { renderApp } from '../../test/renderApp'
 
@@ -50,6 +50,24 @@ describe('SearchPage (UC-21, Extended)', () => {
     expect(badges.every((b) => b.textContent === 'Transcript')).toBe(true)
   })
 
+  it('filters by a date range in Pakistan time (SC-13)', async () => {
+    await openAs('pm@omis.test', '/search?q=the')
+    await screen.findByText(/results? for “the”/)
+    // Each result shows its meeting date, e.g. "Tue 24 Nov · 10:00".
+    const datesShown = () =>
+      screen.getAllByText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w{3} · /).map((el) => el.textContent)
+    expect(new Set(datesShown()).size).toBeGreaterThan(1)
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-24' } })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-24' } })
+    await waitFor(() => expect(datesShown().every((d) => d!.startsWith('Tue 24 Nov'))).toBe(true))
+  })
+
+  it('explains a From date after the To date', async () => {
+    await openAs('pm@omis.test', '/search?q=OTP&from=2026-11-30&to=2026-11-01')
+    expect(await screen.findByText(/The From date is after the To date/)).toBeInTheDocument()
+  })
+
   it('only finds meetings the user may see', async () => {
     await openAs('employee@omis.test')
     searchFor('Ramzan')
@@ -57,6 +75,14 @@ describe('SearchPage (UC-21, Extended)', () => {
     expect(screen.queryByRole('link', { name: 'Client call: Zarai Bank onboarding' })).toBeNull()
     searchFor('Zarai Bank onboarding')
     expect(await screen.findByText('Nothing found for “Zarai Bank onboarding”.')).toBeVisible()
+  })
+
+  it('turns picked dates into a whole-day range in Pakistan time', () => {
+    expect(searchDates('2026-11-24', '2026-11-24')).toEqual({
+      from: '2026-11-23T19:00:00.000Z',
+      to: '2026-11-24T19:00:00.000Z',
+    })
+    expect(searchDates('', '')).toEqual({})
   })
 
   it('sends a transcript result to the passage in the record', () => {

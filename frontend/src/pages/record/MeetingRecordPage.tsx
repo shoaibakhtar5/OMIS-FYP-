@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiRequestError } from '../../api/errors'
 import { getAnalysis, getMeeting, getTranscript, listMeetingTasks } from '../../api/meetings'
@@ -22,6 +22,9 @@ import {
   type TranscriptSegment,
 } from '../../types'
 import styles from './record.module.css'
+import RecordingPlayer, {
+  type PlayerHandle,
+} from '../../components/RecordingPlayer/RecordingPlayer'
 import TranscriptPanel, { type Highlight } from './TranscriptPanel'
 
 type RecordTab = 'summary' | 'decisions' | 'risks' | 'transcript' | 'tasks'
@@ -95,6 +98,7 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
   const requested = params.get('tab') as RecordTab | null
   const tab: RecordTab = requested && TABS.includes(requested) ? requested : 'summary'
   const fromSearch = params.get('segment')
+  const player = useRef<PlayerHandle>(null)
   const [highlight, setHighlight] = useState<Highlight | null>(
     fromSearch ? { label: 'your search result', segmentIds: [fromSearch] } : null,
   )
@@ -157,13 +161,17 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
     )
   } else if (tab === 'transcript') {
     panel = record.data?.segments ? (
-      <TranscriptPanel
-        segments={segments}
-        people={people}
-        source={recording.source}
-        highlight={highlight}
-        onClearHighlight={() => setHighlight(null)}
-      />
+      <div className={styles.transcriptTab}>
+        <RecordingPlayer recordingId={recording.id} ref={player} />
+        <TranscriptPanel
+          segments={segments}
+          people={people}
+          source={recording.source}
+          highlight={highlight}
+          onClearHighlight={() => setHighlight(null)}
+          onPlayFrom={(segment) => player.current?.playFrom(segment.startMs)}
+        />
+      </div>
     ) : (
       <Notice tone="info">The transcript is not ready yet.</Notice>
     )
@@ -186,7 +194,15 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
               return (
                 <li key={task.id} className={styles.item}>
                   <div className={styles.itemMain}>
-                    <span className={styles.itemTitle}>{task.title}</span>
+                    <span className={styles.itemTitle}>
+                      {task.title}
+                      {task.status === 'SUGGESTED' && task.origin === 'SYSTEM' && (
+                        <>
+                          {' '}
+                          <MachineTag />
+                        </>
+                      )}
+                    </span>
                     <span className={styles.muted}>
                       {task.ownerName ?? 'No owner yet'}
                       {task.dueDate && (

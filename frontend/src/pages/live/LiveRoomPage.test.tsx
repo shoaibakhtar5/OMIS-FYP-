@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
 import { getMeeting } from '../../api/meetings'
 import { roomSettings, setRoomProviderFactory } from '../../live'
@@ -77,6 +77,38 @@ describe('LiveRoomPage (SC-16)', () => {
       'aria-pressed',
       'true',
     )
+  })
+
+  it('turns your camera on in your own tile, without recording video (SC-16)', async () => {
+    const stream = { active: true, getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream
+    const getUserMedia = vi.fn(() => Promise.resolve(stream))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia, enumerateDevices: () => Promise.resolve([]) },
+    })
+    try {
+      await enterAs('employee@omis.test')
+      const camera = screen.getByRole('button', { name: 'Camera' })
+      expect(camera).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.queryByLabelText('Your camera')).toBeNull()
+
+      fireEvent.click(camera)
+      expect(camera).toHaveAttribute('aria-pressed', 'true')
+      expect(await screen.findByLabelText('Your camera')).toBeInTheDocument()
+      expect(getUserMedia).toHaveBeenCalledWith({ video: true })
+      expect(screen.getByText(/Video is not recorded/)).toBeInTheDocument()
+
+      fireEvent.click(camera)
+      expect(screen.queryByLabelText('Your camera')).toBeNull()
+    } finally {
+      Reflect.deleteProperty(navigator, 'mediaDevices')
+    }
+  })
+
+  it('explains when the camera cannot be used', async () => {
+    await enterAs('employee@omis.test')
+    fireEvent.click(screen.getByRole('button', { name: 'Camera' }))
+    expect(screen.getByText(/cannot use a camera/)).toBeInTheDocument()
   })
 
   it('shows End meeting only to the host', async () => {

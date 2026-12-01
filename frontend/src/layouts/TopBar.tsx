@@ -3,9 +3,12 @@ import { useTheme } from '../hooks/useTheme'
 import { ROLE_LABELS, type Role } from '../types'
 import styles from './AppLayout.module.css'
 import { Icon } from './icons'
+import NotificationBell from './NotificationBell'
 
 interface TopBarProps {
   userName: string
+  /** Shown at the start of the header on every screen (UI-01). */
+  organizationName?: string
   role: Role
   onMenuClick: () => void
   onLogout?: () => void
@@ -22,7 +25,14 @@ function initials(name: string) {
     .toUpperCase()
 }
 
-export default function TopBar({ userName, role, onMenuClick, onLogout, extra }: TopBarProps) {
+export default function TopBar({
+  userName,
+  organizationName,
+  role,
+  onMenuClick,
+  onLogout,
+  extra,
+}: TopBarProps) {
   const { theme, toggleTheme } = useTheme()
 
   return (
@@ -36,10 +46,12 @@ export default function TopBar({ userName, role, onMenuClick, onLogout, extra }:
         <Icon name="menu" />
       </button>
 
+      {organizationName && <span className={styles.orgName}>{organizationName}</span>}
       <div className={styles.topbarSpacer} />
 
       {extra}
 
+      <NotificationBell />
       <button
         type="button"
         className={styles.iconButton}

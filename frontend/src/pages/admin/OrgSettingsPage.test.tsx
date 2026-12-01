@@ -105,6 +105,22 @@ describe('OrgSettingsPage', () => {
     await waitFor(() => expect(tableOf(log).getAllByText('Sana Malik').length).toBeGreaterThan(0))
   })
 
+  it('filters the audit log by who did it (SC-12)', async () => {
+    await openAs('/admin/audit-log')
+    const log = await screen.findByRole('region', { name: 'Audit log' })
+    fireEvent.change(within(log).getByLabelText('Period'), { target: { value: 'all' } })
+    await waitFor(() => expect(tableOf(log).getByText('Fatima Noor')).toBeInTheDocument())
+
+    const who = within(log).getByLabelText('Who')
+    await waitFor(() =>
+      expect(within(who).getByRole('option', { name: 'Ayesha Khan' })).toBeInTheDocument(),
+    )
+    fireEvent.change(who, { target: { value: 'u-ceo' } })
+    await waitFor(() => expect(tableOf(log).queryByText('Fatima Noor')).toBeNull())
+    expect(tableOf(log).getAllByText('Ayesha Khan').length).toBeGreaterThan(0)
+    expect(tableOf(log).getByText('recording_uploaded')).toBeInTheDocument()
+  })
+
   it('filters the audit log by action and period', async () => {
     await openAs('/admin/audit-log')
     const log = await screen.findByRole('region', { name: 'Audit log' })

@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
 import { reviewQueue } from '../../api/tasks'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
@@ -50,7 +50,20 @@ describe('ReviewQueuePage (SC-09)', () => {
       ),
     ).toBeInTheDocument()
     expect(within(panel).getByText(/Spoken by Hamza Raza/)).toBeInTheDocument()
-    expect(within(panel).getByText('Automatic')).toBeInTheDocument()
+    expect(within(panel).getByText('AI-generated')).toBeInTheDocument()
+  })
+
+  it('plays the source passage from the recording (SC-09)', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    await openAs('pm@omis.test')
+    const panel = await screen.findByRole('region', { name: 'Task details' })
+    const button = await within(panel).findByRole('button', { name: /^Play the passage at/ })
+    const player = within(panel).getByLabelText<HTMLAudioElement>('Source recording')
+    fireEvent.click(button)
+    const at = /at (\d+):(\d+):(\d+)/.exec(button.getAttribute('aria-label')!)!
+    expect(player.currentTime).toBe(Number(at[1]) * 3600 + Number(at[2]) * 60 + Number(at[3]))
+    expect(play).toHaveBeenCalled()
+    play.mockRestore()
   })
 
   it('needs an owner before approving (BR-11)', async () => {

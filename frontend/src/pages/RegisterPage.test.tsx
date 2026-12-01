@@ -32,6 +32,32 @@ describe('RegisterPage', () => {
     expect(rules).toHaveTextContent('A digit (missing)')
   })
 
+  it('checks each field when the user leaves it (SC-02 inline validation)', () => {
+    renderApp('/register')
+    const email = screen.getByLabelText('E-mail address')
+    fireEvent.change(email, { target: { value: 'ayesha@' } })
+    fireEvent.blur(email)
+    expect(screen.getByText(/Enter a valid e-mail address/)).toBeInTheDocument()
+
+    fireEvent.change(email, { target: { value: 'ayesha@nexora.pk' } })
+    fireEvent.blur(email)
+    expect(screen.queryByText(/Enter a valid e-mail address/)).toBeNull()
+
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'abcdefg1' } })
+    const confirm = screen.getByLabelText('Confirm password')
+    fireEvent.change(confirm, { target: { value: 'abcdefg2' } })
+    fireEvent.blur(confirm)
+    expect(screen.getByText('The two passwords do not match.')).toBeInTheDocument()
+  })
+
+  it('does not flag a field the user only tabbed past', () => {
+    renderApp('/register')
+    fireEvent.blur(screen.getByLabelText('Organization name'))
+    fireEvent.blur(screen.getByLabelText('Your name'))
+    expect(screen.queryByText('Enter the organization name.')).toBeNull()
+    expect(screen.queryByText('Enter your name.')).toBeNull()
+  })
+
   it('shows field errors for a weak or mismatched password', () => {
     renderApp('/register')
     fillForm('zainab@margalla.pk', 'abcdefgh', 'abcdefgx')

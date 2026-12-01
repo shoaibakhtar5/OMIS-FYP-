@@ -306,3 +306,32 @@
     justify-content: flex-start;
   }
 }
+
+/* The passage time doubles as "play from here" when a recording exists. */
+.timeButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.timeButton:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.transcriptTab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.moreRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
