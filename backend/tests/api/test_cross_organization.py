@@ -169,9 +169,7 @@ def test_profile_returns_and_changes_only_own_user(client, db, settings):
     assert resp.status_code == 200, resp.text
     assert resp.json()["id"] == str(user_a.id)
 
-    resp = client.patch(
-        "/api/v1/users/me", json={"name": "Renamed A"}, headers=_auth(token_user_a)
-    )
+    resp = client.patch("/api/v1/users/me", json={"name": "Renamed A"}, headers=_auth(token_user_a))
     assert resp.status_code == 200, resp.text
     db.refresh(user_b)
     assert user_b.name == name_b
