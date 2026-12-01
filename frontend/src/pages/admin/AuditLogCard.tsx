@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { listAuditEvents } from '../../api/admin'
+import { listAllUsers } from '../../api/users'
 import Notice from '../../components/Notice/Notice'
 import Select from '../../components/Select/Select'
 import Table, { type TableColumn } from '../../components/Table/Table'
@@ -60,7 +61,7 @@ interface AuditLogCardProps {
   titleAs?: 'h2' | 'h3'
 }
 
-/** Audit log table with period and action filters (SC-12). */
+/** Audit log table with period, actor and action filters (SC-12). */
 export default function AuditLogCard({
   limit = 50,
   defaultPeriod = '7',
@@ -68,18 +69,24 @@ export default function AuditLogCard({
 }: AuditLogCardProps) {
   const [period, setPeriod] = useState(defaultPeriod)
   const [action, setAction] = useState('')
+  const [actorId, setActorId] = useState('')
+  const users = useAsync(listAllUsers)
+  const actors = [...(users.data ?? [])]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((u) => ({ value: u.id, label: u.name }))
 
   const loadEntries = useCallback(
     () =>
       listAuditEvents({
         action: action || undefined,
+        actorId: actorId || undefined,
         from:
           period === 'all'
             ? undefined
             : new Date(Date.now() - Number(period) * DAY_MS).toISOString(),
         pageSize: limit,
       }),
-    [action, period, limit],
+    [action, actorId, period, limit],
   )
   const entries = useAsync(loadEntries)
 
@@ -112,6 +119,13 @@ export default function AuditLogCard({
             options={PERIODS}
             value={period}
             onChange={(event) => setPeriod(event.target.value)}
+          />
+          <Select
+            label="Who"
+            placeholder="Everyone"
+            options={actors}
+            value={actorId}
+            onChange={(event) => setActorId(event.target.value)}
           />
           <Select
             label="Action"
