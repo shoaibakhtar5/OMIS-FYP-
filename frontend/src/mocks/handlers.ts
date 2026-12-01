@@ -1266,8 +1266,13 @@ export async function handleMockRequest(
       const q = (query.get('q') ?? '').trim().toLowerCase()
       if (q.length < 2) fail(400, 'QUERY_TOO_SHORT', 'Enter at least two characters.')
       const type = query.get('type')
+      const from = query.get('from')
+      const to = query.get('to')
+      const inRange = (m: MeetingRecord) =>
+        (!from || new Date(m.scheduledStart) >= new Date(from)) &&
+        (!to || new Date(m.scheduledStart) < new Date(to))
       const results: SearchResult[] = []
-      for (const m of db.meetings.filter((x) => canView(user, x))) {
+      for (const m of db.meetings.filter((x) => canView(user, x) && inRange(x))) {
         const base = { meetingId: m.id, meetingTitle: m.title, meetingDate: m.scheduledStart }
         const add = (t: SearchResultType, itemId: string, text: string) => {
           if (text.toLowerCase().includes(q) && (!type || type === t)) {
