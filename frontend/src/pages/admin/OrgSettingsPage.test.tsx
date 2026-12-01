@@ -42,6 +42,27 @@ describe('OrgSettingsPage', () => {
     expect(screen.getByText('Enter a whole number of days (0 or more).')).toBeInTheDocument()
   })
 
+  it('checks every field and saves nothing while one is wrong', async () => {
+    await openAs('/admin/settings')
+    fireEvent.change(await screen.findByLabelText('Organization name'), { target: { value: ' ' } })
+    fireEvent.change(screen.getByLabelText('Keep recordings for'), { target: { value: '400' } })
+    fireEvent.change(screen.getByLabelText('Consent text'), { target: { value: 'Too short' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    expect(screen.getByText('Enter the organization name.')).toBeInTheDocument()
+    expect(screen.getByText('Enter a number of days from 0 to 365.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Write a consent message of at least 20 characters.'),
+    ).toBeInTheDocument()
+    const saved = await getSettings()
+    expect(saved.organizationName).toBe('Nexora Technologies')
+    expect(saved.retentionDays).toBe(30)
+
+    fireEvent.change(screen.getByLabelText('Keep recordings for'), { target: { value: '-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(screen.getByText('Enter a whole number of days (0 or more).')).toBeInTheDocument()
+  })
+
   it('saves the settings and records the change in the audit log', async () => {
     await openAs('/admin/settings')
     fireEvent.change(await screen.findByLabelText('Keep recordings for'), {

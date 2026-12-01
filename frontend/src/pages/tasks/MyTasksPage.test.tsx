@@ -53,6 +53,27 @@ describe('MyTasksPage (SC-10)', () => {
     expect(actionsIn('Fix OTP timeout on Android')).toEqual(['Reopen'])
   })
 
+  it('walks a task through every allowed change: start, complete, reopen, complete', async () => {
+    await openAs('employee@omis.test')
+    const title = 'Design Ramzan website banners'
+    const steps: [string, string, string[]][] = [
+      ['Start', 'started', ['Complete']],
+      ['Complete', 'completed', ['Reopen']],
+      ['Reopen', 'reopened', ['Complete']],
+      ['Complete', 'completed', ['Reopen']],
+    ]
+    expect(actionsIn(title)).toEqual(['Start', 'Complete'])
+    for (const [action, verb, next] of steps) {
+      fireEvent.click(screen.getByRole('button', { name: `${action} ${title}` }))
+      expect(await screen.findByText(`“${title}” ${verb}.`)).toBeInTheDocument()
+      expect(actionsIn(title)).toEqual(next)
+    }
+    // Never offered to an assignee: approve, reject or going back to Suggested.
+    for (const label of ['Approve', 'Reject', 'Suggested']) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${label}`) })).toBeNull()
+    }
+  })
+
   it('groups the tasks by status', async () => {
     await openAs('employee@omis.test')
     fireEvent.click(screen.getByRole('tab', { name: 'In progress 1' }))

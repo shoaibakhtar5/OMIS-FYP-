@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { login, logout } from '../../api/auth'
+import { endMeeting } from '../../api/meetings'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import ProcessingStatus from './ProcessingStatus'
 
@@ -41,6 +42,26 @@ describe('ProcessingStatus', () => {
     await screen.findByText(/transcript and summary are ready/)
     expect(stepNames()).toEqual(['✓Recorded', '✓Queued', '✓Transcribing', '✓Analyzing', '✓Ready'])
     expect(screen.queryByText('Diarizing')).not.toBeInTheDocument()
+  })
+
+  it('follows a live recording from Recorded to Ready without diarization', async () => {
+    await login('pm@omis.test', 'password1')
+    const { recordingId } = await endMeeting('m-4')
+    await showAs('pm@omis.test', recordingId)
+
+    const seen = new Set<string>()
+    await waitFor(
+      () => {
+        const current = within(screen.getByRole('list'))
+          .getAllByRole('listitem')
+          .map((li) => li.textContent ?? '')
+        current.forEach((text) => seen.add(text))
+        expect(screen.getByText(/transcript and summary are ready/)).toBeInTheDocument()
+      },
+      { timeout: 3000 },
+    )
+    expect(stepNames()).toEqual(['✓Recorded', '✓Queued', '✓Transcribing', '✓Analyzing', '✓Ready'])
+    expect([...seen].some((text) => /Diariz|speaker mapping/i.test(text))).toBe(false)
   })
 
   it('shows the upload path and sends the organizer to speaker mapping', async () => {

@@ -58,6 +58,27 @@ describe('UsersPage', () => {
     expect(within(dialog).getByText('Choose a role.')).toBeInTheDocument()
   })
 
+  it('rejects a malformed e-mail address and a long department', async () => {
+    await openUsersPage()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add user' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add a user' })
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Zara Iqbal' } })
+    fireEvent.change(within(dialog).getByLabelText('E-mail address'), {
+      target: { value: 'zara@omis' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Role'), { target: { value: 'EMPLOYEE' } })
+    fireEvent.change(within(dialog).getByLabelText('Department (optional)'), {
+      target: { value: 'x'.repeat(61) },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }))
+
+    expect(within(dialog).getByText(/valid e-mail address/i)).toBeInTheDocument()
+    expect(within(dialog).getByText('Keep the department under 60 characters.')).toBeInTheDocument()
+    // Nothing was sent: the dialog stays open and the list is unchanged.
+    expect(screen.getByRole('dialog', { name: 'Add a user' })).toBeInTheDocument()
+    expect(screen.getByText('8 of 8 users')).toBeInTheDocument()
+  })
+
   it('invites a user, who then shows as Invited', async () => {
     await openUsersPage()
     fireEvent.click(screen.getByRole('button', { name: '+ Add user' }))

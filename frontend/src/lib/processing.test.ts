@@ -72,3 +72,37 @@ describe('stopsPolling', () => {
     expect(stopsPolling('QUEUED')).toBe(false)
   })
 })
+
+describe('every status on both paths', () => {
+  const cases = (['LIVE', 'UPLOAD'] as const).flatMap((source) =>
+    statusPath(source).map((status, index) => ({ source, status, index })),
+  )
+
+  it.each(cases)(
+    '$source at $status: earlier steps done, later ones pending',
+    ({ source, status, index }) => {
+      const steps = processingSteps(source, status)
+      steps.forEach((step, i) => {
+        const expected =
+          status === 'READY' || i < index ? 'done' : i === index ? 'current' : 'pending'
+        expect(step.state, step.status).toBe(expected)
+      })
+      expect(steps.filter((s) => s.state === 'failed')).toHaveLength(0)
+    },
+  )
+
+  it('moves forward only: each path visits every status once, in order', () => {
+    for (const source of ['LIVE', 'UPLOAD'] as const) {
+      const path = statusPath(source)
+      expect(new Set(path).size).toBe(path.length)
+      expect(path.at(-1)).toBe('READY')
+      expect(path).not.toContain('FAILED')
+    }
+  })
+
+  it('waits for people only on the upload path', () => {
+    const waits = (source: 'LIVE' | 'UPLOAD') => statusPath(source).filter(stopsPolling)
+    expect(waits('LIVE')).toEqual(['READY'])
+    expect(waits('UPLOAD')).toEqual(['AWAITING_SPEAKER_MAPPING', 'READY'])
+  })
+})
