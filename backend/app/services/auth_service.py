@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.enums import TokenPurpose, UserRole, UserStatus
+from app.core.enums import AuditAction, TokenPurpose, UserRole, UserStatus
 from app.core.exceptions import (
     AccountLockedError,
     AuthenticationError,
@@ -20,6 +20,7 @@ from app.core.exceptions import (
 from app.core.logging import get_logger
 from app.core.security import (
     create_access_token,
+    ensure_utc,
     generate_opaque_token,
     hash_password,
     verify_password,
@@ -104,7 +105,7 @@ class AuthService:
         self._audit.append(
             org_id=org.id,
             actor_id=admin.id,
-            action="organization_created",
+            action=AuditAction.ORGANIZATION_CREATED,
             object_type="organization",
             object_id=str(org.id),
             object_label=org_name,
@@ -112,13 +113,15 @@ class AuthService:
         self._audit.append(
             org_id=org.id,
             actor_id=admin.id,
-            action="user_created",
+            action=AuditAction.USER_INVITED,
             object_type="user",
             object_id=str(admin.id),
             object_label=admin_name,
             details={"role": UserRole.SUPER_ADMIN},
         )
-        access_token, raw_refresh, expires_in, _ = _build_token_pair(admin, org, self._settings, self._db)
+        access_token, raw_refresh, expires_in, _ = _build_token_pair(
+            admin, org, self._settings, self._db
+        )
         self._db.commit()
         return admin, org, access_token, raw_refresh, expires_in
 
@@ -140,19 +143,21 @@ class AuthService:
                 "Login failed: unknown email",
                 extra={"extra_data": {"client_ip": client_ip}},
             )
-            raise AuthenticationError("Invalid email address or password.")
+            raise AuthenticationError(
+                "Invalid email address or password.", code="INVALID_CREDENTIALS"
+            )
 
         # FR-UM-04: account lockout check
         now = datetime.now(UTC)
-        if user.locked_until and user.locked_until.replace(tzinfo=UTC) > now:
-            locked_until_str = user.locked_until.replace(tzinfo=UTC).isoformat()
+        if user.locked_until and ensure_utc(user.locked_until) > now:
+            locked_until_str = ensure_utc(user.locked_until).isoformat()
             raise AccountLockedError(
-                f"Your account is temporarily locked. Please try again after {locked_until_str}."
+                f"Your account is temporarily locked. Please try again after {locked_until_str}.",
+                locked_until=locked_until_str,
             )
 
-        if user.status == UserStatus.DEACTIVATED:
-            raise ForbiddenError("Your account has been deactivated.", code="ACCOUNT_INACTIVE")
-
+        # FR-UM-03: verify password BEFORE checking deactivated status so wrong passwords
+        # always receive INVALID_CREDENTIALS and never leak deactivation state
         if not verify_password(password, user.password_hash):
             new_count = user.failed_login_count + 1
             lock_until = None
@@ -166,7 +171,7 @@ class AuthService:
             self._audit.append(
                 org_id=user.organization_id,
                 actor_id=user.id,
-                action="login_failed",
+                action=AuditAction.LOGIN_FAILED,
                 object_type="user",
                 object_id=str(user.id),
                 object_label=user.name,
@@ -174,11 +179,18 @@ class AuthService:
             )
             self._db.commit()
             if lock_until:
+                locked_until_str = lock_until.isoformat()
                 raise AccountLockedError(
                     f"Too many failed login attempts. Account locked until "
-                    f"{lock_until.isoformat()}. Please try again later."
+                    f"{locked_until_str}. Please try again later.",
+                    locked_until=locked_until_str,
                 )
-            raise AuthenticationError("Invalid email address or password.")
+            raise AuthenticationError(
+                "Invalid email address or password.", code="INVALID_CREDENTIALS"
+            )
+
+        if user.status == UserStatus.DEACTIVATED:
+            raise ForbiddenError("Your account has been deactivated.", code="ACCOUNT_INACTIVE")
 
         # Successful login
         self._users.update(user, failed_login_count=0, locked_until=None, last_login_at=now)
@@ -186,12 +198,14 @@ class AuthService:
         self._audit.append(
             org_id=user.organization_id,
             actor_id=user.id,
-            action="login_success",
+            action=AuditAction.LOGIN_SUCCEEDED,
             object_type="user",
             object_id=str(user.id),
             object_label=user.name,
         )
-        access_token, raw_refresh, expires_in, _ = _build_token_pair(user, org, self._settings, self._db)
+        access_token, raw_refresh, expires_in, _ = _build_token_pair(
+            user, org, self._settings, self._db
+        )
         self._db.commit()
         return user, access_token, raw_refresh, expires_in
 
@@ -199,16 +213,15 @@ class AuthService:
 
     def refresh_tokens(self, *, raw_refresh: str) -> tuple[User, str, str, int]:
         """Rotate refresh token. Returns (user, access_token, new_refresh_token, expires_in)."""
-        token_row = self._tokens.get_valid(raw_refresh, TokenPurpose.REFRESH)
+        token_row = self._tokens.get_by_raw_token(raw_refresh, TokenPurpose.REFRESH)
 
         if token_row is None:
-            # Could be a revoked token replay – revoke entire session as a precaution
-            # We can't get session_id here without a valid row, so just raise.
-            raise AuthenticationError("Refresh token is invalid or has expired.", code="TOKEN_EXPIRED")
+            raise AuthenticationError(
+                "Refresh token is invalid or has expired.", code="TOKEN_EXPIRED"
+            )
 
-        # Detect if the token was already used (rotation: each refresh token is single-use)
-        if token_row.used_at is not None:
-            # Presented an already-used token → revoke entire session (stolen token protection)
+        # Detect if the token was already used or revoked → revoke entire session as a precaution
+        if token_row.revoked_at is not None or token_row.used_at is not None:
             if token_row.session_id:
                 self._tokens.revoke_session(token_row.session_id, token_row.organization_id)
             self._db.commit()
@@ -217,8 +230,13 @@ class AuthService:
                 code="TOKEN_REUSE_DETECTED",
             )
 
-        # Mark current token as used and revoked
         now = datetime.now(UTC)
+        if ensure_utc(token_row.expires_at) <= now:
+            raise AuthenticationError(
+                "Refresh token is invalid or has expired.", code="TOKEN_EXPIRED"
+            )
+
+        # Mark current token as used and revoked
         token_row.used_at = now
         token_row.revoked_at = now
         self._db.flush()
@@ -227,7 +245,8 @@ class AuthService:
         if user is None or user.status == UserStatus.DEACTIVATED:
             raise AuthenticationError("User account not found or deactivated.")
 
-        # Issue fresh pair with same session_id to preserve inactivity tracking
+        # Issue fresh pair with same session_id and preserve last_used_at (NFR-SEC-14:
+        # token refresh must NOT reset the inactivity clock; only real requests do).
         new_session_id = token_row.session_id or uuid.uuid4()
         access_token = create_access_token(
             user_id=user.id,
@@ -246,9 +265,8 @@ class AuthService:
             raw_token=raw_new_refresh,
             expires_at=new_expires_at,
             session_id=new_session_id,
+            last_used_at=token_row.last_used_at,
         )
-        # Reset last_used_at for new session token
-        self._tokens.touch_session(new_session_id, user.organization_id, 0)
         self._db.commit()
         expires_in = self._settings.access_token_minutes * 60
         return user, access_token, raw_new_refresh, expires_in

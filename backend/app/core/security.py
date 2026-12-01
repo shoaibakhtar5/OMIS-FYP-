@@ -15,6 +15,11 @@ from app.core.config import Settings
 _password_hash = PasswordHash((Argon2Hasher(),))
 
 
+def ensure_utc(dt: datetime) -> datetime:
+    """Convert an aware datetime to UTC, or attach UTC if naive."""
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
+
 def hash_password(password: str) -> str:
     """Hash a plaintext password with salted Argon2id (NFR-SEC-02)."""
     return _password_hash.hash(password)

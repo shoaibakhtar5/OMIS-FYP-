@@ -3,8 +3,10 @@
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_DEFAULT_DEV_JWT_SECRET = "dev-only-insecure-secret-change-in-env"
 
 
 class Settings(BaseSettings):
@@ -27,7 +29,7 @@ class Settings(BaseSettings):
     test_database_url: str = "postgresql+psycopg://omis:omis@localhost:5432/omis_test"
 
     # Security & Tokens (NFR-SEC-03, NFR-SEC-09, NFR-SEC-14, FR-UM-06, FR-UM-10)
-    jwt_secret: str = Field(default="dev-only-insecure-secret-change-in-env", min_length=16)
+    jwt_secret: str = Field(default=_DEFAULT_DEV_JWT_SECRET, min_length=16)
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = Field(default=30, ge=1)
     refresh_token_days: int = Field(default=7, ge=1)
@@ -43,7 +45,9 @@ class Settings(BaseSettings):
     login_rate_limit_window_seconds: int = Field(default=60, ge=1)
 
     # CORS & Frontend (CI-08)
-    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:5173"])
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173"]
+    )
     frontend_app_url: str = "http://localhost:5173"
 
     # SMTP Email (SW-07, DEP-04) - leave smtp_host empty to use stub mode
@@ -70,6 +74,17 @@ class Settings(BaseSettings):
                 return [str(v).strip() for v in parsed if str(v).strip()]
             return [item.strip() for item in stripped.split(",") if item.strip()]
         raise ValueError("Invalid CORS_ORIGINS configuration")
+
+    @model_validator(mode="after")
+    def _validate_jwt_secret_in_non_dev(self) -> "Settings":
+        if self.environment.strip().lower() != "development" and (
+            self.jwt_secret == _DEFAULT_DEV_JWT_SECRET or len(self.jwt_secret) < 32
+        ):
+            raise ValueError(
+                "JWT_SECRET must be at least 32 characters and not the default value "
+                "when ENVIRONMENT is not 'development'."
+            )
+        return self
 
     @property
     def is_email_configured(self) -> bool:

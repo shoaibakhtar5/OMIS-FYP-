@@ -18,7 +18,7 @@ from app.core.database import get_db
 from app.core.enums import UserRole, UserStatus
 from app.core.exceptions import AuthenticationError, ForbiddenError
 from app.core.logging import get_logger
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, ensure_utc
 from app.models.tenant import User
 from app.repositories.auth_token_repository import AuthTokenRepository
 from app.repositories.user_repository import UserRepository
@@ -88,7 +88,7 @@ def _get_current_user_base(
         token_repo = AuthTokenRepository(db)
         last_used = token_repo.get_session_last_used(session_id, org_id)
         if last_used is not None:
-            elapsed = (datetime.now(UTC) - last_used.replace(tzinfo=UTC)).total_seconds()
+            elapsed = (datetime.now(UTC) - ensure_utc(last_used)).total_seconds()
             if elapsed > settings.inactivity_timeout_minutes * 60:
                 token_repo.revoke_session(session_id, org_id)
                 db.commit()
@@ -105,12 +105,14 @@ def _get_current_user_base(
 
 def require_auth():
     """FastAPI dependency: authenticated user of any role."""
+
     def _dep(
         request: Request,
         db: Session = Depends(get_db),
         settings: Settings = Depends(get_settings),
     ) -> User:
         return _get_current_user_base(request, db, settings)
+
     return _dep
 
 
@@ -137,11 +139,10 @@ def require_role(*roles: UserRole):
 def require_meeting_access():
     """BR-07: Super Admin must never read meeting content.
 
-    Also blocks HR_MANAGER from meeting content (SRS Table 15).
-    Note: HR_MANAGER is in MEETING_ROLES in the frontend because they see the
-    meeting list but only aggregate participation – not transcripts/analysis.
-    The endpoint-level guards enforce this per-endpoint.
+    Per SRS Table 15, HR_MANAGER may read meetings they participated in;
+    per-meeting participation checks are enforced in the meeting service (B-02).
     """
+
     def _dep(
         request: Request,
         db: Session = Depends(get_db),

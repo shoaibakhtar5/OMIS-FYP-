@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.enums import TokenPurpose
-from app.core.security import hash_token
+from app.core.security import ensure_utc, hash_token
 from app.models.tenant import AuthToken
 
 
@@ -24,6 +24,7 @@ class AuthTokenRepository:
         raw_token: str,
         expires_at: datetime,
         session_id: uuid.UUID | None = None,
+        last_used_at: datetime | None = None,
     ) -> AuthToken:
         """Store the SHA-256 hash of raw_token only (NFR-SEC-11, DD-04)."""
         token = AuthToken(
@@ -34,10 +35,19 @@ class AuthTokenRepository:
             token_hash=hash_token(raw_token),
             expires_at=expires_at,
             session_id=session_id,
+            last_used_at=last_used_at,
         )
         self._db.add(token)
         self._db.flush()
         return token
+
+    def get_by_raw_token(self, raw_token: str, purpose: TokenPurpose) -> AuthToken | None:
+        """Look up a token by its hash regardless of revocation/expiry (for reuse detection)."""
+        stmt = select(AuthToken).where(
+            AuthToken.token_hash == hash_token(raw_token),
+            AuthToken.purpose == purpose,
+        )
+        return self._db.scalar(stmt)
 
     def get_valid(self, raw_token: str, purpose: TokenPurpose) -> AuthToken | None:
         """Look up an un-revoked, unexpired token by its hash."""
@@ -112,7 +122,7 @@ class AuthTokenRepository:
             token.last_used_at = now
             self._db.flush()
             return True
-        elapsed = (now - token.last_used_at.replace(tzinfo=UTC)).total_seconds()
+        elapsed = (now - ensure_utc(token.last_used_at)).total_seconds()
         if elapsed >= throttle_seconds:
             token.last_used_at = now
             self._db.flush()
