@@ -640,8 +640,15 @@ export async function handleMockRequest(
 
     case 'updateProfile': {
       const input = body as UpdateProfileRequest
-      if (input.newPassword && !input.currentPassword) {
-        fail(400, 'CURRENT_PASSWORD_REQUIRED', 'Enter your current password to set a new one.')
+      if (input.newPassword) {
+        if (!input.currentPassword) {
+          fail(400, 'CURRENT_PASSWORD_REQUIRED', 'Enter your current password to set a new one.')
+        }
+        // Like the login mock: any current password works except this one.
+        if (input.currentPassword === MOCK_WRONG_PASSWORD) {
+          fail(400, 'WRONG_PASSWORD', 'Current password is incorrect.')
+        }
+        audit(user, 'password_changed', 'user', user.name, user.id)
       }
       if (input.name !== undefined) user.name = input.name
       if (input.department !== undefined) user.department = input.department

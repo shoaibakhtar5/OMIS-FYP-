@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../api/auth'
 import { callEndpoint } from '../api/client'
 import { ENDPOINTS } from '../api/endpoints'
+import { updateProfile } from '../api/users'
 import { TASK_STATUS_LABELS, type TaskStatus } from '../types'
 import { MOCK_MEETINGS, MOCK_RECORDINGS, MOCK_TASKS, MOCK_TRANSCRIPTS } from './data'
 import { mockSettings, resetMockData } from './handlers'
-import { MOCK_ORG_ID } from './users'
+import { MOCK_ORG_ID, MOCK_WRONG_PASSWORD } from './users'
 
 beforeEach(async () => {
   mockSettings.delayMs = 0
@@ -364,5 +365,28 @@ describe('mock API: dashboards (Table 17)', () => {
     const dashboard = await callEndpoint(ENDPOINTS.getDashboard)
     expect(dashboard.kind).toBe('SUPER_ADMIN')
     expect(JSON.stringify(dashboard)).not.toMatch(/PayLink|Ramzan|Zarai/)
+  })
+})
+
+describe('mock API: own profile (EP-11, FR-UM-14)', () => {
+  it('saves name and department', async () => {
+    await login('employee@omis.test', 'x')
+    const saved = await updateProfile({ name: 'Hamza R.', department: 'Design' })
+    expect(saved).toMatchObject({ name: 'Hamza R.', department: 'Design', role: 'EMPLOYEE' })
+    expect(await callEndpoint(ENDPOINTS.getProfile)).toMatchObject({ name: 'Hamza R.' })
+  })
+
+  it('needs the right current password for a new password', async () => {
+    await login('employee@omis.test', 'x')
+    await expect(updateProfile({ newPassword: 'newpass123' })).rejects.toMatchObject({
+      status: 400,
+      code: 'CURRENT_PASSWORD_REQUIRED',
+    })
+    await expect(
+      updateProfile({ currentPassword: MOCK_WRONG_PASSWORD, newPassword: 'newpass123' }),
+    ).rejects.toMatchObject({ status: 400, code: 'WRONG_PASSWORD' })
+    await expect(
+      updateProfile({ currentPassword: 'oldpass123', newPassword: 'newpass123' }),
+    ).resolves.toMatchObject({ email: 'employee@omis.test' })
   })
 })
