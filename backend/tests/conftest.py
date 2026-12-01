@@ -11,7 +11,8 @@ from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, make_url
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
@@ -24,10 +25,33 @@ from app.models.tenant import AuthToken, Organization, User
 # ---------------------------------------------------------------------------
 # Test database URL (must point to a real PostgreSQL instance – not SQLite)
 # ---------------------------------------------------------------------------
-TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgresql+psycopg://omis:omis@localhost:5432/omis_test",
-)
+
+
+def check_test_database_url(url: str | None) -> str:
+    """Refuse to run the tests against anything but a dedicated test database.
+
+    The session drops all tables at the end (see `tables`), so a wrong URL could
+    destroy real data. Rules: TEST_DATABASE_URL must be set (no default), and the
+    database name must end with "_test". The error never shows the password.
+    """
+    if not url:
+        raise pytest.UsageError(
+            "TEST_DATABASE_URL is not set. Set it to a PostgreSQL test database whose "
+            "name ends with '_test', e.g. postgresql+psycopg://omis:<password>@localhost:5433/omis_test"
+        )
+    try:
+        database = make_url(url).database
+    except ArgumentError as exc:
+        raise pytest.UsageError("TEST_DATABASE_URL is not a valid database URL.") from exc
+    if not database or not database.endswith("_test"):
+        raise pytest.UsageError(
+            f"Refusing to run tests: database name {database!r} in TEST_DATABASE_URL "
+            "does not end with '_test'."
+        )
+    return url
+
+
+TEST_DATABASE_URL = check_test_database_url(os.environ.get("TEST_DATABASE_URL"))
 
 # ---------------------------------------------------------------------------
 # Session-scoped engine & table creation
