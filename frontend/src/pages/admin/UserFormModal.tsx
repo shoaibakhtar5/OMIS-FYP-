@@ -6,7 +6,13 @@ import Input from '../../components/Input/Input'
 import Modal from '../../components/Modal/Modal'
 import Notice from '../../components/Notice/Notice'
 import Select from '../../components/Select/Select'
-import { hasErrors, validateUserForm, type FormErrors, type UserForm } from '../../lib/validation'
+import {
+  focusFirstInvalid,
+  hasErrors,
+  validateUserForm,
+  type FormErrors,
+  type UserForm,
+} from '../../lib/validation'
 import { ROLE_LABELS, ROLES, type PasswordLink, type Role, type User } from '../../types'
 import styles from './admin.module.css'
 
@@ -56,7 +62,10 @@ export default function UserFormModal({
     const others = takenEmails.filter((email) => email !== user?.email)
     const found = validateUserForm(form, others)
     setErrors(found)
-    if (hasErrors(found)) return
+    if (hasErrors(found)) {
+      focusFirstInvalid(event.currentTarget as HTMLFormElement)
+      return
+    }
 
     const department = form.department.trim() || null
     setSaving(true)

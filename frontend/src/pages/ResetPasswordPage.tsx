@@ -6,7 +6,7 @@ import Button from '../components/Button/Button'
 import Input from '../components/Input/Input'
 import Logo from '../components/Logo/Logo'
 import Notice from '../components/Notice/Notice'
-import { passwordChecks } from '../lib/validation'
+import { focusFirstInvalid, passwordChecks } from '../lib/validation'
 import styles from './auth.module.css'
 
 /**
@@ -32,7 +32,10 @@ export default function ResetPasswordPage() {
       confirm: confirm !== password ? 'The two passwords do not match.' : undefined,
     }
     setErrors(found)
-    if (found.password || found.confirm) return
+    if (found.password || found.confirm) {
+      focusFirstInvalid(event.currentTarget as HTMLFormElement)
+      return
+    }
 
     setSaving(true)
     setSubmitError('')

@@ -16,6 +16,7 @@ import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { formatMeetingDate, isoToKarachi, karachiToIso } from '../../lib/meetings'
 import {
+  focusFirstInvalid,
   hasErrors,
   validateMeetingForm,
   type FormErrors,
@@ -104,7 +105,10 @@ function MeetingFormCard({ meeting, directory, organizerId, onSaved }: MeetingFo
     const startIso = form.date && form.time ? karachiToIso(form.date, form.time) : null
     const found = validateMeetingForm(form, startIso, { organizerId, checkPast: !started })
     setErrors(found)
-    if (hasErrors(found) || !startIso) return
+    if (hasErrors(found) || !startIso) {
+      focusFirstInvalid(event.currentTarget as HTMLFormElement)
+      return
+    }
 
     const participantIds = [organizerId, ...form.participantIds.filter((id) => id !== organizerId)]
     setSaving(true)

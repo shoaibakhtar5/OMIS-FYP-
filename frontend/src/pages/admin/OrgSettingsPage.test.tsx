@@ -50,6 +50,7 @@ describe('OrgSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
 
     expect(screen.getByText('Enter the organization name.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Organization name')).toHaveFocus())
     expect(screen.getByText('Enter a number of days from 0 to 365.')).toBeInTheDocument()
     expect(
       screen.getByText('Write a consent message of at least 20 characters.'),

@@ -8,7 +8,13 @@ import Input from '../components/Input/Input'
 import Logo from '../components/Logo/Logo'
 import Notice from '../components/Notice/Notice'
 import { useCurrentUser } from '../hooks/useCurrentUser'
-import { hasErrors, validateLogin, type FormErrors, type LoginForm } from '../lib/validation'
+import {
+  focusFirstInvalid,
+  hasErrors,
+  validateLogin,
+  type FormErrors,
+  type LoginForm,
+} from '../lib/validation'
 import { landingPath } from '../routes/landing'
 import styles from './auth.module.css'
 
@@ -69,7 +75,10 @@ export default function LoginPage() {
     setSubmitError('')
     const found = validateLogin(form)
     setErrors(found)
-    if (hasErrors(found)) return
+    if (hasErrors(found)) {
+      focusFirstInvalid(event.currentTarget as HTMLFormElement)
+      return
+    }
 
     setSubmitting(true)
     try {

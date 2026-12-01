@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { logout } from '../api/auth'
 import { isRemembered } from '../api/tokens'
@@ -77,6 +77,14 @@ describe('LoginPage', () => {
     submit()
     expect(screen.getByText(/Enter a valid e-mail address/)).toBeInTheDocument()
     expect(screen.getByText(/Passwords have at least 8 characters/)).toBeInTheDocument()
+  })
+
+  it('moves the focus to the first field with an error', async () => {
+    renderApp('/login')
+    fillIn('ayesha@omis.test', 'short')
+    screen.getByRole('button', { name: 'Log in' }).focus()
+    submit()
+    await waitFor(() => expect(screen.getByLabelText('Password')).toHaveFocus())
   })
 
   it('remembers the session only when asked', async () => {

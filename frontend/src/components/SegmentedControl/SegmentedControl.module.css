@@ -14,7 +14,7 @@
 .segments {
   display: inline-flex;
   overflow: hidden;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }

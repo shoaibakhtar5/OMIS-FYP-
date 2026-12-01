@@ -11,6 +11,7 @@ import Textarea from '../../components/Textarea/Textarea'
 import { useToast } from '../../components/Toast/useToast'
 import { useAsync } from '../../hooks/useAsync'
 import {
+  focusFirstInvalid,
   hasErrors,
   validateSettings,
   type FormErrors,
@@ -65,7 +66,10 @@ function SettingsFormCard({ saved, onSaved, onCancel }: SettingsFormCardProps) {
     event.preventDefault()
     const found = validateSettings(form)
     setErrors(found)
-    if (hasErrors(found)) return
+    if (hasErrors(found)) {
+      focusFirstInvalid(event.currentTarget as HTMLFormElement)
+      return
+    }
     // UC-06 2.c: shortening retention deletes stored recordings, so ask first.
     if (Number(form.retentionDays) < saved.retentionDays) {
       setConfirming(true)

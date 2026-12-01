@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Role } from '../types'
@@ -81,4 +81,24 @@ describe('homePathForRole', () => {
       expect(homePathForRole(role)).toBe('/dashboard')
     },
   )
+})
+
+describe('AppLayout keyboard use', () => {
+  it('offers a skip link to the page content first', () => {
+    renderLayout('EMPLOYEE')
+    const skip = screen.getByRole('link', { name: 'Skip to main content' })
+    expect(skip).toHaveAttribute('href', '#main-content')
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content')
+    // It comes before every menu link in the tab order.
+    const links = screen.getAllByRole('link')
+    expect(links[0]).toBe(skip)
+  })
+
+  it('closes the slide-in menu with Escape', () => {
+    renderLayout('EMPLOYEE')
+    fireEvent.click(screen.getByRole('button', { name: /menu/i }))
+    expect(document.querySelector('div[aria-hidden="true"]')).not.toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.querySelector('div[aria-hidden="true"]')).toBeNull()
+  })
 })

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Outlet } from 'react-router'
 import type { Role } from '../types'
 import styles from './AppLayout.module.css'
@@ -20,10 +20,26 @@ interface AppLayoutProps {
 export default function AppLayout({ userName, role, onLogout, topBarExtra }: AppLayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false)
 
+  // Escape closes the slide-in menu on small screens.
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [menuOpen])
+
   return (
     <div className={styles.shell}>
+      {/* First stop for keyboard users: jump past the menu to the page. */}
+      <a href="#main-content" className={styles.skipLink}>
+        Skip to main content
+      </a>
       <Sidebar role={role} open={menuOpen} onNavigate={() => setMenuOpen(false)} />
-      {menuOpen && <div className={styles.backdrop} onClick={() => setMenuOpen(false)} />}
+      {menuOpen && (
+        <div className={styles.backdrop} aria-hidden="true" onClick={() => setMenuOpen(false)} />
+      )}
 
       <div className={styles.main}>
         <TopBar
@@ -33,7 +49,7 @@ export default function AppLayout({ userName, role, onLogout, topBarExtra }: App
           onLogout={onLogout}
           extra={topBarExtra}
         />
-        <main className={styles.content}>
+        <main id="main-content" tabIndex={-1} className={styles.content}>
           <Outlet />
         </main>
       </div>

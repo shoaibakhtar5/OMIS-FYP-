@@ -21,6 +21,15 @@ export function hasErrors(errors: object): boolean {
   return Object.values(errors).some(Boolean)
 }
 
+/**
+ * After a failed submit, moves the keyboard focus to the first field marked
+ * invalid, so keyboard and screen reader users land on the error message.
+ * Waits one tick so React has drawn the errors first.
+ */
+export function focusFirstInvalid(form: HTMLFormElement) {
+  setTimeout(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0)
+}
+
 /** The password rules shown live under the password field (SC-02). */
 export function passwordChecks(password: string) {
   return [

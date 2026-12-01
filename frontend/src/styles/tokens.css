@@ -95,17 +95,20 @@
   /* Text */
   --color-text: #1b2220;
   --color-text-muted: #66706b;
-  --color-text-subtle: #98a09b;
+  /* All text colors reach 4.5:1 on every surface (WCAG AA). */
+  --color-text-subtle: #656c69;
 
   /* Borders and focus */
   --color-border: #e3ddcf;
   --color-border-strong: #cfc8b7;
-  --color-focus-ring: #cfe3d9;
+  /* Form controls and the focus ring reach 3:1 against the page (WCAG 1.4.11). */
+  --color-border-control: #8c8b7f;
+  --color-focus-ring: #599082;
 
   /* Status colors (text on soft background) */
   --color-success: #14604f;
   --color-success-soft: #e1ede6;
-  --color-warning: #9a6400;
+  --color-warning: #946000;
   --color-warning-soft: #f8ecd0;
   --color-danger: #a63726;
   --color-danger-hover: #8a2c1e;
@@ -153,11 +156,12 @@
 
     --color-text: #edebe4;
     --color-text-muted: #a6afa9;
-    --color-text-subtle: #78827c;
+    --color-text-subtle: #8b948f;
 
     --color-border: #2a3530;
     --color-border-strong: #3a4741;
-    --color-focus-ring: rgba(108, 194, 166, 0.35);
+    --color-border-control: #6c7772;
+    --color-focus-ring: #6cc2a6;
 
     --color-success: #6cc2a6;
     --color-success-soft: rgba(108, 194, 166, 0.14);
@@ -206,11 +210,12 @@
 
   --color-text: #edebe4;
   --color-text-muted: #a6afa9;
-  --color-text-subtle: #78827c;
+  --color-text-subtle: #8b948f;
 
   --color-border: #2a3530;
   --color-border-strong: #3a4741;
-  --color-focus-ring: rgba(108, 194, 166, 0.35);
+  --color-border-control: #6c7772;
+  --color-focus-ring: #6cc2a6;
 
   --color-success: #6cc2a6;
   --color-success-soft: rgba(108, 194, 166, 0.14);
