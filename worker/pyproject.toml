@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omis-worker"
+version = "0.1.0"
+description = "OMIS AI worker (CMP-05): runs processing jobs from the job queue"
+requires-python = ">=3.11"
+dependencies = [
+    "celery[redis]>=5.4.0,<6.0.0",
+    "sqlalchemy>=2.0.30,<3.0.0",
+    "psycopg[binary]>=3.2.0,<4.0.0",
+    "pydantic>=2.7.0,<3.0.0",
+    "pydantic-settings>=2.3.0,<3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+    "ruff>=0.6.0,<1.0.0",
+]
+
+# Installing this project installs only its dependencies. The code is used from the
+# folder as the package "worker" (run from the repository root, or /app in Docker).
+[tool.setuptools]
+packages = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ruff.lint.isort]
+known-first-party = ["worker"]
