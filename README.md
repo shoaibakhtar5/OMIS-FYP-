@@ -28,10 +28,12 @@ frontend/   React + Vite + TypeScript app (Member A)
     types/        shared TypeScript types
 backend/    FastAPI API, database and AI worker (Member B)
 docs/       work packages and project notes
-.github/    pull request template
+.github/    pull request template and CI workflow (frontend checks on every pull request)
 ```
 
 ## Running the frontend
+
+Full details (mock mode, connecting to the real API, folder layout) are in [frontend/README.md](frontend/README.md).
 
 Requires Node.js 20 or newer.
 

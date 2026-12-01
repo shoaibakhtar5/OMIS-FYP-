@@ -1,0 +1,111 @@
+# OMIS frontend
+
+The web app for OMIS (Organizational Meeting Intelligence System): React, Vite and TypeScript, with React Router, CSS modules, and Vitest with React Testing Library for tests.
+
+The app runs without the backend. A built-in mock backend answers every endpoint in `backend/openapi.yaml` and applies the same role and organization rules the server will enforce.
+
+## Run it
+
+Requires Node.js 20 or newer (CI uses Node 24).
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173.
+
+| Command                           | What it does                                                                 |
+| --------------------------------- | ---------------------------------------------------------------------------- |
+| `npm run dev`                     | Dev server with hot reload                                                   |
+| `npm run lint`                    | ESLint                                                                       |
+| `npm run test`                    | All tests once (Vitest)                                                      |
+| `npm run test:watch`              | Tests in watch mode                                                          |
+| `npm run coverage`                | Tests with a coverage summary; the HTML report goes to `coverage/index.html` |
+| `npm run format` / `format:check` | Prettier                                                                     |
+| `npm run build`                   | Type-check and production build into `dist/`                                 |
+
+Every pull request runs install, format check, lint, tests with coverage, and build in GitHub Actions (`.github/workflows/ci.yml`).
+
+## Mock mode
+
+Mock mode is on by default, so no server is needed.
+
+- **Sign in:** use one of the demo accounts below. Any password of 8 or more characters works.
+
+  | E-mail              | Name        | Role              |
+  | ------------------- | ----------- | ----------------- |
+  | admin@omis.test     | Sana Malik  | Super Admin       |
+  | ceo@omis.test       | Ayesha Khan | CEO               |
+  | pm@omis.test        | Bilal Ahmed | Project Manager   |
+  | employee@omis.test  | Hamza Raza  | Employee          |
+  | hr@omis.test        | Fatima Noor | HR Manager        |
+  | marketing@omis.test | Usman Tariq | Marketing Manager |
+
+- **Wrong password:** `wrong-password` always fails, so you can try the error and lockout messages.
+- **Switching roles:** the **Dev** switcher in the top bar changes role without signing out. It appears only in mock mode.
+- **Demo data:** meetings in every status, live and uploaded recordings, transcripts in English, Urdu and mixed, and tasks in every status. The data lives in memory, so a page reload resets it.
+- **Simulated processing:** a new upload, or a live meeting that the host ends, moves one processing step forward each time its status is polled.
+- **Source:** `src/mocks/` (`handlers.ts` answers the requests; `data.ts` and `users.ts` hold the demo data).
+
+## Connect to the real API
+
+Settings are read from `.env` in the **repository root**, shared with the backend. Copy `.env.example` to `.env` and set:
+
+```bash
+VITE_API_BASE_URL=http://localhost:8000/api/v1
+VITE_USE_MOCKS=false
+```
+
+Restart `npm run dev` after changing `.env`.
+
+- **What goes to the server:** with `VITE_USE_MOCKS=false`, only the endpoint groups the backend already serves go to the real server. They are listed in `REAL_ENDPOINT_GROUPS` in `src/api/config.ts`; today that is auth, users, organization settings and the audit log (backend B-01).
+- **What stays on the mock:** every other group (meetings, recordings, tasks, dashboard, search, notifications). When a backend package is merged, add its path prefix to that list.
+- **Mixed screens:** on a mocked screen, the user signed in on the real server takes the place of the demo user with the same role.
+- **Backend not running:** the backend must allow `http://localhost:5173` in `CORS_ORIGINS`, which is the default. To start it, see `backend/README.md` (`docker compose up --build` from the repo root).
+
+How the client talks to the server (`src/api/client.ts`):
+
+- JSON requests with `Authorization: Bearer <access token>`.
+- **Tokens:**
+  - The access token (30 minutes) is kept in memory only.
+  - The refresh token (7 days) is kept in sessionStorage, or in localStorage when "Keep me signed in" is ticked.
+  - The client refreshes the access token shortly before it expires, and once more after any 401 response.
+- **Errors:** server errors arrive as `{ code, message, details? }` and become an `ApiRequestError` with the same fields. Screens choose their message by `code`.
+
+## Folder layout
+
+```
+frontend/
+  index.html
+  vite.config.ts      Vite and Vitest settings (test setup, coverage)
+  src/
+    main.tsx          entry point
+    api/              API client, endpoint list (endpoints.ts), tokens, one module per area
+    components/       shared UI: Button, Input, Modal, Table, Tabs, Charts, ProcessingStatus, ...
+    hooks/            useAsync, useCurrentUser, useTheme, useMediaCheck
+    layouts/          app shell: sidebar, top bar, menu per role (navigation.ts)
+    lib/              plain logic with unit tests: validation, task rules, processing steps, dates
+    live/             live room behind a RoomProvider interface, with a mock provider
+    mocks/            mock backend and demo data
+    pages/            one folder per area: admin, dashboard, live, meetings, record, search, tasks
+    routes/           routes, role guard (RequireRole), route table with roles per screen
+    styles/           design tokens (tokens.css) and global styles
+    test/             test helpers (renderApp)
+    types/            TypeScript types matching backend/openapi.yaml
+```
+
+A few conventions:
+
+- **Roles per screen** live in `src/routes/routeTable.ts`. `src/routes/roleAccess.test.tsx` checks every screen against the SRS permission matrix for all six roles.
+- **Colors** come only from `src/styles/tokens.css`, for both light and dark themes. Text colors meet WCAG AA contrast, and form borders and the focus ring reach 3:1.
+- **Rules** such as allowed task transitions, the two processing paths (live and upload) and form validation live in `src/lib/` or `src/types/`, not inside components, so they can be unit-tested.
+- **Tests** sit next to the code they test (`*.test.ts` / `*.test.tsx`).
+
+## Screens not built yet
+
+These routes show a placeholder page:
+
+- **Profile** (`/profile`): edit your name, department and password (EP-11).
+- **Notifications** (`/notifications`, Extended): the list of notifications.
