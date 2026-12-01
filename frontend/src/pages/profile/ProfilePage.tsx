@@ -141,7 +141,10 @@ function PasswordForm() {
       const message = err instanceof ApiRequestError && CURRENT_PASSWORD_ERRORS[err.code]
       if (message) {
         setErrors({ currentPassword: message })
-        focusFirstInvalid(formElement)
+        // Focus the field itself: after a server reply React may not have drawn
+        // the error yet, so focusFirstInvalid could find nothing to focus.
+        const field = formElement.elements.namedItem('currentPassword')
+        if (field instanceof HTMLInputElement) field.focus()
       } else {
         showToast(
           err instanceof ApiRequestError ? err.message : 'Could not change your password.',
@@ -157,6 +160,7 @@ function PasswordForm() {
     <form className={styles.form} onSubmit={handleSubmit} noValidate>
       <Input
         label="Current password"
+        name="currentPassword"
         type="password"
         value={form.currentPassword}
         error={errors.currentPassword}
