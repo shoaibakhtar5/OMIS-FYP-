@@ -1,6 +1,6 @@
 import { handleMockRequest } from '../mocks/handlers'
 import type { TokenPair } from '../types'
-import { API_BASE_URL, USE_MOCKS } from './config'
+import { API_BASE_URL, isMocked } from './config'
 import {
   buildPath,
   buildQuery,
@@ -27,7 +27,8 @@ export interface RequestOptions {
 }
 
 export interface ApiClientConfig {
-  useMocks: boolean
+  /** True or false for every request, or a per-path choice (isMocked in config.ts). */
+  useMocks: boolean | ((path: string) => boolean)
   baseUrl: string
   /** Swappable for tests. */
   fetchFn?: typeof fetch
@@ -38,16 +39,21 @@ const REFRESH_MARGIN_MS = 60_000
 
 /**
  * Creates the client every API module uses to talk to the backend.
- * - Mock mode answers from src/mocks; real mode uses fetch with JSON.
+ * - Mocked paths are answered from src/mocks; real ones use fetch with JSON.
  * - The access token is sent as a bearer token.
  * - On 401 it refreshes the tokens once (one refresh at a time) and retries.
  *   If that fails the session ends with reason "expired".
  * - A timer refreshes the tokens shortly before the access token expires.
  */
-export function createApiClient({ useMocks, baseUrl, fetchFn = fetch }: ApiClientConfig) {
+export function createApiClient({
+  useMocks: mockChoice,
+  baseUrl,
+  fetchFn = fetch,
+}: ApiClientConfig) {
   async function sendOnce<T>(path: string, options: RequestOptions, token: string | null) {
     const { method = 'GET', body } = options
-    if (useMocks) return (await handleMockRequest(method, path, body, token)) as T
+    const mocked = typeof mockChoice === 'function' ? mockChoice(path) : mockChoice
+    if (mocked) return (await handleMockRequest(method, path, body, token)) as T
 
     const isBinary = body instanceof Blob
     const headers: Record<string, string> = { Accept: 'application/json' }
@@ -136,7 +142,10 @@ export function createApiClient({ useMocks, baseUrl, fetchFn = fetch }: ApiClien
 }
 
 /** The client used by the app, configured from the env variables. */
-export const apiClient = createApiClient({ useMocks: USE_MOCKS, baseUrl: API_BASE_URL })
+export const apiClient = createApiClient({
+  useMocks: (path) => isMocked(path),
+  baseUrl: API_BASE_URL,
+})
 export const apiRequest = apiClient.request
 
 export interface CallOptions<Req> {

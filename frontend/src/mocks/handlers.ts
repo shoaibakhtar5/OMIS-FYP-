@@ -20,6 +20,7 @@ import {
   type Recording,
   type RecordingStatusResponse,
   type RegisterOrganizationRequest,
+  type Role,
   type ScheduleMeetingRequest,
   type SearchResult,
   type SearchResultType,
@@ -50,8 +51,9 @@ import type { MeetingRecord, TaskRecord } from './records'
 import { MOCK_EXTRA_USERS, MOCK_USERS, MOCK_WRONG_PASSWORD } from './users'
 
 /*
-  Fake backend used when VITE_USE_MOCKS is not "false".
-  It answers every endpoint of SRS Appendix F and copies the rules the real
+  Fake backend. With VITE_USE_MOCKS not "false" it answers everything; with
+  "false" it answers only the groups the real server does not serve yet
+  (REAL_ENDPOINT_GROUPS in api/config.ts). It answers every endpoint of SRS Appendix F and copies the rules the real
   server must enforce: tokens, organization filtering, the role-permission
   matrix (Table 15), meeting states, consent, task transitions (Table 16).
   Data lives in memory and resets on page reload.
@@ -100,9 +102,20 @@ function freshDb() {
 let db = freshDb()
 let nextId = 100
 
+/** Demo user per role that a real signed-in user stands in for (mixed mode). */
+let standInIds: Record<Role, string> = freshStandIns()
+
+function freshStandIns(): Record<Role, string> {
+  return Object.fromEntries(Object.entries(MOCK_USERS).map(([role, u]) => [role, u.id])) as Record<
+    Role,
+    string
+  >
+}
+
 /** Restores the mock data (used by tests). */
 export function resetMockData() {
   db = freshDb()
+  standInIds = freshStandIns()
 }
 
 function fail(
@@ -131,9 +144,51 @@ function tokensFor(user: User) {
 
 function userFromToken(token: string | null): User {
   const id = token?.startsWith('mock-access-') ? token.slice('mock-access-'.length) : null
-  const user = db.users.find((candidate) => candidate.id === id && candidate.status === 'ACTIVE')
+  const user = id
+    ? db.users.find((candidate) => candidate.id === id && candidate.status === 'ACTIVE')
+    : token && standInFor(token)
   if (!user) fail(401, 'UNAUTHORIZED', 'Your session has ended. Log in again.')
   return user
+}
+
+/** The claims of a real access token that the mock needs (no signature check). */
+interface RealClaims {
+  sub: string
+  org: string
+  role: Role
+}
+
+function readRealToken(token: string): RealClaims | null {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const claims = JSON.parse(atob(payload)) as Partial<RealClaims>
+    if (!claims.sub || !claims.org || !isRole(claims.role)) return null
+    return claims as RealClaims
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Mixed mode: the real server signed the user in, but this group is still
+ * mocked. The real user takes the place of the demo user with the same role:
+ * their id and organization id replace the demo ones in the mock data, so
+ * "my meetings", "my tasks" and organizer checks work for them.
+ */
+function standInFor(token: string): User | undefined {
+  const claims = readRealToken(token)
+  if (!claims) return undefined
+  const known = db.users.find((u) => u.id === claims.sub)
+  if (known) return known.status === 'ACTIVE' ? known : undefined
+
+  const standIn = db.users.find((u) => u.id === standInIds[claims.role])
+  if (!standIn) return undefined
+  const text = JSON.stringify(db)
+    .replaceAll(JSON.stringify(standIn.id), JSON.stringify(claims.sub))
+    .replaceAll(JSON.stringify(standIn.orgId), JSON.stringify(claims.org))
+  db = JSON.parse(text) as typeof db
+  standInIds[claims.role] = claims.sub
+  return db.users.find((u) => u.id === claims.sub)
 }
 
 /** Same check as the server: the role must be in the endpoint's access list. */
