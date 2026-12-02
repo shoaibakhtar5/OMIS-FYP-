@@ -17,6 +17,22 @@ def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _upload_in_progress():
+    """An upload that has started but is not complete yet."""
+    return (Recording.source == RecordingSource.UPLOAD) & Recording.incomplete
+
+
+def _not_being_uploaded(org_id: uuid.UUID):
+    """EP-17/EP-19 (docs/ISSUES.md #23): the meeting of an upload exists for users
+    only once its upload is complete. Until then the row is there (the recording
+    points to it) but every read leaves it out."""
+    return ~exists().where(
+        Recording.meeting_id == Meeting.id,
+        Recording.organization_id == org_id,
+        _upload_in_progress(),
+    )
+
+
 class MeetingRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
@@ -25,7 +41,11 @@ class MeetingRepository:
 
     def get(self, meeting_id: uuid.UUID, org_id: uuid.UUID) -> Meeting | None:
         return self._db.scalar(
-            select(Meeting).where(Meeting.id == meeting_id, Meeting.organization_id == org_id)
+            select(Meeting).where(
+                Meeting.id == meeting_id,
+                Meeting.organization_id == org_id,
+                _not_being_uploaded(org_id),
+            )
         )
 
     def participant_ids(self, meeting_id: uuid.UUID, org_id: uuid.UUID) -> list[uuid.UUID]:
@@ -56,7 +76,7 @@ class MeetingRepository:
         sees_all: the CEO sees every meeting of the organization; everyone else
         only meetings they organize or are invited to (SRS Table 15).
         """
-        stmt = select(Meeting).where(Meeting.organization_id == org_id)
+        stmt = select(Meeting).where(Meeting.organization_id == org_id, _not_being_uploaded(org_id))
         if not sees_all:
             invited = exists().where(
                 MeetingParticipant.meeting_id == Meeting.id,
@@ -121,12 +141,11 @@ class MeetingRepository:
         (FR-MM-08, FR-MM-09)."""
         if not meeting_ids:
             return {}
-        upload_in_progress = (Recording.source == RecordingSource.UPLOAD) & Recording.incomplete
         rows = self._db.scalars(
             select(Recording).where(
                 Recording.meeting_id.in_(meeting_ids),
                 Recording.organization_id == org_id,
-                ~upload_in_progress,
+                ~_upload_in_progress(),
             )
         ).all()
         return {r.meeting_id: r for r in rows}

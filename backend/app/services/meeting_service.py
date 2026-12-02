@@ -73,12 +73,14 @@ class MeetingService:
 
     # ---- participants (FR-MM-01, BR-14) ----------------------------------------
 
-    def _checked_participants(self, user: User, organizer_id: uuid.UUID, ids) -> list[uuid.UUID]:
+    def checked_participants(
+        self, user: User, organizer_id: uuid.UUID, ids, *, others_required: bool = True
+    ) -> list[uuid.UUID]:
         """Organizer first, then the others. Each must be an active user of the
         organization; a Super Admin cannot take part, because they may not read
-        meeting content (BR-07)."""
+        meeting content (BR-07). An upload may list nobody else (EP-17)."""
         others = {pid for pid in ids if pid != organizer_id}
-        if not others:
+        if not others and others_required:
             raise BadRequestError(
                 "Add at least one participant besides yourself.", code="NO_PARTICIPANTS"
             )
@@ -102,7 +104,7 @@ class MeetingService:
     def schedule(self, user: User, body: ScheduleMeetingRequest) -> MeetingResponse:
         """FR-MM-01: the scheduling user becomes the organizer and a participant."""
         self._check_future(body.scheduled_start)
-        participant_ids = self._checked_participants(user, user.id, body.participant_ids)
+        participant_ids = self.checked_participants(user, user.id, body.participant_ids)
         meeting = self._meetings.add(
             Meeting(
                 organization_id=user.organization_id,
@@ -174,7 +176,7 @@ class MeetingService:
         history: dict[str, dict] = {}
         if "participant_ids" in changes:
             before = self._meetings.participant_ids(meeting.id, org_id)
-            after = self._checked_participants(
+            after = self.checked_participants(
                 user, meeting.organizer_id, changes.pop("participant_ids")
             )
             if set(before) != set(after):

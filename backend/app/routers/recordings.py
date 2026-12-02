@@ -17,7 +17,7 @@ from app.core.security import decode_playback_token
 from app.models.tenant import User
 from app.routers.meetings import MANAGER_ROLES
 from app.schemas.recording import (
-    CreateUploadSessionRequest,
+    CreateUploadRequest,
     PlaybackUrl,
     RecordingStatusResponse,
     UploadSession,
@@ -36,19 +36,18 @@ _MEDIA_TYPES = {
 
 
 @router.post(
-    "/meetings/{meeting_id}/recordings",
+    "/uploads",
     response_model=UploadSession,
     status_code=status.HTTP_201_CREATED,
-    summary="EP-17 – Create an upload session with the consent flag (UC-10, BR-05)",
+    summary="EP-17 – Start uploading the recording of a meeting held outside OMIS (UC-10, BR-05)",
 )
-def create_upload_session(
-    meeting_id: uuid.UUID,
-    body: CreateUploadSessionRequest,
+def create_upload(
+    body: CreateUploadRequest,
     current_user: User = Depends(require_role(*MANAGER_ROLES)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> UploadSession:
-    return RecordingService(db, settings).create_upload_session(current_user, meeting_id, body)
+    return RecordingService(db, settings).create_upload(current_user, body)
 
 
 @router.put(
