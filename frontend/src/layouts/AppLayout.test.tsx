@@ -89,6 +89,11 @@ describe('AppLayout', () => {
     expect(nav.queryByRole('link', { name: 'Search' })).not.toBeInTheDocument()
     expect(nav.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
+
+  it('shows the notifications bell to organization users only', () => {
+    renderLayout('SUPER_ADMIN')
+    expect(screen.queryByRole('link', { name: /Notifications/ })).not.toBeInTheDocument()
+  })
 })
 
 describe('homePathForRole', () => {
