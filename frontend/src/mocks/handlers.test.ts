@@ -66,6 +66,24 @@ describe('mock API: scheduling and cancelling (UC-07, UC-08)', () => {
     ).rejects.toMatchObject({ code: 'NO_PARTICIPANTS' })
   })
 
+  it('refuses the Super Admin and inactive users as participants, like the server', async () => {
+    await login('pm@omis.test', 'x')
+    for (const id of ['u-admin', 'u-omar', 'u-nobody']) {
+      await expect(
+        callEndpoint(ENDPOINTS.scheduleMeeting, {
+          input: { ...base, scheduledStart: inAnHour(), participantIds: ['u-emp', id] },
+        }),
+        id,
+      ).rejects.toMatchObject({ status: 400, code: 'INVALID_PARTICIPANT' })
+    }
+    await expect(
+      callEndpoint(ENDPOINTS.updateMeeting, {
+        params: { id: 'm-5' },
+        input: { participantIds: ['u-admin'] },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_PARTICIPANT' })
+  })
+
   it('lets HR schedule a meeting (BR-15) with a join link', async () => {
     await login('hr@omis.test', 'x')
     const meeting = await callEndpoint(ENDPOINTS.scheduleMeeting, {

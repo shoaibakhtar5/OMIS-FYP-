@@ -1,4 +1,4 @@
-import { ENDPOINTS, type EndpointName } from '../api/endpoints'
+import { ENDPOINTS, matchEndpoint, type EndpointName } from '../api/endpoints'
 import { ApiRequestError } from '../api/errors'
 import {
   canTransition,
@@ -53,8 +53,8 @@ import { MOCK_EXTRA_USERS, MOCK_USERS, MOCK_WRONG_PASSWORD } from './users'
 
 /*
   Fake backend. With VITE_USE_MOCKS not "false" it answers everything; with
-  "false" it answers only the groups the real server does not serve yet
-  (REAL_ENDPOINT_GROUPS in api/config.ts). It answers every endpoint of SRS Appendix F and copies the rules the real
+  "false" it answers only the endpoints the real server does not serve yet
+  (REAL_ENDPOINTS in api/config.ts). It answers every endpoint of SRS Appendix F and copies the rules the real
   server must enforce: tokens, organization filtering, the role-permission
   matrix (Table 15), meeting states, consent, task transitions (Table 16).
   Data lives in memory and resets on page reload.
@@ -195,6 +195,26 @@ function standInFor(token: string): User | undefined {
 /** EP-11 returns the user with the organization name, for the header (UI-01). */
 function profileOf(user: User): User {
   return { ...user, organizationName: db.settings.organizationName }
+}
+
+/**
+ * Participants besides the organizer, as the B-01/B-02 server checks them:
+ * at least one (NO_PARTICIPANTS), each an active user of the organization,
+ * and never the Super Admin, who may not read meeting content
+ * (INVALID_PARTICIPANT, BR-07).
+ */
+function checkParticipants(orgUsers: User[], organizerId: string, ids: string[]): string[] {
+  const others = [...new Set(ids.filter((pid) => pid !== organizerId))]
+  if (others.length === 0) {
+    fail(400, 'NO_PARTICIPANTS', 'Add at least one participant besides yourself.')
+  }
+  for (const pid of others) {
+    const p = orgUsers.find((u) => u.id === pid)
+    if (!p || p.status !== 'ACTIVE' || p.role === 'SUPER_ADMIN') {
+      fail(400, 'INVALID_PARTICIPANT', 'Participants must be active users of your organization.')
+    }
+  }
+  return others
 }
 
 /** Same check as the server: the role must be in the endpoint's access list. */
@@ -416,22 +436,6 @@ function advance(rec: Recording) {
 }
 
 // ---------------------------------------------------------------- routing
-
-/** Finds which contract endpoint a request is for; literal paths win over {params}. */
-function matchEndpoint(method: string, path: string) {
-  let best: { name: EndpointName; params: Record<string, string>; score: number } | null = null
-  for (const [name, endpoint] of Object.entries(ENDPOINTS)) {
-    if (endpoint.method !== method) continue
-    const pattern = new RegExp('^' + endpoint.path.replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$')
-    const match = pattern.exec(path)
-    if (!match) continue
-    const score = (endpoint.path.match(/\{/g) ?? []).length
-    if (!best || score < best.score) {
-      best = { name: name as EndpointName, params: match.groups ?? {}, score }
-    }
-  }
-  return best
-}
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -707,15 +711,7 @@ export async function handleMockRequest(
       if (new Date(input.scheduledStart).getTime() < Date.now()) {
         fail(400, 'PAST_DATE', 'Choose a date and time in the future.')
       }
-      const others = input.participantIds.filter((pid) => pid !== user.id)
-      if (others.length === 0) {
-        fail(400, 'NO_PARTICIPANTS', 'Add at least one participant besides yourself.')
-      }
-      for (const pid of others) {
-        const p = orgUsers().find((u) => u.id === pid)
-        if (!p || p.status !== 'ACTIVE')
-          fail(400, 'VALIDATION', 'Participants must be active users of your organization.')
-      }
+      const others = checkParticipants(orgUsers(), user.id, input.participantIds)
       const created: MeetingRecord = {
         id: newId('m'),
         orgId: user.orgId,
@@ -783,12 +779,11 @@ export async function handleMockRequest(
       ) {
         fail(400, 'PAST_DATE', 'Choose a date and time in the future.')
       }
+      const others = changes.participantIds
+        ? checkParticipants(orgUsers(), m.organizerId, changes.participantIds)
+        : null
       Object.assign(m, changes)
-      if (changes.participantIds)
-        m.participantIds = [
-          m.organizerId,
-          ...changes.participantIds.filter((p) => p !== m.organizerId),
-        ]
+      if (others) m.participantIds = [m.organizerId, ...others]
       for (const pid of m.participantIds)
         if (pid !== user.id)
           notify(pid, 'MEETING_CHANGED', 'A meeting you are invited to was changed.', m.id)
