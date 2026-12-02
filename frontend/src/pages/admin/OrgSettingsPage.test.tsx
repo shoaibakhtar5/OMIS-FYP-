@@ -5,9 +5,10 @@ import { login, logout } from '../../api/auth'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { renderApp } from '../../test/renderApp'
 
+/** Only the CEO changes the organization settings and reads its audit log. */
 async function openAs(path: string) {
-  const admin = await login('admin@omis.test', 'password1')
-  renderApp(path, admin)
+  const ceo = await login('ceo@omis.test', 'password1')
+  renderApp(path, ceo)
 }
 
 beforeEach(async () => {

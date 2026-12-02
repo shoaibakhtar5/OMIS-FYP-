@@ -14,8 +14,8 @@ import { useToast } from '../../components/Toast/useToast'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import {
+  ORG_ROLES,
   ROLE_LABELS,
-  ROLES,
   USER_STATUS_LABELS,
   type PasswordLink,
   type User,
@@ -31,7 +31,7 @@ const STATUS_TONE: Record<UserStatus, BadgeTone> = {
   DEACTIVATED: 'neutral',
 }
 
-const ROLE_FILTER_OPTIONS = ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }))
+const ROLE_FILTER_OPTIONS = ORG_ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }))
 
 /** Which dialog is open: add/edit form, a confirmation, or a one-time password link. */
 type Dialog =
@@ -40,7 +40,10 @@ type Dialog =
   | { kind: 'link'; user: User; link: PasswordLink; isNew: boolean }
   | null
 
-/** SC-11 User management (Super Admin only). */
+/**
+ * SC-11 User management of an organization, for its CEO and HR Manager.
+ * Only the CEO manages CEO accounts; the organization keeps an active CEO.
+ */
 export default function UsersPage() {
   const { user: me } = useCurrentUser()
   const { showToast } = useToast()
@@ -133,54 +136,58 @@ export default function UsersPage() {
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (u) => (
-        <div className={styles.rowActions}>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setDialog({ kind: 'form', user: u })}
-            aria-label={`Edit ${u.name}`}
-          >
-            Edit
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void showPasswordLink(u)}
-            aria-label={`Password link for ${u.name}`}
-          >
-            Password link
-          </Button>
-          {u.id !== me?.id &&
-            (u.status !== 'DEACTIVATED' ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                className={styles.dangerText}
-                onClick={() => setDialog({ kind: 'confirm', user: u, action: 'deactivate' })}
-                aria-label={`Deactivate ${u.name}`}
-              >
-                Deactivate
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setDialog({ kind: 'confirm', user: u, action: 'reactivate' })}
-                aria-label={`Reactivate ${u.name}`}
-              >
-                Reactivate
-              </Button>
-            ))}
-        </div>
-      ),
+      render: (u) =>
+        // Only the CEO manages CEO accounts (the HR Manager sees them read-only).
+        u.role === 'CEO' && me?.role !== 'CEO' ? (
+          <span className={styles.muted}>Managed by the CEO</span>
+        ) : (
+          <div className={styles.rowActions}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setDialog({ kind: 'form', user: u })}
+              aria-label={`Edit ${u.name}`}
+            >
+              Edit
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void showPasswordLink(u)}
+              aria-label={`Password link for ${u.name}`}
+            >
+              Password link
+            </Button>
+            {u.id !== me?.id &&
+              (u.status !== 'DEACTIVATED' ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className={styles.dangerText}
+                  onClick={() => setDialog({ kind: 'confirm', user: u, action: 'deactivate' })}
+                  aria-label={`Deactivate ${u.name}`}
+                >
+                  Deactivate
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setDialog({ kind: 'confirm', user: u, action: 'reactivate' })}
+                  aria-label={`Reactivate ${u.name}`}
+                >
+                  Reactivate
+                </Button>
+              ))}
+          </div>
+        ),
     },
   ]
 
   return (
     <div className={styles.page}>
       <PageHeader
-        eyebrow="Super Admin"
+        eyebrow={me?.organizationName ?? 'Your organization'}
         title="Users"
         actions={
           <Button onClick={() => setDialog({ kind: 'form', user: null })}>+ Add user</Button>
@@ -235,11 +242,12 @@ export default function UsersPage() {
           user={dialog.user}
           takenEmails={(users ?? []).map((u) => u.email)}
           currentUserId={me.id}
+          currentUserRole={me.role}
           onClose={() => setDialog(null)}
           onSaved={(saved, link) => {
             replaceUser(saved)
             if (link && !link.emailSent) {
-              // UC-04 step 3: without e-mail the Super Admin passes the link on.
+              // UC-04 step 3: without e-mail the CEO or HR Manager passes the link on.
               setDialog({ kind: 'link', user: saved, link, isNew: true })
             } else {
               setDialog(null)

@@ -6,7 +6,7 @@ import AuditLogCard from './AuditLogCard'
 export default function AuditLogPage() {
   return (
     <div className={styles.page}>
-      <PageHeader eyebrow="Super Admin" title="Audit log" />
+      <PageHeader eyebrow="Your organization" title="Audit log" />
       <AuditLogCard defaultPeriod="30" limit={100} />
     </div>
   )

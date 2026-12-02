@@ -13,18 +13,18 @@ import {
   type FormErrors,
   type UserForm,
 } from '../../lib/validation'
-import { ROLE_LABELS, ROLES, type PasswordLink, type Role, type User } from '../../types'
+import { ORG_ROLES, ROLE_LABELS, type PasswordLink, type Role, type User } from '../../types'
 import styles from './admin.module.css'
-
-const ROLE_OPTIONS = ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] }))
 
 interface UserFormModalProps {
   /** The user to edit, or null to add a new one. */
   user: User | null
   /** E-mail addresses already in use, to catch duplicates early. */
   takenEmails: string[]
-  /** The signed-in Super Admin: they cannot change their own role. */
+  /** The signed-in user: they cannot change their own role. */
   currentUserId: string
+  /** The signed-in user's role: only the CEO gives the CEO role. */
+  currentUserRole: Role
   onClose: () => void
   /** `link` is the one-time password link of a newly invited user, else null. */
   onSaved: (user: User, link: PasswordLink | null) => void
@@ -35,11 +35,16 @@ export default function UserFormModal({
   user,
   takenEmails,
   currentUserId,
+  currentUserRole,
   onClose,
   onSaved,
 }: UserFormModalProps) {
   const isNew = user === null
   const isSelf = user?.id === currentUserId
+  // Accounts of an organization; the HR Manager cannot give the CEO role.
+  const roleOptions = ORG_ROLES.filter((role) => currentUserRole === 'CEO' || role !== 'CEO').map(
+    (role) => ({ value: role, label: ROLE_LABELS[role] }),
+  )
   const [form, setForm] = useState<UserForm>({
     name: user?.name ?? '',
     email: user?.email ?? '',
@@ -136,7 +141,7 @@ export default function UserFormModal({
         />
         <Select
           label="Role"
-          options={ROLE_OPTIONS}
+          options={roleOptions}
           placeholder="Choose a role"
           value={form.role}
           error={errors.role}
