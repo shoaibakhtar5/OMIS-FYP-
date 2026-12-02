@@ -13,13 +13,15 @@ OMIS turns meetings into transcripts, summaries, decisions, risks and tracked ac
 
 ## Two input paths (do not mix them up)
 - Live meeting: one audio track per participant. Speaker = the authenticated user. No diarization, no speaker mapping. Transcribed after the meeting ends (no live captions).
-- Upload: one mixed file, anonymous speaker labels. Diarization + manual speaker mapping apply to this path only.
+- Upload: the recording of a meeting held outside OMIS (its own "Upload recording" page and menu item for the CEO and managers). One mixed file, anonymous speaker labels. The uploader enters the meeting details; the meeting record is created when the upload completes. Diarization + manual speaker mapping apply to this path only.
 Status flow: live skips Diarizing and Awaiting Speaker Mapping.
 
 ## Roles and rules
 Roles: Super Admin, CEO, Project Manager, Employee, HR Manager, Marketing Manager.
 - Everything is multi-tenant: every query filters by organization id.
-- Super Admin manages the system but cannot read meeting content.
+- Platform model (docs/ISSUES.md #23, replaces the SRS v1.1 Super Admin): the Super Admin is the owner of the OMIS platform and belongs to no organization. An organization asks to join (EP-01); the Super Admin approves or rejects the request and can suspend or reactivate an organization (EP-43 to EP-48). Approving creates the organization's first account, a CEO. A suspended organization's users cannot sign in.
+- Super Admin never reads meeting content and has no dashboard; they see only the platform screens (organizations, platform audit log) and their profile.
+- Inside an organization, the CEO and the HR Manager manage users. Only the CEO manages CEO accounts, changes the organization settings and reads its audit log. Nobody changes their own role or status.
 - HR Manager is a manager role like Marketing Manager: schedules, hosts and reviews own meetings and reads meetings they took part in (SRS Table 15). HR's participation view is aggregated by department and never shows individuals (BR-08).
 - Only invited users can join a meeting; the host ends it; ending starts processing.
 - Transcripts are not edited after creation.
