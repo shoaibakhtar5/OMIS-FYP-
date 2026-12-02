@@ -94,10 +94,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Conflict**: Table 52 lists a participant filter for search. EP-36 has `q`, `from`, `to` and `type`, but no participant parameter.
 - **Action for Member B**: Add `participantId` to EP-36 in `openapi.yaml` when search is built (B-05). The frontend adds the filter once it is in the contract.
 
-## 20. Notification types: openapi.yaml vs `app/core/enums.py` — Open
+## 20. Notification types: openapi.yaml vs `app/core/enums.py` — Resolved
 
 - **Conflict**: `openapi.yaml` (and the frontend) name the notification types `MEETING_CHANGED`, `PROCESSING_FINISHED` and `REVIEW_WAITING`. The backend enum `NotificationType` uses `MEETING_UPDATED`, `RECORDING_PROCESSED` and `TASKS_PENDING_REVIEW` (the other three match).
 - **Action for Member B**: Use the contract's names before EP-37 is built (cheap while migration 0001 is the only one).
+- **Resolution**: `NotificationType` now uses the contract's names; migration `0002_notification_type_names` renames the PostgreSQL enum values in place. A unit test compares the enum with `openapi.yaml`.
 
 ## 21. Job queue technology (TBC-06) — Provisional: Celery with Redis
 

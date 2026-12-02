@@ -146,11 +146,12 @@ class TaskAction(StrEnum):
 
 
 class NotificationType(StrEnum):
-    """Generic notification categories (FR-NT-01, FR-NT-04)."""
+    """Generic notification categories (FR-NT-01, FR-NT-04). Names as in openapi.yaml
+    Notification.type (docs/ISSUES.md item 20; renamed in migration 0002)."""
 
     TASK_APPROVED = "TASK_APPROVED"
     MEETING_SCHEDULED = "MEETING_SCHEDULED"
-    MEETING_UPDATED = "MEETING_UPDATED"
+    MEETING_CHANGED = "MEETING_CHANGED"
     MEETING_CANCELLED = "MEETING_CANCELLED"
-    RECORDING_PROCESSED = "RECORDING_PROCESSED"
-    TASKS_PENDING_REVIEW = "TASKS_PENDING_REVIEW"
+    PROCESSING_FINISHED = "PROCESSING_FINISHED"
+    REVIEW_WAITING = "REVIEW_WAITING"
