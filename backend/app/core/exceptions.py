@@ -77,11 +77,17 @@ class NotFoundError(AppError):
 
 
 class ConflictError(AppError):
-    def __init__(self, message: str, code: str = "CONFLICT") -> None:
+    def __init__(
+        self,
+        message: str,
+        code: str = "CONFLICT",
+        details: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(
             status_code=status.HTTP_409_CONFLICT,
             code=code,
             message=message,
+            details=details,
         )
 
 

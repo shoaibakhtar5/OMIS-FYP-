@@ -43,6 +43,7 @@ class AuditAction(StrEnum):
     ROLE_CHANGED = "role_changed"
     USER_DEACTIVATED = "user_deactivated"
     USER_REACTIVATED = "user_reactivated"
+    MEETING_DELETED = "meeting_deleted"  # UC-12
     USER_UPDATED = "user_updated"
     PASSWORD_LINK_ISSUED = "password_link_issued"
     SETTINGS_CHANGED = "settings_changed"

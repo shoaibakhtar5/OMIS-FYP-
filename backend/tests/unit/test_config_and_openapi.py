@@ -1,5 +1,6 @@
 """Tests for non-development JWT_SECRET startup guard and OpenAPI contract alignment (8c, 8d)."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -41,9 +42,10 @@ def test_generated_openapi_matches_shared_contract():
     generated = app.openapi()
     prefix = "/api/v1"
 
-    # Normalize generated paths by stripping /api/v1 (excluding /health)
+    # Normalize generated paths by stripping /api/v1 (excluding /health); path
+    # parameters such as {user_id} or {meeting_id} are {id} in openapi.yaml.
     gen_versioned = {
-        path.removeprefix(prefix).replace("{user_id}", "{id}"): ops
+        re.sub(r"\{\w+_id\}", "{id}", path.removeprefix(prefix)): ops
         for path, ops in generated["paths"].items()
         if path.startswith(prefix) and path != f"{prefix}/health"
     }
