@@ -46,6 +46,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - Related documents also disagree with the Work Division: `CLAUDE.md` says "A owns `frontend/`, B owns `backend/`", and SDS Table 45 (Section 3.4.3) still uses the older split and names.
 - **Decision (Member B)**: Keep the built auth/admin backend. Member B will agree the hour rebalancing with Member A (Work Division Section 7). `CLAUDE.md` and `docs/WORK_PACKAGES.md` are not changed until that is agreed.
 - **Action**: After agreement, update `CLAUDE.md`, `docs/WORK_PACKAGES.md` and SDS Section 3.4.3 / Table 45.
+- **Update (2 December 2026)**: Member A's backend work plan (1 December 2026) hands the backend of A-02 and A-03 (EP-01 to EP-23) to Member B, and Member B accepts it. Still to agree: how the hours are rebalanced (Work Division Section 7), then the document updates above.
 
 ## 11. `transcript_segments.language` not in SDS Table 48 — Open
 - **Conflict**: The column `transcript_segments.language` (nullable `varchar(10)`) exists in the model and migration, and `TranscriptSegment.language` is required (nullable) in `backend/openapi.yaml` and `frontend/src/types/transcript.ts` (used for right-to-left display, UI-06). SDS Table 48 does not list it.
@@ -83,21 +84,23 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Current decision (Member A)**: Keep the single EP-35 call, because the contract wins. Each widget still has its own empty state.
 - **Action**: Either accept this and note it in Table 52, or split EP-35 into per-widget endpoints.
 
-## 18. Organization name in the header (UI-01) — Proposed in openapi.yaml
+## 18. Organization name in the header (UI-01) — Resolved
 
 - **Conflict**: UI-01 puts the organization name in the header of every screen. Only the Super Admin can read the organization settings (EP-12), and `User` has only `orgId`.
 - **Proposal (Member A, PR feature/screen-audit-fixes)**: `GET` and `PATCH /users/me` return a `Profile` schema, which is `User` plus `organizationName`. The frontend shows the name when it is present, and the mock sends it.
 - **Action for Member B**: Add `organization_name` to the EP-11 response (`app/routers/users.py`).
+- **Resolution**: `GET` and `PATCH /users/me` return `organizationName` (the `Profile` schema), always the caller's own organization; covered in `tests/api/test_cross_organization.py`.
 
 ## 19. Participant filter for search (SC-13) — Open
 
 - **Conflict**: Table 52 lists a participant filter for search. EP-36 has `q`, `from`, `to` and `type`, but no participant parameter.
 - **Action for Member B**: Add `participantId` to EP-36 in `openapi.yaml` when search is built (B-05). The frontend adds the filter once it is in the contract.
 
-## 20. Notification types: openapi.yaml vs `app/core/enums.py` — Open
+## 20. Notification types: openapi.yaml vs `app/core/enums.py` — Resolved
 
 - **Conflict**: `openapi.yaml` (and the frontend) name the notification types `MEETING_CHANGED`, `PROCESSING_FINISHED` and `REVIEW_WAITING`. The backend enum `NotificationType` uses `MEETING_UPDATED`, `RECORDING_PROCESSED` and `TASKS_PENDING_REVIEW` (the other three match).
 - **Action for Member B**: Use the contract's names before EP-37 is built (cheap while migration 0001 is the only one).
+- **Resolution**: `NotificationType` now uses the contract's names; migration `0002_notification_type_names` renames the PostgreSQL enum values in place. A unit test compares the enum with `openapi.yaml`.
 
 ## 21. Job queue technology (TBC-06) — Provisional: Celery with Redis
 

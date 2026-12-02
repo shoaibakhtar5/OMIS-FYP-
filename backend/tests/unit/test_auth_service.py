@@ -306,7 +306,7 @@ def test_confirm_password_reset_invalid_token_raises(db, settings):
     svc = AuthService(db, settings)
     with pytest.raises(BadRequestError) as exc_info:
         svc.confirm_password_reset(raw_token="invalid-token-xyz", new_password="New123!")
-    assert exc_info.value.code == "INVALID_TOKEN"
+    assert exc_info.value.code == "LINK_INVALID"
 
 
 # ---------------------------------------------------------------------------

@@ -164,13 +164,18 @@ def test_profile_returns_and_changes_only_own_user(client, db, settings):
     user_a, token_user_a = _create_user(db, settings, org_a.id, UserRole.EMPLOYEE)
     user_b, _ = _create_user(db, settings, org_b.id, UserRole.EMPLOYEE)
     name_b = user_b.name
+    org_b.name = "Other Org B"  # both fixtures are "Test Corp"; make them differ
+    db.flush()
 
     resp = client.get("/api/v1/users/me", headers=_auth(token_user_a))
     assert resp.status_code == 200, resp.text
     assert resp.json()["id"] == str(user_a.id)
+    # UI-01: the header shows the caller's own organization, never another one.
+    assert resp.json()["organizationName"] == org_a.name
 
     resp = client.patch("/api/v1/users/me", json={"name": "Renamed A"}, headers=_auth(token_user_a))
     assert resp.status_code == 200, resp.text
+    assert resp.json()["organizationName"] == org_a.name
     db.refresh(user_b)
     assert user_b.name == name_b
 

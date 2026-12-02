@@ -11,7 +11,8 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.enums import UserRole
 from app.models.tenant import User
-from app.schemas.auth import PasswordLink, UserResponse
+from app.repositories.organization_repository import OrganizationRepository
+from app.schemas.auth import PasswordLink, ProfileResponse, UserResponse
 from app.schemas.common import Paginated
 from app.schemas.user import (
     CreateUserRequest,
@@ -104,8 +105,6 @@ def create_user(
     email_sent = False
     email_svc = EmailService(settings)
     if settings.is_email_configured:
-        from app.repositories.organization_repository import OrganizationRepository
-
         org_repo = OrganizationRepository(db)
         org = org_repo.get_by_id(current_user.organization_id)
         org_name = org.name if org else "OMIS"
@@ -144,26 +143,41 @@ def user_directory(
     ]
 
 
+def _profile_response(user: User, db: Session) -> ProfileResponse:
+    """The user plus their own organization's name (UI-01). The organization is
+    taken from the signed-in user, never from the request (DD-05)."""
+    org = OrganizationRepository(db).get_by_id(user.organization_id)
+    return ProfileResponse.model_validate(
+        {
+            **_user_to_response(user).model_dump(),
+            "organization_name": org.name if org else "",
+        }
+    )
+
+
 @router.get(
     "/me",
-    response_model=UserResponse,
-    summary="EP-11 – Get own profile (FR-UM-14)",
+    response_model=ProfileResponse,
+    summary="EP-11 – Get own profile (FR-UM-14, UI-01)",
 )
-def get_profile(current_user: User = Depends(require_auth())) -> UserResponse:
-    return _user_to_response(current_user)
+def get_profile(
+    current_user: User = Depends(require_auth()),
+    db: Session = Depends(get_db),
+) -> ProfileResponse:
+    return _profile_response(current_user, db)
 
 
 @router.patch(
     "/me",
-    response_model=UserResponse,
-    summary="EP-11 – Update own profile (FR-UM-14)",
+    response_model=ProfileResponse,
+    summary="EP-11 – Update own profile (FR-UM-14, UI-01)",
 )
 def update_profile(
     body: UpdateProfileRequest,
     current_user: User = Depends(require_auth()),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
-) -> UserResponse:
+) -> ProfileResponse:
     svc = UserService(db, settings)
     updated = svc.update_profile(
         user=current_user,
@@ -172,7 +186,7 @@ def update_profile(
         current_password=body.current_password,
         new_password=body.new_password,
     )
-    return _user_to_response(updated)
+    return _profile_response(updated, db)
 
 
 @router.patch(
