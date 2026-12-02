@@ -1,4 +1,10 @@
-"""User management service (UC-04/05, FR-UM-07 to FR-UM-14)."""
+"""User management service (UC-04/05, FR-UM-07 to FR-UM-14).
+
+docs/ISSUES.md #23: the CEO and the HR Manager manage the users of their own
+organization. Only the CEO creates or changes CEO accounts (CEO_ONLY), and nobody
+changes their own role or status (OWN_ACCOUNT), so an organization always keeps an
+active CEO.
+"""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -19,6 +25,11 @@ from app.repositories.audit_event_repository import AuditEventRepository
 from app.repositories.auth_token_repository import AuthTokenRepository
 from app.repositories.organization_repository import OrganizationRepository
 from app.repositories.user_repository import UserRepository
+
+
+def _require_ceo_for(actor: User, role: UserRole) -> None:
+    if role == UserRole.CEO and actor.role != UserRole.CEO:
+        raise ForbiddenError("Only the CEO can manage CEO accounts.", code="CEO_ONLY")
 
 
 class UserService:
@@ -53,6 +64,7 @@ class UserService:
         department: str | None,
     ) -> tuple[User, str, datetime]:
         """Returns (user, raw_invitation_token, token_expires_at)."""
+        _require_ceo_for(actor, role)
         existing = self._users.get_by_email(email)
         if existing:
             raise ConflictError(
@@ -101,27 +113,13 @@ class UserService:
         status: UserStatus | None,
     ) -> User:
         target = self._require_user(target_id, actor.organization_id)
-
-        # BR-14: cannot deactivate the last active Super Admin
-        if status == UserStatus.DEACTIVATED and target.role == UserRole.SUPER_ADMIN:
-            count = self._users.count_active_super_admins(actor.organization_id)
-            if count <= 1:
-                raise ForbiddenError(
-                    "Cannot deactivate the last active Super Admin.", code="LAST_SUPER_ADMIN"
-                )
-
-        # BR-14: cannot change the role of the last active Super Admin
-        if (
-            role is not None
-            and role != UserRole.SUPER_ADMIN
-            and target.role == UserRole.SUPER_ADMIN
-        ):
-            count = self._users.count_active_super_admins(actor.organization_id)
-            if count <= 1:
-                raise ForbiddenError(
-                    "Cannot change the role of the last active Super Admin.",
-                    code="LAST_SUPER_ADMIN",
-                )
+        changes_role = role is not None and role != target.role
+        changes_status = status is not None and status != target.status
+        if target.id == actor.id and (changes_role or changes_status):
+            raise BadRequestError("You cannot change your own role or status.", code="OWN_ACCOUNT")
+        _require_ceo_for(actor, target.role)
+        if role is not None:
+            _require_ceo_for(actor, role)
 
         old_role = target.role
         old_status = target.status
@@ -169,6 +167,7 @@ class UserService:
     ) -> tuple[str, datetime]:
         """Generate a fresh invitation/reset token for a user. Returns (raw_token, expires_at)."""
         target = self._require_user(target_id, actor.organization_id)
+        _require_ceo_for(actor, target.role)
         # Revoke any existing invitation tokens
         self._tokens.revoke_all_for_user(target.id, actor.organization_id, TokenPurpose.INVITATION)
         raw_token = generate_opaque_token()

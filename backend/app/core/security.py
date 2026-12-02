@@ -57,18 +57,19 @@ def hash_token(raw_token: str) -> str:
 def create_access_token(
     *,
     user_id: uuid.UUID,
-    organization_id: uuid.UUID,
+    organization_id: uuid.UUID | None,
     role: str,
     session_id: uuid.UUID,
     settings: Settings,
     now: datetime | None = None,
 ) -> str:
-    """Create a short-lived signed JWT access token (NFR-SEC-03, NFR-SEC-14)."""
+    """Create a short-lived signed JWT access token (NFR-SEC-03, NFR-SEC-14).
+    "org" is null for the platform Super Admin (docs/ISSUES.md #23)."""
     issued_at = now or datetime.now(UTC)
     expires_at = issued_at + timedelta(minutes=settings.access_token_minutes)
     payload: dict[str, Any] = {
         "sub": str(user_id),
-        "org": str(organization_id),
+        "org": str(organization_id) if organization_id else None,
         "role": role,
         "sid": str(session_id),
         "type": "access",
@@ -85,8 +86,12 @@ def decode_access_token(token: str, settings: Settings) -> dict[str, Any]:
         token,
         settings.jwt_secret,
         algorithms=[settings.jwt_algorithm],
-        options={"require": ["sub", "org", "role", "sid", "exp", "iat", "type"]},
+        options={"require": ["sub", "role", "sid", "exp", "iat", "type"]},
     )
+    # "org" must be there but may be null (the platform Super Admin); PyJWT's
+    # "require" treats a null claim as missing, so it is checked here.
+    if "org" not in payload:
+        raise jwt.MissingRequiredClaimError("org")
     if payload.get("type") != "access":
         raise jwt.InvalidTokenError("Invalid token type")
     return payload

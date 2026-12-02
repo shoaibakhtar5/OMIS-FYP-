@@ -16,7 +16,7 @@ from app.schemas.common import CamelModel
 
 
 class CreateUserRequest(CamelModel):
-    """Super Admin invites a new user to the organization."""
+    """The CEO or HR Manager invites a new user to the organization."""
 
     name: str = Field(min_length=1, max_length=120)
     email: EmailStr
@@ -51,12 +51,20 @@ class CreateUserResponse(CamelModel):
 
 
 class UpdateUserRequest(CamelModel):
-    """Super Admin changes role, status, name, or department."""
+    """The CEO or HR Manager changes role, status, name, or department."""
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
     role: UserRole | None = None
     department: str | None = Field(default=None, max_length=100)
     status: UserStatus | None = None
+
+    @field_validator("role")
+    @classmethod
+    def _not_super_admin(cls, v: UserRole | None) -> UserRole | None:
+        """Accounts of an organization never get the platform role (docs/ISSUES.md #23)."""
+        if v == UserRole.SUPER_ADMIN:
+            raise ValueError("Choose a role of the organization.")
+        return v
 
     @field_validator("status")
     @classmethod

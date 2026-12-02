@@ -1,4 +1,6 @@
-"""API tests for auth endpoints EP-01 to EP-06 (HTTP-level via TestClient).
+"""API tests for auth endpoints EP-02 to EP-06 (HTTP-level via TestClient).
+
+EP-01 (access requests) is tested in test_platform_endpoints.py.
 
 Tests verify status codes, response shapes, and security behaviours.
 """
@@ -17,64 +19,8 @@ BASE = "/api/v1/auth"
 # ---------------------------------------------------------------------------
 
 
-def _register_payload(suffix: str = "") -> dict:
-    suffix = suffix or uuid.uuid4().hex[:6]
-    return {
-        "organizationName": "Test Corp",
-        "name": "Alice Admin",
-        "email": f"alice-{suffix}@testcorp.com",
-        "password": "Admin1234!",
-    }
-
-
-def _login_payload(email: str, password: str = "Admin1234!") -> dict:
+def _login_payload(email: str, password: str = "Admin123!") -> dict:
     return {"email": email, "password": password}
-
-
-# ---------------------------------------------------------------------------
-# EP-01: POST /api/v1/auth/register-organization
-# ---------------------------------------------------------------------------
-
-
-def test_register_organization_201(client):
-    payload = _register_payload()
-    resp = client.post(f"{BASE}/register-organization", json=payload)
-    assert resp.status_code == 201, resp.text
-    data = resp.json()
-    assert "accessToken" in data
-    assert "refreshToken" in data
-    assert data["expiresIn"] > 0
-    me_resp = client.get(
-        "/api/v1/users/me",
-        headers={"Authorization": f"Bearer {data['accessToken']}"},
-    )
-    assert me_resp.status_code == 200
-    assert me_resp.json()["role"] == "SUPER_ADMIN"
-
-
-def test_register_duplicate_email_409(client):
-    payload = _register_payload()
-    client.post(f"{BASE}/register-organization", json=payload)
-    resp = client.post(f"{BASE}/register-organization", json=payload)
-    assert resp.status_code == 409
-    assert resp.json()["code"] == "EMAIL_TAKEN"
-
-
-def test_register_invalid_email_422(client):
-    payload = _register_payload()
-    payload["email"] = "not-an-email"
-    resp = client.post(f"{BASE}/register-organization", json=payload)
-    assert resp.status_code == 422
-    body = resp.json()
-    assert body["code"] == "VALIDATION_ERROR"
-    assert "errors" in body["details"]
-
-
-def test_register_weak_password_422(client):
-    payload = _register_payload()
-    payload["password"] = "tooweak"
-    resp = client.post(f"{BASE}/register-organization", json=payload)
-    assert resp.status_code == 422
 
 
 # ---------------------------------------------------------------------------
@@ -82,23 +28,14 @@ def test_register_weak_password_422(client):
 # ---------------------------------------------------------------------------
 
 
-def _register_and_get_email(client) -> str:
-    suffix = uuid.uuid4().hex[:6]
-    email = f"user-{suffix}@testcorp.com"
-    client.post(
-        f"{BASE}/register-organization",
-        json={
-            "organizationName": "LoginCorp",
-            "name": "Login User",
-            "email": email,
-            "password": "Admin1234!",
-        },
-    )
-    return email
+def _existing_user_email(db, settings) -> str:
+    """A CEO of an active organization; password Admin123! (tests/conftest.py)."""
+    _org, ceo, _access, _refresh = _create_org_and_admin(db, settings)
+    return ceo.email
 
 
-def test_login_200(client):
-    email = _register_and_get_email(client)
+def test_login_200(client, db, settings):
+    email = _existing_user_email(db, settings)
     resp = client.post(f"{BASE}/login", json=_login_payload(email))
     assert resp.status_code == 200, resp.text
     data = resp.json()
@@ -107,15 +44,15 @@ def test_login_200(client):
     assert "expiresIn" in data
 
 
-def test_login_wrong_password_401(client):
-    email = _register_and_get_email(client)
+def test_login_wrong_password_401(client, db, settings):
+    email = _existing_user_email(db, settings)
     resp = client.post(f"{BASE}/login", json=_login_payload(email, "WrongPass999"))
     assert resp.status_code == 401
     assert resp.json()["code"] == "INVALID_CREDENTIALS"
 
 
-def test_login_account_locked_423(client, settings):
-    email = _register_and_get_email(client)
+def test_login_account_locked_423(client, settings, db):
+    email = _existing_user_email(db, settings)
     # Fail 5 times to lock the account
     for _ in range(settings.login_max_failed_attempts):
         client.post(f"{BASE}/login", json=_login_payload(email, "Wrong1234!"))
@@ -155,15 +92,15 @@ def test_login_deactivated_user_wrong_password_gets_invalid_credentials(client, 
 # ---------------------------------------------------------------------------
 
 
-def _login_and_get_tokens(client) -> tuple[str, str]:
-    email = _register_and_get_email(client)
+def _login_and_get_tokens(client, db, settings) -> tuple[str, str]:
+    email = _existing_user_email(db, settings)
     resp = client.post(f"{BASE}/login", json=_login_payload(email))
     data = resp.json()
     return data["accessToken"], data["refreshToken"]
 
 
-def test_refresh_200(client):
-    _access, refresh = _login_and_get_tokens(client)
+def test_refresh_200(client, db, settings):
+    _access, refresh = _login_and_get_tokens(client, db, settings)
     resp = client.post(f"{BASE}/refresh", json={"refreshToken": refresh})
     assert resp.status_code == 200, resp.text
     data = resp.json()
@@ -176,8 +113,8 @@ def test_refresh_invalid_token_401(client):
     assert resp.status_code == 401
 
 
-def test_refresh_already_used_token_401(client):
-    _access, refresh = _login_and_get_tokens(client)
+def test_refresh_already_used_token_401(client, db, settings):
+    _access, refresh = _login_and_get_tokens(client, db, settings)
     # First use
     client.post(f"{BASE}/refresh", json={"refreshToken": refresh})
     # Second use with same token (should be detected as reuse)
@@ -190,8 +127,8 @@ def test_refresh_already_used_token_401(client):
 # ---------------------------------------------------------------------------
 
 
-def test_logout_204(client):
-    access, refresh = _login_and_get_tokens(client)
+def test_logout_204(client, db, settings):
+    access, refresh = _login_and_get_tokens(client, db, settings)
     resp = client.post(
         f"{BASE}/logout",
         json={"refreshToken": refresh},
@@ -200,8 +137,8 @@ def test_logout_204(client):
     assert resp.status_code == 204
 
 
-def test_logout_revokes_refresh_token(client):
-    access, refresh = _login_and_get_tokens(client)
+def test_logout_revokes_refresh_token(client, db, settings):
+    access, refresh = _login_and_get_tokens(client, db, settings)
     client.post(
         f"{BASE}/logout",
         json={"refreshToken": refresh},
@@ -221,8 +158,8 @@ def test_logout_requires_auth(client):
 # ---------------------------------------------------------------------------
 
 
-def test_password_reset_request_always_204_known_email(client):
-    email = _register_and_get_email(client)
+def test_password_reset_request_always_204_known_email(client, db, settings):
+    email = _existing_user_email(db, settings)
     resp = client.post(f"{BASE}/password-reset/request", json={"email": email})
     assert resp.status_code == 204
 

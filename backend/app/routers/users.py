@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.authorization import require_auth, require_super_admin
+from app.core.authorization import require_auth, require_role
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.enums import UserRole
@@ -26,12 +26,16 @@ from app.services.user_service import UserService
 
 router = APIRouter(prefix="/users", tags=["EP-07 to EP-11 – Users"])
 
+# docs/ISSUES.md #23: inside an organization the CEO and the HR Manager manage
+# users (EP-07 to EP-09); the platform Super Admin does not.
+USER_ADMIN_ROLES = (UserRole.CEO, UserRole.HR_MANAGER)
+
 MANAGER_ROLES_FOR_DIRECTORY = frozenset(
     {UserRole.CEO, UserRole.PROJECT_MANAGER, UserRole.HR_MANAGER, UserRole.MARKETING_MANAGER}
 )
 
 
-def _user_to_response(user: User) -> UserResponse:
+def user_to_response(user: User) -> UserResponse:
     return UserResponse.model_validate(
         {
             "id": user.id,
@@ -47,7 +51,7 @@ def _user_to_response(user: User) -> UserResponse:
     )
 
 
-def _build_password_link(
+def build_password_link(
     raw_token: str,
     expires_at: datetime,
     *,
@@ -66,7 +70,7 @@ def _build_password_link(
 def list_users(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200, alias="pageSize"),
-    current_user: User = Depends(require_super_admin()),
+    current_user: User = Depends(require_role(*USER_ADMIN_ROLES)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> Paginated[UserResponse]:
@@ -75,7 +79,7 @@ def list_users(
         org_id=current_user.organization_id, page=page, page_size=page_size
     )
     return Paginated(
-        items=[_user_to_response(u) for u in users],
+        items=[user_to_response(u) for u in users],
         total=total,
         page=page,
         page_size=page_size,
@@ -90,7 +94,7 @@ def list_users(
 )
 def create_user(
     body: CreateUserRequest,
-    current_user: User = Depends(require_super_admin()),
+    current_user: User = Depends(require_role(*USER_ADMIN_ROLES)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> CreateUserResponse:
@@ -116,10 +120,10 @@ def create_user(
             link=link,
         )
         email_sent = True
-    password_link = _build_password_link(
+    password_link = build_password_link(
         raw_token, expires_at, settings=settings, email_sent=email_sent
     )
-    return CreateUserResponse(user=_user_to_response(new_user), password_link=password_link)
+    return CreateUserResponse(user=user_to_response(new_user), password_link=password_link)
 
 
 @router.get(
@@ -146,11 +150,13 @@ def user_directory(
 def _profile_response(user: User, db: Session) -> ProfileResponse:
     """The user plus their own organization's name (UI-01). The organization is
     taken from the signed-in user, never from the request (DD-05)."""
-    org = OrganizationRepository(db).get_by_id(user.organization_id)
+    org = (
+        OrganizationRepository(db).get_by_id(user.organization_id) if user.organization_id else None
+    )
     return ProfileResponse.model_validate(
         {
-            **_user_to_response(user).model_dump(),
-            "organization_name": org.name if org else "",
+            **user_to_response(user).model_dump(),
+            "organization_name": org.name if org else None,
         }
     )
 
@@ -197,7 +203,7 @@ def update_profile(
 def update_user(
     user_id: uuid.UUID,
     body: UpdateUserRequest,
-    current_user: User = Depends(require_super_admin()),
+    current_user: User = Depends(require_role(*USER_ADMIN_ROLES)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> UserResponse:
@@ -210,7 +216,7 @@ def update_user(
         department=body.department,
         status=body.status,
     )
-    return _user_to_response(updated)
+    return user_to_response(updated)
 
 
 @router.post(
@@ -220,7 +226,7 @@ def update_user(
 )
 def issue_password_link(
     user_id: uuid.UUID,
-    current_user: User = Depends(require_super_admin()),
+    current_user: User = Depends(require_role(*USER_ADMIN_ROLES)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> PasswordLink:
@@ -238,4 +244,4 @@ def issue_password_link(
                 to=target.email, name=target.name, org_name="OMIS", link=link
             )
             email_sent = True
-    return _build_password_link(raw_token, expires_at, settings=settings, email_sent=email_sent)
+    return build_password_link(raw_token, expires_at, settings=settings, email_sent=email_sent)

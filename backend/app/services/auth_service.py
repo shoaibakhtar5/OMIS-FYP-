@@ -1,6 +1,7 @@
-"""Auth service: register org, login with lockout, token issuance, refresh, logout, password reset.
+"""Auth service: login with lockout, token issuance, refresh, logout, password reset.
 
-References: UC-01 to UC-06, FR-UM-01 to FR-UM-06, NFR-SEC-02/03/10/14, BR-07, DBR-07.
+References: UC-02 to UC-06, FR-UM-02 to FR-UM-06, NFR-SEC-02/03/10/14, BR-07, DBR-07.
+EP-01 (access requests) is in platform_service.py (docs/ISSUES.md #23).
 """
 
 import uuid
@@ -8,13 +9,13 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.core.authorization import ensure_organization_active
 from app.core.config import Settings
-from app.core.enums import AuditAction, TokenPurpose, UserRole, UserStatus
+from app.core.enums import AuditAction, TokenPurpose, UserStatus
 from app.core.exceptions import (
     AccountLockedError,
     AuthenticationError,
     BadRequestError,
-    ConflictError,
     ForbiddenError,
 )
 from app.core.logging import get_logger
@@ -25,10 +26,9 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
-from app.models.tenant import Organization, User
+from app.models.tenant import User
 from app.repositories.audit_event_repository import AuditEventRepository
 from app.repositories.auth_token_repository import AuthTokenRepository
-from app.repositories.organization_repository import OrganizationRepository
 from app.repositories.user_repository import UserRepository
 
 logger = get_logger(__name__)
@@ -41,7 +41,6 @@ LINK_INVALID_MESSAGE = (
 
 def _build_token_pair(
     user: User,
-    org: Organization,
     settings: Settings,
     db: Session,
 ) -> tuple[str, str, int, uuid.UUID]:
@@ -79,56 +78,7 @@ class AuthService:
         self._settings = settings
         self._users = UserRepository(db)
         self._tokens = AuthTokenRepository(db)
-        self._orgs = OrganizationRepository(db)
         self._audit = AuditEventRepository(db)
-
-    # ---- EP-01: register organization (UC-01, FR-UM-01) -------------------
-
-    def register_organization(
-        self,
-        *,
-        org_name: str,
-        admin_name: str,
-        admin_email: str,
-        admin_password: str,
-    ) -> tuple[User, Organization, str, str, int]:
-        """Create tenant org + Super Admin. Returns (user, org, access_token, refresh_token, expires_in)."""
-        existing = self._users.get_by_email(admin_email)
-        if existing:
-            raise ConflictError(
-                "An account with this email address already exists.", code="EMAIL_TAKEN"
-            )
-        org = self._orgs.create(name=org_name)
-        admin = self._users.create(
-            org_id=org.id,
-            name=admin_name,
-            email=admin_email,
-            role=UserRole.SUPER_ADMIN,
-            status=UserStatus.ACTIVE,
-            password_hash=hash_password(admin_password),
-        )
-        self._audit.append(
-            org_id=org.id,
-            actor_id=admin.id,
-            action=AuditAction.ORGANIZATION_CREATED,
-            object_type="organization",
-            object_id=str(org.id),
-            object_label=org_name,
-        )
-        self._audit.append(
-            org_id=org.id,
-            actor_id=admin.id,
-            action=AuditAction.USER_INVITED,
-            object_type="user",
-            object_id=str(admin.id),
-            object_label=admin_name,
-            details={"role": UserRole.SUPER_ADMIN},
-        )
-        access_token, raw_refresh, expires_in, _ = _build_token_pair(
-            admin, org, self._settings, self._db
-        )
-        self._db.commit()
-        return admin, org, access_token, raw_refresh, expires_in
 
     # ---- EP-02: login (UC-02, FR-UM-02/03/04, NFR-SEC-10) -----------------
 
@@ -196,10 +146,10 @@ class AuthService:
 
         if user.status == UserStatus.DEACTIVATED:
             raise ForbiddenError("Your account has been deactivated.", code="ACCOUNT_INACTIVE")
+        ensure_organization_active(self._db, user)
 
         # Successful login
         self._users.update(user, failed_login_count=0, locked_until=None, last_login_at=now)
-        org = self._orgs.get_by_id(user.organization_id)
         self._audit.append(
             org_id=user.organization_id,
             actor_id=user.id,
@@ -208,9 +158,7 @@ class AuthService:
             object_id=str(user.id),
             object_label=user.name,
         )
-        access_token, raw_refresh, expires_in, _ = _build_token_pair(
-            user, org, self._settings, self._db
-        )
+        access_token, raw_refresh, expires_in, _ = _build_token_pair(user, self._settings, self._db)
         self._db.commit()
         return user, access_token, raw_refresh, expires_in
 
@@ -249,6 +197,9 @@ class AuthService:
         user = self._users.get_by_id_unscoped(token_row.user_id)
         if user is None or user.status == UserStatus.DEACTIVATED:
             raise AuthenticationError("User account not found or deactivated.")
+        # A suspended organization's refresh tokens stop working (EP-46). Like the
+        # check above, this raises before anything is committed.
+        ensure_organization_active(self._db, user)
 
         # Issue fresh pair with same session_id and preserve last_used_at (NFR-SEC-14:
         # token refresh must NOT reset the inactivity clock; only real requests do).

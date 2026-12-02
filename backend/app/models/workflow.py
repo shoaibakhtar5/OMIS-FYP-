@@ -190,20 +190,21 @@ class AuditEvent(Base):
 
     __tablename__ = "audit_events"
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["actor_id", "organization_id"],
-            ["users.id", "users.organization_id"],
-            ondelete="SET NULL",
-            name="fk_audit_events_actor_org",
-        ),
         Index("ix_audit_events_org_created_desc", "organization_id", desc("created_at")),
+        Index("ix_audit_events_created_desc", desc("created_at")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    organization_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    # The organization the event concerns; null only for the platform Super Admin's
+    # own events, such as their login (docs/ISSUES.md #23).
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
     )
-    actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    # Not tied to the event's organization: the platform Super Admin acts on
+    # organizations they do not belong to (EP-44 to EP-47).
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     action: Mapped[str] = mapped_column(String(80), nullable=False)
     object_type: Mapped[str] = mapped_column(String(80), nullable=False)
     object_id: Mapped[str | None] = mapped_column(String(120), nullable=True)

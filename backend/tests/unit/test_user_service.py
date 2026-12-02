@@ -1,4 +1,4 @@
-"""Unit tests for UserService (UC-04/05, FR-UM-07 to FR-UM-14, BR-14, DBR-02)."""
+"""Unit tests for UserService (UC-04/05, FR-UM-07 to FR-UM-14, DBR-02, docs/ISSUES.md #23)."""
 
 import uuid
 
@@ -103,36 +103,46 @@ def test_update_user_role(db, settings):
     assert updated.role == UserRole.CEO
 
 
-def test_update_user_deactivate_last_super_admin_raises_forbidden(db, settings):
-    """BR-14: Cannot deactivate the last active Super Admin."""
-    _org, admin, _at, _rt = _create_org_and_admin(db, settings)
-    svc = UserService(db, settings)
-    with pytest.raises(ForbiddenError) as exc_info:
-        svc.update_user(
-            actor=admin,
-            target_id=admin.id,
-            name=None,
-            role=None,
-            department=None,
-            status=UserStatus.DEACTIVATED,
-        )
-    assert exc_info.value.code == "LAST_SUPER_ADMIN"
+def _update(svc, actor, target_id, *, role=None, status=None, department=None):
+    return svc.update_user(
+        actor=actor, target_id=target_id, name=None, role=role, department=department, status=status
+    )
 
 
-def test_update_user_change_role_of_last_super_admin_raises_forbidden(db, settings):
-    """BR-14: Cannot demote the last active Super Admin."""
-    _org, admin, _at, _rt = _create_org_and_admin(db, settings)
+def test_nobody_changes_their_own_role_or_status(db, settings):
+    """docs/ISSUES.md #23: so an organization always keeps an active CEO."""
+    _org, ceo, _at, _rt = _create_org_and_admin(db, settings)
     svc = UserService(db, settings)
+    for change in ({"status": UserStatus.DEACTIVATED}, {"role": UserRole.EMPLOYEE}):
+        with pytest.raises(BadRequestError) as exc_info:
+            _update(svc, ceo, ceo.id, **change)
+        assert exc_info.value.code == "OWN_ACCOUNT"
+
+
+def test_hr_manages_users_but_not_ceo_accounts(db, settings):
+    org, ceo, _at, _rt = _create_org_and_admin(db, settings)
+    hr, _ = _create_user(db, settings, org.id, UserRole.HR_MANAGER)
+    employee, _ = _create_user(db, settings, org.id, UserRole.EMPLOYEE)
+    svc = UserService(db, settings)
+
+    assert _update(svc, hr, employee.id, role=UserRole.MARKETING_MANAGER).role == (
+        UserRole.MARKETING_MANAGER
+    )
+    for target_id, change in (
+        (ceo.id, {"status": UserStatus.DEACTIVATED}),
+        (employee.id, {"role": UserRole.CEO}),
+    ):
+        with pytest.raises(ForbiddenError) as exc_info:
+            _update(svc, hr, target_id, **change)
+        assert exc_info.value.code == "CEO_ONLY"
     with pytest.raises(ForbiddenError) as exc_info:
-        svc.update_user(
-            actor=admin,
-            target_id=admin.id,
-            name=None,
-            role=UserRole.EMPLOYEE,  # demotion
-            department=None,
-            status=None,
+        svc.create_user(
+            actor=hr, name="New CEO", email="ceo2@x.org", role=UserRole.CEO, department=None
         )
-    assert exc_info.value.code == "LAST_SUPER_ADMIN"
+    assert exc_info.value.code == "CEO_ONLY"
+    with pytest.raises(ForbiddenError) as exc_info:
+        svc.issue_password_link(actor=hr, target_id=ceo.id)
+    assert exc_info.value.code == "CEO_ONLY"
 
 
 # ---------------------------------------------------------------------------
