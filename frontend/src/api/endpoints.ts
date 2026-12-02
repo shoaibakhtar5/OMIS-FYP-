@@ -13,7 +13,7 @@ import {
   type CreateUploadRequest,
   type CreateUserRequest,
   type CreateUserResponse,
-  type Dashboard,
+  type DashboardPart,
   type DashboardQuery,
   type DirectoryEntry,
   type EditTaskRequest,
@@ -446,12 +446,12 @@ export const ENDPOINTS = {
   }),
 
   // ---- Dashboard, search, notifications (EP-35 to EP-37)
-  getDashboard: endpoint<DashboardQuery, Dashboard>({
+  getDashboard: endpoint<DashboardQuery, DashboardPart>({
     ep: 'EP-35',
     method: 'GET',
     path: '/dashboard',
     access: MEETING_ROLES,
-    rule: "The dashboard of the caller's role (Table 17).",
+    rule: "The caller's role dashboard (Table 17); with `widget`, only that widget (FR-DB-07).",
   }),
   search: endpoint<SearchQuery, SearchResult[]>({
     ep: 'EP-36',

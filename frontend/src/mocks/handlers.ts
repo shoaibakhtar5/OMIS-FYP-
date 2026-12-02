@@ -65,7 +65,11 @@ import { MOCK_EXTRA_USERS, MOCK_ORG_ID, MOCK_USERS, MOCK_WRONG_PASSWORD } from '
 */
 
 /** Artificial delay so loading states are visible. Tests set it to 0. */
-export const mockSettings = { delayMs: 300 }
+export const mockSettings = {
+  delayMs: 300,
+  /** Dashboard widgets that fail on purpose, to try the error state (FR-DB-07). */
+  failWidgets: [] as string[],
+}
 
 const LOCK_AFTER_FAILURES = 5
 const LOCK_MINUTES = 15
@@ -1537,19 +1541,40 @@ export async function handleMockRequest(
     }
 
     // ---- Dashboard, search, notifications
-    case 'getDashboard':
-      return buildDashboard(user, {
-        users: orgUsers(),
-        meetings: db.meetings.filter((m) => m.orgId === user.orgId),
-        recordings: db.recordings,
-        tasks: db.tasks.filter((t) => t.orgId === user.orgId).map(taskView),
-        analyses: db.analyses,
-        attendance: db.attendance,
-        transcripts: db.transcripts,
-        canView: (m) => canView(user, m),
-        canReview: (m) => canReview(user, m),
-        meetingView,
-      })
+    case 'getDashboard': {
+      const days = Number(query.get('days') ?? 30)
+      if (![7, 30, 90].includes(days)) fail(400, 'VALIDATION', 'Choose 7, 30 or 90 days.')
+      const dashboard = buildDashboard(
+        user,
+        {
+          users: orgUsers(),
+          meetings: db.meetings.filter((m) => m.orgId === user.orgId),
+          recordings: db.recordings,
+          tasks: db.tasks.filter((t) => t.orgId === user.orgId).map(taskView),
+          analyses: db.analyses,
+          attendance: db.attendance,
+          transcripts: db.transcripts,
+          canView: (m) => canView(user, m),
+          canReview: (m) => canReview(user, m),
+          meetingView,
+        },
+        {
+          days: days as 7 | 30 | 90,
+          from: query.get('from') ?? undefined,
+          to: query.get('to') ?? undefined,
+        },
+      )
+      // One widget only (FR-DB-07): the role's own widgets, nothing else.
+      const widget = query.get('widget')
+      if (!widget) return dashboard
+      if (!(widget in dashboard) || widget === 'kind') {
+        fail(400, 'UNKNOWN_WIDGET', 'This dashboard has no such widget.')
+      }
+      if (mockSettings.failWidgets.includes(widget)) {
+        fail(500, 'SERVER_ERROR', 'This part of the dashboard could not be loaded.')
+      }
+      return { kind: dashboard.kind, [widget]: dashboard[widget as keyof typeof dashboard] }
+    }
 
     case 'search': {
       const q = (query.get('q') ?? '').trim().toLowerCase()
