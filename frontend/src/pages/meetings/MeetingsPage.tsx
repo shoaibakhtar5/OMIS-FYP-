@@ -141,22 +141,6 @@ export default function MeetingsPage() {
         </Link>,
       )
     }
-    if (
-      isOrganizer &&
-      !recording &&
-      (meeting.status === 'SCHEDULED' || meeting.status === 'ENDED')
-    ) {
-      actions.push(
-        <Link
-          key="upload"
-          className={styles.secondaryLink}
-          to={`/meetings/${meeting.id}/upload`}
-          aria-label={`Upload a recording for ${meeting.title}`}
-        >
-          Upload
-        </Link>,
-      )
-    }
     if (recording?.status === 'AWAITING_SPEAKER_MAPPING' && isOrganizer) {
       actions.push(
         <Link key="map" className={styles.secondaryLink} to={`/meetings/${meeting.id}/speakers`}>
@@ -246,9 +230,14 @@ export default function MeetingsPage() {
         title="Meetings"
         actions={
           canSchedule && (
-            <Link className={styles.buttonLink} to="/meetings/new">
-              + Schedule meeting
-            </Link>
+            <div className={styles.headerActions}>
+              <Link className={styles.buttonLinkSecondary} to="/uploads/new">
+                Upload recording
+              </Link>
+              <Link className={styles.buttonLink} to="/meetings/new">
+                + Schedule meeting
+              </Link>
+            </div>
           )
         }
       />
@@ -310,7 +299,7 @@ export default function MeetingsPage() {
             <h2>No meetings yet</h2>
             <p>
               {canSchedule
-                ? 'Schedule a meeting to hold it here, or to upload its recording afterwards.'
+                ? 'Schedule a meeting to hold it here, or upload the recording of a meeting held elsewhere.'
                 : 'Meetings you are invited to will appear here.'}
             </p>
             {canSchedule && (

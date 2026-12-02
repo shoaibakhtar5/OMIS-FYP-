@@ -22,9 +22,15 @@ export function issuePasswordLink(id: string) {
   return callEndpoint(ENDPOINTS.issuePasswordLink, { params: { id } })
 }
 
-/** Active users for participant and owner pickers (managers). */
-export function userDirectory() {
-  return callEndpoint(ENDPOINTS.userDirectory)
+/**
+ * EP-10: active users for the participant and task-owner pickers. The
+ * Super Admin is left out: they cannot take part in meetings or own tasks
+ * (BR-07), and the B-02 server refuses them as participants
+ * (INVALID_PARTICIPANT). The B-01 server still lists them.
+ */
+export async function userDirectory() {
+  const entries = await callEndpoint(ENDPOINTS.userDirectory)
+  return entries.filter((entry) => entry.role !== 'SUPER_ADMIN')
 }
 
 /**

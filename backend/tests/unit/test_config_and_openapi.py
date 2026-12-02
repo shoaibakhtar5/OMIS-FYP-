@@ -58,3 +58,15 @@ def test_generated_openapi_matches_shared_contract():
                 assert method.lower() in contract["paths"][path], (
                     f"Missing method {method.upper()} {path} in openapi.yaml"
                 )
+
+
+def test_notification_types_match_the_contract():
+    """ISSUES #20: the backend enum uses exactly the names in openapi.yaml."""
+    from app.core.enums import NotificationType
+
+    spec_path = Path(__file__).resolve().parents[2] / "openapi.yaml"
+    with spec_path.open("r", encoding="utf-8") as fh:
+        contract = yaml.safe_load(fh)
+
+    contract_types = contract["components"]["schemas"]["Notification"]["properties"]["type"]["enum"]
+    assert [t.value for t in NotificationType] == contract_types

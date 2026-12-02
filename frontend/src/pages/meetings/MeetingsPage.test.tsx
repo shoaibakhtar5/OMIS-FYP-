@@ -135,11 +135,12 @@ describe('MeetingsPage', () => {
     const checkIn = within(rowOf('Daily check-in'))
     expect(checkIn.getByRole('link', { name: 'Start Daily check-in' })).toBeInTheDocument()
     expect(checkIn.getByRole('link', { name: 'Edit Daily check-in' })).toBeInTheDocument()
-    expect(
-      within(rowOf('Supplier visit debrief')).getByRole('link', {
-        name: 'Upload a recording for Supplier visit debrief',
-      }),
-    ).toBeInTheDocument()
+    // Recordings of meetings held outside OMIS have their own page (UC-10).
+    const main = within(screen.getByRole('main'))
+    expect(main.getByRole('link', { name: 'Upload recording' })).toHaveAttribute(
+      'href',
+      '/uploads/new',
+    )
   })
 
   it('lets an invited employee join a live meeting but not host', async () => {
@@ -148,7 +149,7 @@ describe('MeetingsPage', () => {
       within(rowOf('Weekly engineering standup')).getByRole('link', { name: 'Join' }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^Start / })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /^Upload a recording/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Upload recording' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: '+ Schedule meeting' })).not.toBeInTheDocument()
   })
 

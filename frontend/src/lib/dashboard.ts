@@ -3,6 +3,8 @@ import type { Meeting, TaskStatus } from '../types'
 import { todayKarachi } from './tasks'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+/** Pakistan time is UTC+5 all year (no daylight saving). */
+const KARACHI_OFFSET_MS = 5 * 60 * 60 * 1000
 
 /** Monday of the week that holds a "YYYY-MM-DD" date. */
 export function weekStart(date: string): string {
@@ -42,6 +44,24 @@ export function meetingsPerWeek(
     label: weekLabel.format(new Date(`${s}T00:00:00Z`)),
     count: counts.get(s)!,
   }))
+}
+
+/**
+ * The from/to filter (UTC) for the weeks that meetingsPerWeek counts: from
+ * Monday 00:00 of the first week to Monday 00:00 after the current week,
+ * Pakistan time. The dashboard asks the server only for these meetings.
+ */
+export function meetingsPerWeekRange(
+  weeks = 8,
+  today = todayKarachi(),
+): { from: string; to: string } {
+  const current = Date.parse(`${weekStart(today)}T00:00:00Z`)
+  const toKarachiMidnight = (utcMidnight: number) =>
+    new Date(utcMidnight - KARACHI_OFFSET_MS).toISOString()
+  return {
+    from: toKarachiMidnight(current - (weeks - 1) * 7 * DAY_MS),
+    to: toKarachiMidnight(current + 7 * DAY_MS),
+  }
 }
 
 /** Parts of the "tasks by status" bar, in the fixed chart colour order. */

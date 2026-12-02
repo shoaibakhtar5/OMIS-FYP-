@@ -2,16 +2,16 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { getDashboard } from '../../api/dashboard'
 import { ApiRequestError } from '../../api/errors'
-import { listMeetings } from '../../api/meetings'
+import { listAllMeetings } from '../../api/meetings'
 import Notice from '../../components/Notice/Notice'
 import PageHeader from '../../components/PageHeader/PageHeader'
 import SegmentedControl from '../../components/SegmentedControl/SegmentedControl'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
-import { greeting, meetingsPerWeek } from '../../lib/dashboard'
+import { greeting, meetingsPerWeek, meetingsPerWeekRange } from '../../lib/dashboard'
 import { MANAGER_ROLES, ROLE_LABELS, type DashboardQuery } from '../../types'
 import styles from './dashboard.module.css'
-import { AdminView, CeoView, EmployeeView, HrView, MarketingView, PmView } from './RoleDashboards'
+import { CeoView, EmployeeView, HrView, MarketingView, PmView } from './RoleDashboards'
 
 type Days = '7' | '30' | '90'
 
@@ -26,18 +26,17 @@ const dateLine = new Intl.DateTimeFormat('en-GB', {
 export default function DashboardPage() {
   const { user } = useCurrentUser()
   const [days, setDays] = useState<Days>('30')
-  const isAdmin = user?.role === 'SUPER_ADMIN'
 
   const load = useCallback(async () => {
     const query: DashboardQuery = { days: Number(days) as DashboardQuery['days'] }
-    // Meetings per week is counted from the meetings the user may see.
-    // The Super Admin has no access to meetings (BR-07).
+    // Meetings per week is counted from the meetings the user may see, only
+    // the weeks the chart shows, read within the server's page limit.
     const [dashboard, meetings] = await Promise.all([
       getDashboard(query),
-      isAdmin ? Promise.resolve(null) : listMeetings({ pageSize: 500 }),
+      listAllMeetings(meetingsPerWeekRange()),
     ])
-    return { dashboard, weeks: meetingsPerWeek(meetings?.items ?? []) }
-  }, [days, isAdmin])
+    return { dashboard, weeks: meetingsPerWeek(meetings) }
+  }, [days])
   const data = useAsync(load)
 
   if (!user) return null
@@ -82,9 +81,6 @@ export default function DashboardPage() {
       case 'HR_MANAGER':
         body = <HrView data={dashboard} weeks={weeks} />
         break
-      case 'SUPER_ADMIN':
-        body = <AdminView data={dashboard} />
-        break
     }
   }
 
@@ -95,18 +91,16 @@ export default function DashboardPage() {
         title={title}
         actions={
           <>
-            {!isAdmin && (
-              <SegmentedControl
-                label="Period"
-                options={[
-                  { value: '7', label: '7 days' },
-                  { value: '30', label: '30 days' },
-                  { value: '90', label: '90 days' },
-                ]}
-                value={days}
-                onChange={setDays}
-              />
-            )}
+            <SegmentedControl
+              label="Period"
+              options={[
+                { value: '7', label: '7 days' },
+                { value: '30', label: '30 days' },
+                { value: '90', label: '90 days' },
+              ]}
+              value={days}
+              onChange={setDays}
+            />
             {MANAGER_ROLES.includes(user.role) && (
               <Link className={styles.buttonLink} to="/meetings/new">
                 + Schedule meeting

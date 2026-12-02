@@ -26,15 +26,32 @@ describe('AppLayout', () => {
     expect(screen.getByText('CEO')).toBeInTheDocument()
   })
 
-  /** Menu items by role, in order, from SDS Table 51. */
+  /**
+   * Menu items by role, in order: SDS Table 51 with the platform model
+   * (docs/ISSUES.md). Upload recording has its own item for managers.
+   */
   const MENUS: [Role, string[]][] = [
-    ['CEO', ['Dashboard', 'Meetings', 'Review queue', 'Search', 'Notifications', 'Profile']],
+    [
+      'CEO',
+      [
+        'Dashboard',
+        'Meetings',
+        'Upload recording',
+        'Review queue',
+        'Search',
+        'Users',
+        'Organization settings',
+        'Notifications',
+        'Profile',
+      ],
+    ],
     [
       'PROJECT_MANAGER',
       [
         'Dashboard',
         'Meetings',
         'Schedule meeting',
+        'Upload recording',
         'Review queue',
         'My tasks',
         'Search',
@@ -48,18 +65,17 @@ describe('AppLayout', () => {
         'Dashboard',
         'Meetings',
         'Schedule meeting',
+        'Upload recording',
         'Review queue',
         'My tasks',
         'Search',
+        'Users',
         'Notifications',
         'Profile',
       ],
     ],
     ['EMPLOYEE', ['Dashboard', 'Meetings', 'My tasks', 'Search', 'Notifications', 'Profile']],
-    [
-      'SUPER_ADMIN',
-      ['Dashboard', 'Users', 'Organization settings', 'Audit log', 'Notifications', 'Profile'],
-    ],
+    ['SUPER_ADMIN', ['Organizations', 'Audit log', 'Profile']],
   ]
 
   it.each(MENUS)('shows the %s menu from the design', (role, expected) => {
@@ -71,16 +87,18 @@ describe('AppLayout', () => {
     const nav = renderLayout('SUPER_ADMIN')
     expect(nav.queryByRole('link', { name: 'Meetings' })).not.toBeInTheDocument()
     expect(nav.queryByRole('link', { name: 'Search' })).not.toBeInTheDocument()
+    expect(nav.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
   })
 })
 
 describe('homePathForRole', () => {
-  it.each<Role>(['CEO', 'EMPLOYEE', 'HR_MANAGER', 'SUPER_ADMIN'])(
-    'sends %s to the dashboard',
-    (role) => {
-      expect(homePathForRole(role)).toBe('/dashboard')
-    },
-  )
+  it.each<Role>(['CEO', 'EMPLOYEE', 'HR_MANAGER'])('sends %s to the dashboard', (role) => {
+    expect(homePathForRole(role)).toBe('/dashboard')
+  })
+
+  it('sends the platform Super Admin to the organizations list', () => {
+    expect(homePathForRole('SUPER_ADMIN')).toBe('/platform/organizations')
+  })
 })
 
 describe('AppLayout header (UI-01)', () => {

@@ -1,5 +1,5 @@
 import type {
-  CreateUploadSessionRequest,
+  CreateUploadRequest,
   JoinTokenRequest,
   MeetingQuery,
   Paginated,
@@ -11,14 +11,43 @@ import type {
 } from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
+import { malformedIdAsNotFound } from './errors'
 
 /** Meetings the user may see, newest first, one page at a time. */
 export function listMeetings(query: MeetingQuery = {}) {
   return callEndpoint(ENDPOINTS.listMeetings, { input: query })
 }
 
-export function getMeeting(id: string) {
-  return callEndpoint(ENDPOINTS.getMeeting, { params: { id } })
+/** Largest page EP-14 accepts (openapi.yaml PageSize, maximum 200). */
+export const MEETING_PAGE_MAX = 200
+
+/**
+ * Every meeting matching the filters (use from/to to keep it small), read
+ * page by page within the server's page-size limit.
+ */
+export async function listAllMeetings(query: Omit<MeetingQuery, 'page' | 'pageSize'> = {}) {
+  const read = (page: number) => listMeetings({ ...query, page, pageSize: MEETING_PAGE_MAX })
+  const first = await read(1)
+  const items = [...first.items]
+  for (let page = 2; items.length < first.total; page++) {
+    const next = await read(page)
+    if (next.items.length === 0) break
+    items.push(...next.items)
+  }
+  return items
+}
+
+/**
+ * EP-15. A malformed id (an old link, or a demo id such as "m-1" while the
+ * meetings come from the real server) is answered 422 by the server; it is
+ * shown like any unknown meeting, in plain words (UI-02).
+ */
+export async function getMeeting(id: string) {
+  try {
+    return await callEndpoint(ENDPOINTS.getMeeting, { params: { id } })
+  } catch (error) {
+    throw malformedIdAsNotFound(error, 'This meeting does not exist.')
+  }
 }
 
 /** UC-07: the caller becomes the organizer; the server creates the room and join link. */
@@ -93,9 +122,12 @@ export function retryRecording(recordingId: string) {
   return callEndpoint(ENDPOINTS.retryRecording, { params: { id: recordingId } })
 }
 
-/** EP-17: start uploading a recording for a meeting held elsewhere (UC-10). */
-export function createUploadSession(meetingId: string, input: CreateUploadSessionRequest) {
-  return callEndpoint(ENDPOINTS.createUploadSession, { params: { id: meetingId }, input })
+/**
+ * EP-17: upload the recording of a meeting held outside OMIS (UC-10). The
+ * server creates the meeting record and the upload session in one step.
+ */
+export function createUpload(input: CreateUploadRequest) {
+  return callEndpoint(ENDPOINTS.createUpload, { input })
 }
 
 /** EP-18: send one part of the file. Parts are numbered from 0. */

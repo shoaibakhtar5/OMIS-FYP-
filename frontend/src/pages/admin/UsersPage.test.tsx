@@ -5,9 +5,10 @@ import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { MOCK_USERS } from '../../mocks/users'
 import { renderApp } from '../../test/renderApp'
 
-async function openUsersPage() {
-  const admin = await login('admin@omis.test', 'password1')
-  renderApp('/admin/users', admin)
+/** The CEO and the HR Manager manage the organization's users. */
+async function openUsersPage(email = 'ceo@omis.test') {
+  const me = await login(email, 'password1')
+  renderApp('/admin/users', me)
   await screen.findByText('Hamza Raza')
 }
 
@@ -27,19 +28,25 @@ describe('UsersPage', () => {
     expect(within(rowOf('Hamza Raza')).getByText('Engineering')).toBeInTheDocument()
     expect(within(rowOf('Areeba Shah')).getByText('Invited')).toBeInTheDocument()
     expect(within(rowOf('Omar Farooq')).getByText('Deactivated')).toBeInTheDocument()
-    expect(screen.getByText('8 of 8 users')).toBeInTheDocument()
+    expect(screen.getByText('7 of 7 users')).toBeInTheDocument()
+  })
+
+  it('shows only this organization, without the platform Super Admin', async () => {
+    await openUsersPage()
+    expect(screen.queryByText(MOCK_USERS.SUPER_ADMIN.name)).not.toBeInTheDocument()
+    expect(screen.queryByText('Zainab Iqbal')).not.toBeInTheDocument()
   })
 
   it('searches by name or e-mail and filters by role', async () => {
     await openUsersPage()
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'usman' } })
-    expect(screen.getByText('1 of 8 users')).toBeInTheDocument()
+    expect(screen.getByText('1 of 7 users')).toBeInTheDocument()
     expect(screen.getByText('Usman Tariq')).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'EMPLOYEE' } })
-    expect(screen.getByText('3 of 8 users')).toBeInTheDocument()
-    expect(screen.queryByText('Ayesha Khan')).not.toBeInTheDocument()
+    expect(screen.getByText('3 of 7 users')).toBeInTheDocument()
+    expect(screen.queryByText('Fatima Noor')).not.toBeInTheDocument()
   })
 
   it('validates the add-user form before sending', async () => {
@@ -76,7 +83,7 @@ describe('UsersPage', () => {
     expect(within(dialog).getByText('Keep the department under 60 characters.')).toBeInTheDocument()
     // Nothing was sent: the dialog stays open and the list is unchanged.
     expect(screen.getByRole('dialog', { name: 'Add a user' })).toBeInTheDocument()
-    expect(screen.getByText('8 of 8 users')).toBeInTheDocument()
+    expect(screen.getByText('7 of 7 users')).toBeInTheDocument()
   })
 
   it('invites a user, who then shows as Invited', async () => {
@@ -131,11 +138,26 @@ describe('UsersPage', () => {
 
   it('does not offer to deactivate yourself', async () => {
     await openUsersPage()
+    expect(screen.getByRole('button', { name: `Edit ${MOCK_USERS.CEO.name}` })).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: `Edit ${MOCK_USERS.SUPER_ADMIN.name}` }),
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: `Deactivate ${MOCK_USERS.SUPER_ADMIN.name}` }),
+      screen.queryByRole('button', { name: `Deactivate ${MOCK_USERS.CEO.name}` }),
     ).not.toBeInTheDocument()
+  })
+
+  it('lets the HR Manager manage users but leaves the CEO account to the CEO', async () => {
+    await openUsersPage('hr@omis.test')
+    expect(within(rowOf(MOCK_USERS.CEO.name)).getByText('Managed by the CEO')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: `Edit ${MOCK_USERS.CEO.name}` }),
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add user' }))
+    const roles = within(screen.getByRole('dialog', { name: 'Add a user' })).getByLabelText('Role')
+    const options = within(roles)
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+    expect(options).toContain('Employee')
+    expect(options).not.toContain('CEO')
+    expect(options).not.toContain('Super Admin')
   })
 })

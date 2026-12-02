@@ -46,6 +46,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - Related documents also disagree with the Work Division: `CLAUDE.md` says "A owns `frontend/`, B owns `backend/`", and SDS Table 45 (Section 3.4.3) still uses the older split and names.
 - **Decision (Member B)**: Keep the built auth/admin backend. Member B will agree the hour rebalancing with Member A (Work Division Section 7). `CLAUDE.md` and `docs/WORK_PACKAGES.md` are not changed until that is agreed.
 - **Action**: After agreement, update `CLAUDE.md`, `docs/WORK_PACKAGES.md` and SDS Section 3.4.3 / Table 45.
+- **Update (2 December 2026)**: Member A's backend work plan (1 December 2026) hands the backend of A-02 and A-03 (EP-01 to EP-23) to Member B, and Member B accepts it. Still to agree: how the hours are rebalanced (Work Division Section 7), then the document updates above.
 
 ## 11. `transcript_segments.language` not in SDS Table 48 — Open
 - **Conflict**: The column `transcript_segments.language` (nullable `varchar(10)`) exists in the model and migration, and `TranscriptSegment.language` is required (nullable) in `backend/openapi.yaml` and `frontend/src/types/transcript.ts` (used for right-to-left display, UI-06). SDS Table 48 does not list it.
@@ -83,21 +84,23 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Current decision (Member A)**: Keep the single EP-35 call, because the contract wins. Each widget still has its own empty state.
 - **Action**: Either accept this and note it in Table 52, or split EP-35 into per-widget endpoints.
 
-## 18. Organization name in the header (UI-01) — Proposed in openapi.yaml
+## 18. Organization name in the header (UI-01) — Resolved
 
 - **Conflict**: UI-01 puts the organization name in the header of every screen. Only the Super Admin can read the organization settings (EP-12), and `User` has only `orgId`.
 - **Proposal (Member A, PR feature/screen-audit-fixes)**: `GET` and `PATCH /users/me` return a `Profile` schema, which is `User` plus `organizationName`. The frontend shows the name when it is present, and the mock sends it.
 - **Action for Member B**: Add `organization_name` to the EP-11 response (`app/routers/users.py`).
+- **Resolution**: `GET` and `PATCH /users/me` return `organizationName` (the `Profile` schema), always the caller's own organization; covered in `tests/api/test_cross_organization.py`.
 
 ## 19. Participant filter for search (SC-13) — Open
 
 - **Conflict**: Table 52 lists a participant filter for search. EP-36 has `q`, `from`, `to` and `type`, but no participant parameter.
 - **Action for Member B**: Add `participantId` to EP-36 in `openapi.yaml` when search is built (B-05). The frontend adds the filter once it is in the contract.
 
-## 20. Notification types: openapi.yaml vs `app/core/enums.py` — Open
+## 20. Notification types: openapi.yaml vs `app/core/enums.py` — Resolved
 
 - **Conflict**: `openapi.yaml` (and the frontend) name the notification types `MEETING_CHANGED`, `PROCESSING_FINISHED` and `REVIEW_WAITING`. The backend enum `NotificationType` uses `MEETING_UPDATED`, `RECORDING_PROCESSED` and `TASKS_PENDING_REVIEW` (the other three match).
 - **Action for Member B**: Use the contract's names before EP-37 is built (cheap while migration 0001 is the only one).
+- **Resolution**: `NotificationType` now uses the contract's names; migration `0002_notification_type_names` renames the PostgreSQL enum values in place. A unit test compares the enum with `openapi.yaml`.
 
 ## 21. Job queue technology (TBC-06) — Provisional: Celery with Redis
 
@@ -114,3 +117,18 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Problem**: Migration 0001 declares `fk_notifications_meeting_org` as `ON DELETE SET NULL` on the column pair. Deleting a meeting would set both columns to null, but `notifications.organization_id` is `NOT NULL`, so the delete would fail as soon as a notification points to the meeting.
 - **Current handling**: `MeetingRepository.delete` first clears only `notifications.meeting_id` for that meeting, then deletes the meeting (EP-16, UC-12). Covered by `tests/api/test_meetings_endpoints.py`.
 - **Action**: In a later migration, change the constraint to `ON DELETE SET NULL (meeting_id)` (PostgreSQL 15 or later) so the database handles it without the extra step.
+
+## 23. Platform model: the Super Admin owns OMIS, organizations join by request — Proposed
+
+- **Conflict**: SRS v1.1 treats the Super Admin as the administrator of one organization: EP-01 / UC-01 (FR-UM-01) registers an organization and makes its first user the Super Admin, who then manages users (EP-07 to EP-09), the settings (EP-12) and the audit log (EP-13), and has a system-status dashboard (Table 17). The product owner decided instead that the Super Admin is the owner of the OMIS platform: organizations ask to join, the Super Admin approves them, and each organization manages its own accounts.
+- **Decision (product owner, 2 December 2026)**:
+  - An organization sends an access request (EP-01, `POST /organization-requests`, screen SC-02 "Request access"). Nothing is created and nobody is signed in.
+  - The Super Admin lists requests and organizations (EP-43), approves (EP-44) or rejects (EP-45) a request, suspends or reactivates an organization (EP-46), issues a new password link for its first account (EP-47) and reads the platform audit log (EP-48). Approving activates the organization and creates its first account: the contact person as CEO, INVITED, with a one-time password link.
+  - The Super Admin belongs to no organization (`User.orgId` is null), has no dashboard and never reads meeting content (BR-07 unchanged).
+  - Inside an organization, the CEO and the HR Manager manage users (EP-07 to EP-09). Only the CEO creates or changes CEO accounts (403 `CEO_ONLY`). Nobody changes their own role or status (400 `OWN_ACCOUNT`), so an organization always keeps an active CEO; `LAST_SUPER_ADMIN` goes away. Only the CEO changes the organization settings (EP-12) and reads its audit log (EP-13).
+  - A suspended organization's users cannot sign in or call the API (403 `ORGANIZATION_SUSPENDED`).
+  - Upload recording (UC-10, SC-06) is for meetings held outside OMIS: the uploader enters the title, when it took place (not in the future), the language and, optionally, who took part and the agenda. EP-17 becomes `POST /uploads`; EP-19 creates the meeting record, already ENDED, when the upload is complete. Meetings scheduled in OMIS are recorded in the live room, not uploaded. The menu has its own "Upload recording" item for the CEO and the managers.
+- **Contract**: proposed in `backend/openapi.yaml` (see the "Platform model" note in `info.description`). The replaced SRS operations (`POST /auth/register-organization`, `POST /meetings/{id}/recordings`, `SuperAdminDashboard`) are kept, marked `deprecated`, until the backend has moved, so the contract test still finds every implemented path.
+- **Frontend**: built against the mock on `feature/platform-owner-and-uploads` (request page, Organizations and platform Audit log screens, new menus and route guards, standalone upload page).
+- **Action for Member B**: agree the contract, then build it (organization status and request columns, the platform endpoints, the role changes on EP-07 to EP-13 and EP-35, the suspension check on login, refresh and every request, `POST /uploads`, a seed or command for the platform Super Admin).
+- **Action for SDS/SRS**: update UC-01, FR-UM-01, Table 15 (roles), Table 17 (no Super Admin dashboard), SC-02, SC-06, SC-11 and SC-12, UC-10 and Appendix F (EP-01, EP-17, EP-43 to EP-48).

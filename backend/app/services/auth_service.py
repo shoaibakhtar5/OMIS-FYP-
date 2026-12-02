@@ -33,6 +33,11 @@ from app.repositories.user_repository import UserRepository
 
 logger = get_logger(__name__)
 
+# EP-06 contract code for a used, expired or unknown reset/invitation link (UI-02).
+LINK_INVALID_MESSAGE = (
+    "This link is invalid, has expired or has already been used. Please ask for a new link."
+)
+
 
 def _build_token_pair(
     user: User,
@@ -333,12 +338,10 @@ class AuthService:
         if token_row is None:
             token_row = self._tokens.get_valid(raw_token, TokenPurpose.INVITATION)
         if token_row is None:
-            raise BadRequestError(
-                "This link is invalid or has already been used.", code="INVALID_TOKEN"
-            )
+            raise BadRequestError(LINK_INVALID_MESSAGE, code="LINK_INVALID")
         user = self._users.get_by_id_unscoped(token_row.user_id)
         if user is None:
-            raise BadRequestError("User not found.", code="INVALID_TOKEN")
+            raise BadRequestError(LINK_INVALID_MESSAGE, code="LINK_INVALID")
 
         self._users.update(
             user,

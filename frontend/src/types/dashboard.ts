@@ -1,5 +1,3 @@
-import type { AuditEvent } from './admin'
-import type { Role } from './auth'
 import type { DateOnly, Id, ISODate, UserRef } from './common'
 import type { MeetingStatus, ProcessingStatus } from './meetings'
 import type { TaskStatus } from './tasks'
@@ -88,22 +86,8 @@ export interface MarketingDashboard {
   departmentOpenTasks: (TaskSummary & { owner: UserRef })[]
 }
 
-/** System status only, no meeting content (BR-07). */
-export interface SuperAdminDashboard {
-  kind: 'SUPER_ADMIN'
-  usersByRole: Record<Role, number>
-  processingQueue: Partial<Record<ProcessingStatus, number>>
-  storageUsedBytes: number
-  recentAuditEvents: AuditEvent[]
-}
-
 export type Dashboard =
-  | CeoDashboard
-  | PmDashboard
-  | EmployeeDashboard
-  | HrDashboard
-  | MarketingDashboard
-  | SuperAdminDashboard
+  CeoDashboard | PmDashboard | EmployeeDashboard | HrDashboard | MarketingDashboard
 
 /** Limit time-based widgets to the last 7, 30 or 90 days (FR-DB-11). */
 export interface DashboardQuery {

@@ -24,3 +24,15 @@ export class ApiRequestError extends Error {
 export function isInvalidLink(error: unknown): boolean {
   return error instanceof ApiRequestError && ['LINK_INVALID', 'INVALID_TOKEN'].includes(error.code)
 }
+
+/**
+ * The server answers 422 when an id in the path is not a valid UUID. For
+ * the user that is the same as an unknown record, so it becomes a 404 with
+ * a plain message instead of the technical validation text (UI-02).
+ */
+export function malformedIdAsNotFound(error: unknown, message: string): unknown {
+  if (error instanceof ApiRequestError && error.status === 422) {
+    return new ApiRequestError(404, 'NOT_FOUND', message)
+  }
+  return error
+}

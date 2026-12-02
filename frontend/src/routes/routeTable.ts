@@ -6,6 +6,8 @@ import LiveRoomPage from '../pages/live/LiveRoomPage'
 import MeetingsPage from '../pages/meetings/MeetingsPage'
 import ScheduleMeetingPage from '../pages/meetings/ScheduleMeetingPage'
 import UploadRecordingPage from '../pages/meetings/UploadRecordingPage'
+import OrganizationsPage from '../pages/platform/OrganizationsPage'
+import PlatformAuditLogPage from '../pages/platform/PlatformAuditLogPage'
 import NotificationsPage from '../pages/notifications/NotificationsPage'
 import MeetingRecordPage from '../pages/record/MeetingRecordPage'
 import SpeakerMappingPage from '../pages/record/SpeakerMappingPage'
@@ -15,7 +17,7 @@ import ReviewQueuePage from '../pages/tasks/ReviewQueuePage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import ProfilePage from '../pages/profile/ProfilePage'
-import { MANAGER_ROLES, MEETING_ROLES, ROLES, type Role } from '../types'
+import { MANAGER_ROLES, MEETING_ROLES, ROLES, USER_MANAGER_ROLES, type Role } from '../types'
 
 export interface AppRoute {
   path: string
@@ -41,7 +43,7 @@ export const APP_ROUTES: AppRoute[] = [
     title: 'Dashboard',
     description:
       'Role-based overview (SRS Table 17): meetings, reviews, tasks and, for HR, aggregate participation.',
-    roles: [...ROLES],
+    roles: MEETING_ROLES,
     workPackage: 'A-04',
   },
   {
@@ -61,18 +63,19 @@ export const APP_ROUTES: AppRoute[] = [
     workPackage: 'A-03',
   },
   {
-    path: '/meetings/:meetingId/edit',
-    page: ScheduleMeetingPage,
-    title: 'Edit meeting',
-    description: 'Change the details of a meeting you organize (UC-08).',
+    path: '/uploads/new',
+    page: UploadRecordingPage,
+    title: 'Upload recording',
+    description:
+      'Upload the recording of a meeting held outside OMIS; the app creates its record and analyses it (UC-10).',
     roles: MANAGER_ROLES,
     workPackage: 'A-03',
   },
   {
-    path: '/meetings/:meetingId/upload',
-    page: UploadRecordingPage,
-    title: 'Upload a recording',
-    description: 'Upload the recording of a meeting held elsewhere (UC-10).',
+    path: '/meetings/:meetingId/edit',
+    page: ScheduleMeetingPage,
+    title: 'Edit meeting',
+    description: 'Change the details of a meeting you organize (UC-08).',
     roles: MANAGER_ROLES,
     workPackage: 'A-03',
   },
@@ -139,15 +142,16 @@ export const APP_ROUTES: AppRoute[] = [
     page: NotificationsPage,
     title: 'Notifications',
     description: 'Assigned tasks, meeting changes and pending reviews (Extended).',
-    roles: [...ROLES],
+    roles: MEETING_ROLES,
     workPackage: 'A-06',
   },
   {
     path: '/admin/users',
     page: UsersPage,
     title: 'Users',
-    description: 'Invite users, assign roles and deactivate accounts.',
-    roles: ['SUPER_ADMIN'],
+    description:
+      "The organization's accounts: the CEO and the HR Manager invite users, change roles and deactivate accounts.",
+    roles: USER_MANAGER_ROLES,
     workPackage: 'A-02',
   },
   {
@@ -155,7 +159,7 @@ export const APP_ROUTES: AppRoute[] = [
     page: OrgSettingsPage,
     title: 'Organization settings',
     description: 'Retention, consent text, default language and the audit log.',
-    roles: ['SUPER_ADMIN'],
+    roles: ['CEO'],
     workPackage: 'A-02',
   },
   {
@@ -163,7 +167,7 @@ export const APP_ROUTES: AppRoute[] = [
     page: AuditLogPage,
     title: 'Audit log',
     description: 'Record of sign-ins, role changes and other system actions.',
-    roles: ['SUPER_ADMIN'],
+    roles: ['CEO'],
     workPackage: 'A-02',
   },
   {
@@ -172,6 +176,23 @@ export const APP_ROUTES: AppRoute[] = [
     title: 'Profile',
     description: 'Your name, department and password.',
     roles: [...ROLES],
+    workPackage: 'A-02',
+  },
+  {
+    path: '/platform/organizations',
+    page: OrganizationsPage,
+    title: 'Organizations',
+    description:
+      'Platform Super Admin: approve or reject access requests, suspend or reactivate organizations, first account links.',
+    roles: ['SUPER_ADMIN'],
+    workPackage: 'A-02',
+  },
+  {
+    path: '/platform/audit-log',
+    page: PlatformAuditLogPage,
+    title: 'Platform audit log',
+    description: 'Platform Super Admin: what happened across all organizations.',
+    roles: ['SUPER_ADMIN'],
     workPackage: 'A-02',
   },
 ]

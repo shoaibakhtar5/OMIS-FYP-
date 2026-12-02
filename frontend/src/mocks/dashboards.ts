@@ -1,19 +1,15 @@
 import type {
-  AuditEvent,
   Dashboard,
   Meeting,
   MeetingAnalysis,
   MeetingSummary,
-  ProcessingStatus,
   Recording,
-  Role,
   Task,
   TaskStatus,
   TaskSummary,
   TranscriptSegment,
   User,
 } from '../types'
-import { ROLES } from '../types'
 import type { AttendanceRecord, MeetingRecord } from './records'
 
 /** Fixed "today" of the demo, so dashboard numbers are the same on every run. */
@@ -31,7 +27,6 @@ interface DashboardData {
   analyses: Record<string, MeetingAnalysis>
   attendance: AttendanceRecord[]
   transcripts: Record<string, TranscriptSegment[]>
-  audit: AuditEvent[]
   canView: (m: MeetingRecord) => boolean
   canReview: (m: MeetingRecord) => boolean
   meetingView: (m: MeetingRecord) => Meeting
@@ -216,24 +211,9 @@ export function buildDashboard(user: User, data: DashboardData): Dashboard {
       }
     }
 
-    case 'SUPER_ADMIN': {
-      // System status only; no meeting content (BR-07).
-      const usersByRole = Object.fromEntries(ROLES.map((r) => [r, 0])) as Record<Role, number>
-      for (const u of data.users) usersByRole[u.role] += 1
-      const queue: Partial<Record<ProcessingStatus, number>> = {}
-      const orgMeetingIds = new Set(data.meetings.map((m) => m.id))
-      for (const r of data.recordings.filter((x) => orgMeetingIds.has(x.meetingId))) {
-        queue[r.status] = (queue[r.status] ?? 0) + 1
-      }
-      return {
-        kind: 'SUPER_ADMIN',
-        usersByRole,
-        processingQueue: queue,
-        storageUsedBytes: data.recordings
-          .filter((r) => orgMeetingIds.has(r.meetingId) && !r.fileDeleted)
-          .reduce((sum, r) => sum + (r.sizeBytes ?? (r.durationSeconds ?? 0) * 16_000), 0),
-        recentAuditEvents: data.audit.slice(0, 5),
-      }
-    }
+    // The platform's Super Admin works outside organizations and has no
+    // dashboard; the endpoint refuses the role before this is reached.
+    case 'SUPER_ADMIN':
+      throw new Error('The Super Admin has no dashboard')
   }
 }

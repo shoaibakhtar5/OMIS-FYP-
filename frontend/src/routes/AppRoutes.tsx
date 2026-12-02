@@ -7,7 +7,7 @@ import ErrorPage from '../pages/ErrorPage'
 import ForgotPasswordPage from '../pages/ForgotPasswordPage'
 import LoginPage from '../pages/LoginPage'
 import PlaceholderPage from '../pages/PlaceholderPage'
-import RegisterPage from '../pages/RegisterPage'
+import RequestAccessPage from '../pages/RequestAccessPage'
 import ResetPasswordPage from '../pages/ResetPasswordPage'
 import RequireRole from './RequireRole'
 import RoleSwitcher from './RoleSwitcher'
@@ -20,7 +20,7 @@ function SignedInLayout() {
   return (
     <AppLayout
       userName={user.name}
-      organizationName={user.organizationName}
+      organizationName={user.organizationName ?? undefined}
       role={user.role}
       onLogout={signOut}
       // The switcher signs in as the demo users, so it only works on the mock.
@@ -41,9 +41,13 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<HomeRedirect />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/request-access" element={<RequestAccessPage />} />
+      {/* Old address of the registration page. */}
+      <Route path="/register" element={<Navigate to="/request-access" replace />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      {/* The B-01 server sends invitation and Super Admin links to /setup-password. */}
+      <Route path="/setup-password" element={<ResetPasswordPage />} />
 
       <Route
         element={

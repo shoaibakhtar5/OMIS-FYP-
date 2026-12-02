@@ -2,13 +2,15 @@ import {
   MANAGER_ROLES,
   MEETING_ROLES,
   ROLES,
+  USER_MANAGER_ROLES,
+  type ApproveOrganizationResponse,
   type ApproveBatchRequest,
   type ApproveBatchResponse,
   type ApproveTaskRequest,
   type AuditEvent,
   type AuditEventQuery,
   type CreateTaskRequest,
-  type CreateUploadSessionRequest,
+  type CreateUploadRequest,
   type CreateUserRequest,
   type CreateUserResponse,
   type Dashboard,
@@ -24,17 +26,23 @@ import {
   type MeetingQuery,
   type MyTasksQuery,
   type NotificationList,
+  type OrganizationAccessRequest,
+  type OrganizationAccessRequestResult,
+  type OrganizationQuery,
   type OrgSettings,
   type PageQuery,
   type Paginated,
   type PasswordLink,
   type PasswordResetConfirm,
   type PasswordResetRequest,
+  type PlatformAuditEvent,
+  type PlatformAuditQuery,
+  type PlatformOrganization,
   type PlaybackUrl,
   type ReassignTaskRequest,
   type RecordingStatusResponse,
   type RefreshRequest,
-  type RegisterOrganizationRequest,
+  type RejectOrganizationRequest,
   type RejectTaskRequest,
   type Role,
   type RoomState,
@@ -95,6 +103,8 @@ function endpoint<Req, Res>(
 
 const ALL: readonly Role[] = ROLES
 const SUPER_ADMIN: readonly Role[] = ['SUPER_ADMIN']
+/** Organization settings and the organization's audit log. */
+const CEO_ONLY: readonly Role[] = ['CEO']
 const ORGANIZER_RULE = 'Organizer of the meeting only.'
 const VIEWER_RULE = 'CEO sees all meetings; others only meetings they take part in (Table 15).'
 const REVIEWER_RULE = "The meeting's organizer or the CEO (BR-03)."
@@ -104,15 +114,21 @@ const REVIEWER_RULE = "The meeting's organizer or the CEO (BR-03)."
   backend/openapi.yaml describes the same list (plus EP-42, the RTC server
   callback, which the browser never calls). Every request is also limited
   to the caller's organization on the server (FR-UM-13).
+
+  Platform model (decided by the team on 2 December 2026, docs/ISSUES.md):
+  the Super Admin runs the OMIS platform and belongs to no organization.
+  Organizations ask to join (EP-01) and the Super Admin approves them
+  (EP-43 to EP-48, not in SDS Appendix F). Inside an organization the CEO
+  and the HR Manager manage the accounts.
 */
 export const ENDPOINTS = {
   // ---- Auth (EP-01 to EP-06)
-  registerOrganization: endpoint<RegisterOrganizationRequest, TokenPair>({
+  requestOrganizationAccess: endpoint<OrganizationAccessRequest, OrganizationAccessRequestResult>({
     ep: 'EP-01',
     method: 'POST',
-    path: '/auth/register-organization',
+    path: '/organization-requests',
     access: 'PUBLIC',
-    rule: 'Creates the organization and its first user with role SUPER_ADMIN.',
+    rule: 'Creates nothing yet: the Super Admin approves the request (EP-44).',
   }),
   login: endpoint<LoginRequest, TokenPair>({
     ep: 'EP-02',
@@ -154,27 +170,27 @@ export const ENDPOINTS = {
     ep: 'EP-07',
     method: 'GET',
     path: '/users',
-    access: SUPER_ADMIN,
+    access: USER_MANAGER_ROLES,
   }),
   createUser: endpoint<CreateUserRequest, CreateUserResponse>({
     ep: 'EP-07',
     method: 'POST',
     path: '/users',
-    access: SUPER_ADMIN,
-    rule: 'The account starts as INVITED with a one-time password link.',
+    access: USER_MANAGER_ROLES,
+    rule: 'Starts INVITED with a one-time link. Only the CEO creates CEO accounts (CEO_ONLY).',
   }),
   updateUser: endpoint<UpdateUserRequest, User>({
     ep: 'EP-08',
     method: 'PATCH',
     path: '/users/{id}',
-    access: SUPER_ADMIN,
-    rule: 'The organization keeps at least one active Super Admin (LAST_SUPER_ADMIN).',
+    access: USER_MANAGER_ROLES,
+    rule: 'Only the CEO changes CEO accounts (CEO_ONLY); nobody changes their own role or status (OWN_ACCOUNT).',
   }),
   issuePasswordLink: endpoint<void, PasswordLink>({
     ep: 'EP-09',
     method: 'POST',
     path: '/users/{id}/password-link',
-    access: SUPER_ADMIN,
+    access: USER_MANAGER_ROLES,
   }),
   userDirectory: endpoint<void, DirectoryEntry[]>({
     ep: 'EP-10',
@@ -200,20 +216,21 @@ export const ENDPOINTS = {
     ep: 'EP-12',
     method: 'GET',
     path: '/organization/settings',
-    access: SUPER_ADMIN,
+    access: CEO_ONLY,
   }),
   updateSettings: endpoint<OrgSettings, OrgSettings>({
     ep: 'EP-12',
     method: 'PUT',
     path: '/organization/settings',
-    access: SUPER_ADMIN,
+    access: CEO_ONLY,
     rule: 'Retention 0 to 365 days.',
   }),
   listAuditEvents: endpoint<AuditEventQuery, Paginated<AuditEvent>>({
     ep: 'EP-13',
     method: 'GET',
     path: '/audit-events',
-    access: SUPER_ADMIN,
+    access: CEO_ONLY,
+    rule: "The caller's organization only.",
   }),
 
   // ---- Meetings (EP-14 to EP-16)
@@ -261,12 +278,12 @@ export const ENDPOINTS = {
   }),
 
   // ---- Recordings (EP-17 to EP-23)
-  createUploadSession: endpoint<CreateUploadSessionRequest, UploadSession>({
+  createUpload: endpoint<CreateUploadRequest, UploadSession>({
     ep: 'EP-17',
     method: 'POST',
-    path: '/meetings/{id}/recordings',
+    path: '/uploads',
     access: MANAGER_ROLES,
-    rule: `${ORGANIZER_RULE} Consent required; MP3, WAV, M4A, OGG or WebM up to 500 MB.`,
+    rule: 'Creates the meeting (already held, source UPLOAD) and the upload session. Consent required; MP3, WAV, M4A, OGG or WebM up to 500 MB.',
   }),
   uploadChunk: endpoint<Blob, void>({
     ep: 'EP-18',
@@ -433,7 +450,7 @@ export const ENDPOINTS = {
     ep: 'EP-35',
     method: 'GET',
     path: '/dashboard',
-    access: ALL,
+    access: MEETING_ROLES,
     rule: "The dashboard of the caller's role (Table 17).",
   }),
   search: endpoint<SearchQuery, SearchResult[]>({
@@ -495,9 +512,80 @@ export const ENDPOINTS = {
     access: MEETING_ROLES,
     rule: 'Participants of the meeting.',
   }),
+
+  // ---- Platform, for the Super Admin (EP-43 to EP-48, not in SDS Appendix F)
+  listOrganizations: endpoint<OrganizationQuery, Paginated<PlatformOrganization>>({
+    ep: 'EP-43',
+    method: 'GET',
+    path: '/platform/organizations',
+    access: SUPER_ADMIN,
+    rule: 'Access requests and organizations; no meeting content (BR-07).',
+  }),
+  approveOrganization: endpoint<void, ApproveOrganizationResponse>({
+    ep: 'EP-44',
+    method: 'POST',
+    path: '/platform/organizations/{id}/approve',
+    access: SUPER_ADMIN,
+    rule: 'PENDING only. Creates the organization and its first account, a CEO (INVITED).',
+  }),
+  rejectOrganization: endpoint<RejectOrganizationRequest, PlatformOrganization>({
+    ep: 'EP-45',
+    method: 'POST',
+    path: '/platform/organizations/{id}/reject',
+    access: SUPER_ADMIN,
+    rule: 'PENDING only.',
+  }),
+  suspendOrganization: endpoint<void, PlatformOrganization>({
+    ep: 'EP-46',
+    method: 'POST',
+    path: '/platform/organizations/{id}/suspend',
+    access: SUPER_ADMIN,
+    rule: 'ACTIVE only. Its users can no longer sign in (ORGANIZATION_SUSPENDED).',
+  }),
+  reactivateOrganization: endpoint<void, PlatformOrganization>({
+    ep: 'EP-46',
+    method: 'POST',
+    path: '/platform/organizations/{id}/reactivate',
+    access: SUPER_ADMIN,
+    rule: 'SUSPENDED only.',
+  }),
+  issueFirstAccountLink: endpoint<void, PasswordLink>({
+    ep: 'EP-47',
+    method: 'POST',
+    path: '/platform/organizations/{id}/first-account/password-link',
+    access: SUPER_ADMIN,
+    rule: "A new one-time link for the organization's first account (its first CEO).",
+  }),
+  listPlatformAuditEvents: endpoint<PlatformAuditQuery, Paginated<PlatformAuditEvent>>({
+    ep: 'EP-48',
+    method: 'GET',
+    path: '/platform/audit-events',
+    access: SUPER_ADMIN,
+    rule: 'Every organization, with its name.',
+  }),
 } as const
 
 export type EndpointName = keyof typeof ENDPOINTS
+
+/**
+ * Finds which contract endpoint a request is for, e.g. GET /meetings/m-1 is
+ * getMeeting with { id: 'm-1' }. Literal paths win over {params}, so
+ * /users/me is getProfile, not updateUser. Pass the path without a query.
+ */
+export function matchEndpoint(method: string, path: string) {
+  let best: { name: EndpointName; params: Record<string, string>; score: number } | null = null
+  for (const [name, endpoint] of Object.entries(ENDPOINTS)) {
+    if (endpoint.method !== method) continue
+    const pattern = new RegExp('^' + endpoint.path.replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$')
+    const match = pattern.exec(path)
+    if (!match) continue
+    const score = (endpoint.path.match(/\{/g) ?? []).length
+    if (!best || score < best.score) {
+      best = { name: name as EndpointName, params: match.groups ?? {}, score }
+    }
+  }
+  return best
+}
 
 /** Fills {name} placeholders, e.g. buildPath('/meetings/{id}', { id: 'm-1' }). */
 export function buildPath(path: string, params: Record<string, string> = {}): string {
