@@ -212,13 +212,20 @@ describe('mock API: live meetings (UC-09, UC-23, UC-24)', () => {
   })
 
   it('refuses to start a meeting before its time', async () => {
-    await login('pm@omis.test', 'x')
-    await expect(
-      callEndpoint(ENDPOINTS.startMeeting, {
-        params: { id: 'm-5' },
-        input: { noticeAcknowledged: true },
-      }),
-    ).rejects.toMatchObject({ code: 'TOO_EARLY' })
+    // The demo data's "today" is 29 November 2026; m-5 is on 2 December.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-29T07:00:00Z'))
+    try {
+      await login('pm@omis.test', 'x')
+      await expect(
+        callEndpoint(ENDPOINTS.startMeeting, {
+          params: { id: 'm-5' },
+          input: { noticeAcknowledged: true },
+        }),
+      ).rejects.toMatchObject({ code: 'TOO_EARLY' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('explains why a participant cannot join', async () => {
