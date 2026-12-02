@@ -83,11 +83,12 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Current decision (Member A)**: Keep the single EP-35 call, because the contract wins. Each widget still has its own empty state.
 - **Action**: Either accept this and note it in Table 52, or split EP-35 into per-widget endpoints.
 
-## 18. Organization name in the header (UI-01) — Proposed in openapi.yaml
+## 18. Organization name in the header (UI-01) — Resolved
 
 - **Conflict**: UI-01 puts the organization name in the header of every screen. Only the Super Admin can read the organization settings (EP-12), and `User` has only `orgId`.
 - **Proposal (Member A, PR feature/screen-audit-fixes)**: `GET` and `PATCH /users/me` return a `Profile` schema, which is `User` plus `organizationName`. The frontend shows the name when it is present, and the mock sends it.
 - **Action for Member B**: Add `organization_name` to the EP-11 response (`app/routers/users.py`).
+- **Resolution**: `GET` and `PATCH /users/me` return `organizationName` (the `Profile` schema), always the caller's own organization; covered in `tests/api/test_cross_organization.py`.
 
 ## 19. Participant filter for search (SC-13) — Open
 
