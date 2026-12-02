@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Button from '../../components/Button/Button'
 import Modal from '../../components/Modal/Modal'
 import Notice from '../../components/Notice/Notice'
+import { formatMeetingDate } from '../../lib/meetings'
 import type { PasswordLink, User } from '../../types'
 import styles from './admin.module.css'
 
@@ -12,13 +13,6 @@ interface PasswordLinkDialogProps {
   isNew: boolean
   onClose: () => void
 }
-
-const expiryFormat = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-  timeZone: 'Asia/Karachi',
-})
 
 /**
  * Shows a one-time password link (FR-UM-10). When e-mail is not configured
@@ -83,7 +77,7 @@ export default function PasswordLinkDialog({
           />
         )}
         <p className={styles.fieldHint}>
-          It works once and expires at {expiryFormat.format(new Date(link.expiresAt))}.
+          It works once and expires on {formatMeetingDate(link.expiresAt)}.
         </p>
       </div>
     </Modal>

@@ -21,6 +21,8 @@ describe('PasswordLinkDialog (FR-UM-10)', () => {
       `${window.location.origin}/reset-password?token=abc`,
     )
     expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument()
+    // The date matters: invitation links last 7 days (expiresAt is 10:30 UTC).
+    expect(screen.getByText('It works once and expires on Tue 1 Dec · 15:30.')).toBeInTheDocument()
   })
 
   it('only confirms the e-mail when the server leaves the link out', () => {

@@ -44,6 +44,8 @@ export default function AppRoutes() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      {/* The B-01 server sends invitation and Super Admin links to /setup-password. */}
+      <Route path="/setup-password" element={<ResetPasswordPage />} />
 
       <Route
         element={
