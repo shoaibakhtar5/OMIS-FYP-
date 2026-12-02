@@ -1,4 +1,4 @@
-import type { RegisterOrganizationRequest, User } from '../types'
+import type { OrganizationAccessRequest, User } from '../types'
 import { apiClient, callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 import { endSession, getAccessToken, getRefreshToken } from './tokens'
@@ -10,14 +10,13 @@ export async function login(email: string, password: string, remember = false): 
   return getProfile()
 }
 
-/** Creates the organization and its Super Admin, then signs in as that user (UC-01). */
-export async function registerOrganization(
-  input: RegisterOrganizationRequest,
-  remember = false,
-): Promise<User> {
-  const tokens = await callEndpoint(ENDPOINTS.registerOrganization, { input })
-  apiClient.startSession(tokens, remember)
-  return getProfile()
+/**
+ * EP-01: an organization asks to join OMIS. Nobody is signed in: the
+ * platform Super Admin approves the request and the contact person then
+ * receives a one-time link for the organization's CEO account.
+ */
+export function requestOrganizationAccess(input: OrganizationAccessRequest) {
+  return callEndpoint(ENDPOINTS.requestOrganizationAccess, { input })
 }
 
 export function getProfile() {

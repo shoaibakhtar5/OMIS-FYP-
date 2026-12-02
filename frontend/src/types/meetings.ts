@@ -132,8 +132,21 @@ export interface Recording {
   createdAt: ISODate
 }
 
-/** EP-17: start an upload. Consent must be confirmed first (BR-05). */
-export interface CreateUploadSessionRequest {
+/**
+ * EP-17: upload the recording of a meeting held outside OMIS (UC-10). This
+ * creates the meeting record itself (already ended, source UPLOAD) and the
+ * upload session; the file then follows in chunks. Meetings scheduled in
+ * OMIS are held live and recorded there, so they are not uploaded.
+ * Consent must be confirmed first (BR-05).
+ */
+export interface CreateUploadRequest {
+  title: string
+  /** When the meeting took place; not in the future. */
+  heldAt: ISODate
+  language: TranscriptLanguage
+  /** Who took part, for speaker mapping; the uploader is added as organizer. */
+  participantIds: Id[]
+  agenda?: string
   fileName: string
   sizeBytes: number
   format: RecordingFormat
@@ -143,6 +156,8 @@ export interface CreateUploadSessionRequest {
 
 /** The file is sent in numbered chunks of `chunkSizeBytes` (SDS DD-10). */
 export interface UploadSession {
+  /** The meeting record created for this recording. */
+  meetingId: Id
   recordingId: Id
   chunkSizeBytes: number
   totalChunks: number

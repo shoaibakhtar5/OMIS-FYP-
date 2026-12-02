@@ -16,7 +16,7 @@ interface PasswordLinkDialogProps {
 
 /**
  * Shows a one-time password link (FR-UM-10). When e-mail is not configured
- * the Super Admin copies it and gives it to the user (UC-04 step 3).
+ * whoever created it copies it and gives it to the user (UC-04 step 3).
  */
 export default function PasswordLinkDialog({
   user,

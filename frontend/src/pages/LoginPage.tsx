@@ -174,7 +174,7 @@ export default function LoginPage() {
 
           <div className={styles.separator} />
           <p className={styles.footer}>
-            Setting up for a new organization? <Link to="/register">Register an organization</Link>
+            New organization? <Link to="/request-access">Request access</Link>
           </p>
         </div>
       </main>

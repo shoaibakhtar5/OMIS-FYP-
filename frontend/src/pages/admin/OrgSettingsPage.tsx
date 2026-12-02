@@ -174,7 +174,7 @@ export default function OrgSettingsPage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader eyebrow="Super Admin" title="Organization settings" />
+      <PageHeader eyebrow="CEO" title="Organization settings" />
 
       <div className={styles.settingsGrid}>
         <section className={styles.card} aria-label="Settings">

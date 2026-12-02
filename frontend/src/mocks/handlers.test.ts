@@ -118,35 +118,80 @@ describe('mock API: scheduling and cancelling (UC-07, UC-08)', () => {
 })
 
 describe('mock API: uploads (UC-10)', () => {
-  const file = { fileName: 'debrief.m4a', sizeBytes: 12 * 1024 * 1024, format: 'm4a' as const }
-
-  it('refuses an upload without consent (BR-05)', async () => {
-    await login('pm@omis.test', 'x')
-    await expect(
-      callEndpoint(ENDPOINTS.createUploadSession, {
-        params: { id: 'm-9' },
-        input: { ...file, consentConfirmed: false },
-      }),
-    ).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' })
+  /** A meeting held outside OMIS yesterday, with its recording. */
+  const upload = (extra: object = {}) => ({
+    title: 'Supplier visit debrief',
+    heldAt: new Date(Date.now() - 24 * 60 * 60_000).toISOString(),
+    language: 'en' as const,
+    participantIds: [],
+    fileName: 'debrief.m4a',
+    sizeBytes: 12 * 1024 * 1024,
+    format: 'm4a' as const,
+    consentConfirmed: true,
+    ...extra,
   })
 
-  it('takes the file in chunks, then queues it and moves through the upload path', async () => {
-    await login('pm@omis.test', 'x')
-    const session = await callEndpoint(ENDPOINTS.createUploadSession, {
-      params: { id: 'm-9' },
-      input: { ...file, consentConfirmed: true },
-    })
-    expect(session.totalChunks).toBe(3)
+  async function sendAll(session: { recordingId: string; totalChunks: number }) {
     for (let n = 0; n < session.totalChunks; n++) {
       await callEndpoint(ENDPOINTS.uploadChunk, {
         params: { id: session.recordingId, n: String(n) },
         input: new Blob(['x']),
       })
     }
+  }
+
+  it('refuses an upload without consent (BR-05)', async () => {
+    await login('pm@omis.test', 'x')
+    await expect(
+      callEndpoint(ENDPOINTS.createUpload, { input: upload({ consentConfirmed: false }) }),
+    ).rejects.toMatchObject({ code: 'CONSENT_REQUIRED' })
+  })
+
+  it('refuses a meeting that has not taken place yet', async () => {
+    await login('pm@omis.test', 'x')
+    await expect(
+      callEndpoint(ENDPOINTS.createUpload, { input: upload({ heldAt: inAnHour() }) }),
+    ).rejects.toMatchObject({ code: 'FUTURE_DATE' })
+  })
+
+  it('lets managers upload, not employees', async () => {
+    await login('employee@omis.test', 'x')
+    await expect(callEndpoint(ENDPOINTS.createUpload, { input: upload() })).rejects.toMatchObject({
+      status: 403,
+    })
+  })
+
+  it('creates the meeting record only when the upload is complete', async () => {
+    await login('pm@omis.test', 'x')
+    const before = (await callEndpoint(ENDPOINTS.listMeetings, { input: { pageSize: 200 } })).total
+    const session = await callEndpoint(ENDPOINTS.createUpload, {
+      input: upload({ participantIds: ['u-emp'] }),
+    })
+    expect(session.totalChunks).toBe(3)
+    await expect(
+      callEndpoint(ENDPOINTS.getMeeting, { params: { id: session.meetingId } }),
+    ).rejects.toMatchObject({ status: 404 })
+
+    await sendAll(session)
     const done = await callEndpoint(ENDPOINTS.completeUpload, {
       params: { id: session.recordingId },
     })
     expect(done.status).toBe('QUEUED')
+    const meeting = await callEndpoint(ENDPOINTS.getMeeting, {
+      params: { id: session.meetingId },
+    })
+    expect(meeting).toMatchObject({ title: 'Supplier visit debrief', status: 'ENDED' })
+    expect(meeting.participants.map((p) => p.id).sort()).toEqual(['u-emp', 'u-pm'])
+    expect((await callEndpoint(ENDPOINTS.listMeetings, { input: { pageSize: 200 } })).total).toBe(
+      before + 1,
+    )
+  })
+
+  it('moves an upload through the upload path', async () => {
+    await login('pm@omis.test', 'x')
+    const session = await callEndpoint(ENDPOINTS.createUpload, { input: upload() })
+    await sendAll(session)
+    await callEndpoint(ENDPOINTS.completeUpload, { params: { id: session.recordingId } })
 
     const seen: string[] = []
     for (let i = 0; i < 6; i++) {
@@ -168,15 +213,9 @@ describe('mock API: uploads (UC-10)', () => {
   it('refuses an unfinished upload and an unsupported format', async () => {
     await login('pm@omis.test', 'x')
     await expect(
-      callEndpoint(ENDPOINTS.createUploadSession, {
-        params: { id: 'm-9' },
-        input: { ...file, format: 'flac' as never, consentConfirmed: true },
-      }),
+      callEndpoint(ENDPOINTS.createUpload, { input: upload({ format: 'flac' }) }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED_FORMAT' })
-    const session = await callEndpoint(ENDPOINTS.createUploadSession, {
-      params: { id: 'm-9' },
-      input: { ...file, consentConfirmed: true },
-    })
+    const session = await callEndpoint(ENDPOINTS.createUpload, { input: upload() })
     await expect(
       callEndpoint(ENDPOINTS.completeUpload, { params: { id: session.recordingId } }),
     ).rejects.toMatchObject({ code: 'INCOMPLETE_UPLOAD' })
@@ -294,7 +333,7 @@ describe('mock API: live meetings (UC-09, UC-23, UC-24)', () => {
 
 describe('mock API: users and administration (UC-04, UC-05, UC-06)', () => {
   it('invites a user with a one-time link and records it in the audit log', async () => {
-    await login('admin@omis.test', 'x')
+    await login('ceo@omis.test', 'x')
     const created = await callEndpoint(ENDPOINTS.createUser, {
       input: { name: 'Zara Iqbal', email: 'zara@omis.test', role: 'EMPLOYEE', department: 'QA' },
     })
@@ -305,7 +344,7 @@ describe('mock API: users and administration (UC-04, UC-05, UC-06)', () => {
   })
 
   it('activates an invited user once a password is set from the link', async () => {
-    await login('admin@omis.test', 'x')
+    await login('hr@omis.test', 'x')
     const link = await callEndpoint(ENDPOINTS.issuePasswordLink, { params: { id: 'u-areeba' } })
     const token = new URLSearchParams(link.link!.split('?')[1]).get('token')!
     await logout()
@@ -316,21 +355,60 @@ describe('mock API: users and administration (UC-04, UC-05, UC-06)', () => {
     ).rejects.toMatchObject({ code: 'LINK_INVALID' })
   })
 
-  it('keeps at least one active Super Admin (UC-05 1.a)', async () => {
-    await login('admin@omis.test', 'x')
+  it('never lets you change your own role or deactivate yourself (UC-05 1.a)', async () => {
+    await login('ceo@omis.test', 'x')
     await expect(
       callEndpoint(ENDPOINTS.updateUser, {
-        params: { id: 'u-admin' },
+        params: { id: 'u-ceo' },
         input: { status: 'DEACTIVATED' },
       }),
-    ).rejects.toMatchObject({ code: 'LAST_SUPER_ADMIN' })
+    ).rejects.toMatchObject({ code: 'OWN_ACCOUNT' })
     await expect(
-      callEndpoint(ENDPOINTS.updateUser, { params: { id: 'u-admin' }, input: { role: 'CEO' } }),
-    ).rejects.toMatchObject({ code: 'LAST_SUPER_ADMIN' })
+      callEndpoint(ENDPOINTS.updateUser, { params: { id: 'u-ceo' }, input: { role: 'EMPLOYEE' } }),
+    ).rejects.toMatchObject({ code: 'OWN_ACCOUNT' })
+  })
+
+  it('leaves CEO accounts to the CEO (HR manages everyone else)', async () => {
+    await login('hr@omis.test', 'x')
+    await expect(
+      callEndpoint(ENDPOINTS.createUser, {
+        input: { name: 'New Boss', email: 'boss@omis.test', role: 'CEO' },
+      }),
+    ).rejects.toMatchObject({ code: 'CEO_ONLY' })
+    await expect(
+      callEndpoint(ENDPOINTS.updateUser, {
+        params: { id: 'u-ceo' },
+        input: { status: 'DEACTIVATED' },
+      }),
+    ).rejects.toMatchObject({ code: 'CEO_ONLY' })
+    await expect(
+      callEndpoint(ENDPOINTS.updateUser, { params: { id: 'u-emp' }, input: { role: 'CEO' } }),
+    ).rejects.toMatchObject({ code: 'CEO_ONLY' })
+    const moved = await callEndpoint(ENDPOINTS.updateUser, {
+      params: { id: 'u-emp' },
+      input: { role: 'PROJECT_MANAGER' },
+    })
+    expect(moved.role).toBe('PROJECT_MANAGER')
+  })
+
+  it('never creates a Super Admin inside an organization', async () => {
+    await login('ceo@omis.test', 'x')
+    await expect(
+      callEndpoint(ENDPOINTS.createUser, {
+        input: { name: 'Root', email: 'root@omis.test', role: 'SUPER_ADMIN' },
+      }),
+    ).rejects.toMatchObject({ status: 400 })
+  })
+
+  it("lists only the organization's own users", async () => {
+    await login('ceo@omis.test', 'x')
+    const users = await callEndpoint(ENDPOINTS.listUsers, { input: { pageSize: 100 } })
+    expect(users.items.every((u) => u.orgId === MOCK_ORG_ID)).toBe(true)
+    expect(users.items.map((u) => u.role)).not.toContain('SUPER_ADMIN')
   })
 
   it('deactivates and reactivates a user through the status field', async () => {
-    await login('admin@omis.test', 'x')
+    await login('ceo@omis.test', 'x')
     const off = await callEndpoint(ENDPOINTS.updateUser, {
       params: { id: 'u-emp' },
       input: { status: 'DEACTIVATED' },
@@ -344,7 +422,7 @@ describe('mock API: users and administration (UC-04, UC-05, UC-06)', () => {
   })
 
   it('limits retention to 0 to 365 days', async () => {
-    await login('admin@omis.test', 'x')
+    await login('ceo@omis.test', 'x')
     const settings = await callEndpoint(ENDPOINTS.getSettings)
     await expect(
       callEndpoint(ENDPOINTS.updateSettings, { input: { ...settings, retentionDays: 400 } }),
@@ -355,11 +433,11 @@ describe('mock API: users and administration (UC-04, UC-05, UC-06)', () => {
     expect(saved.retentionDays).toBe(0)
   })
 
-  it('keeps the audit log for the Super Admin and filters it by time', async () => {
+  it('keeps the organization audit log for the CEO and filters it by time', async () => {
     // Log in "later" so the new login_succeeded event falls outside the range.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-05T00:00:00Z'))
-    await login('admin@omis.test', 'x')
+    await login('ceo@omis.test', 'x')
     vi.useRealTimers()
     const recent = await callEndpoint(ENDPOINTS.listAuditEvents, {
       input: { from: '2026-11-28T00:00:00Z', to: '2026-11-29T23:59:59Z' },
@@ -370,7 +448,7 @@ describe('mock API: users and administration (UC-04, UC-05, UC-06)', () => {
       'recording_uploaded',
     ])
     await logout()
-    await login('ceo@omis.test', 'x')
+    await login('hr@omis.test', 'x')
     await expect(callEndpoint(ENDPOINTS.listAuditEvents)).rejects.toMatchObject({ status: 403 })
   })
 })
@@ -385,11 +463,118 @@ describe('mock API: dashboards (Table 17)', () => {
     expect(JSON.stringify(dashboard.participationByDepartment)).not.toMatch(/u-|Hamza|Ayesha/)
   })
 
-  it('gives the Super Admin system status without meeting content (BR-07)', async () => {
+  it('has no dashboard for the platform Super Admin', async () => {
     await login('admin@omis.test', 'x')
-    const dashboard = await callEndpoint(ENDPOINTS.getDashboard)
-    expect(dashboard.kind).toBe('SUPER_ADMIN')
-    expect(JSON.stringify(dashboard)).not.toMatch(/PayLink|Ramzan|Zarai/)
+    await expect(callEndpoint(ENDPOINTS.getDashboard)).rejects.toMatchObject({ status: 403 })
+  })
+})
+
+describe('mock API: platform (Super Admin, EP-01 and EP-43 to EP-48)', () => {
+  const request = {
+    organizationName: 'Kohsar Builders',
+    contactName: 'Rida Aslam',
+    contactEmail: 'rida@example.com',
+  }
+
+  it('takes an access request without creating any account', async () => {
+    const result = await callEndpoint(ENDPOINTS.requestOrganizationAccess, { input: request })
+    expect(result.status).toBe('PENDING')
+    await expect(login('rida@example.com', 'x')).rejects.toBeTruthy()
+    await expect(
+      callEndpoint(ENDPOINTS.requestOrganizationAccess, { input: request }),
+    ).rejects.toMatchObject({ code: 'REQUEST_PENDING' })
+    await expect(
+      callEndpoint(ENDPOINTS.requestOrganizationAccess, {
+        input: { ...request, contactEmail: 'ceo@omis.test' },
+      }),
+    ).rejects.toMatchObject({ code: 'EMAIL_TAKEN' })
+  })
+
+  it('approves a request: the contact becomes the CEO of a new, empty organization', async () => {
+    await callEndpoint(ENDPOINTS.requestOrganizationAccess, { input: request })
+    await login('admin@omis.test', 'x')
+    const pending = await callEndpoint(ENDPOINTS.listOrganizations, {
+      input: { status: 'PENDING', q: 'Kohsar' },
+    })
+    expect(pending.items).toHaveLength(1)
+    const approved = await callEndpoint(ENDPOINTS.approveOrganization, {
+      params: { id: pending.items[0].id },
+    })
+    expect(approved.organization.status).toBe('ACTIVE')
+    expect(approved.firstAccount).toMatchObject({ role: 'CEO', status: 'INVITED' })
+    await expect(
+      callEndpoint(ENDPOINTS.approveOrganization, { params: { id: pending.items[0].id } }),
+    ).rejects.toMatchObject({ code: 'INVALID_STATE' })
+
+    // The new CEO sets a password and sees only their own organization.
+    const token = new URLSearchParams(approved.passwordLink.link!.split('?')[1]).get('token')!
+    await logout()
+    await callEndpoint(ENDPOINTS.confirmPasswordReset, { input: { token, password: 'abcdefg1' } })
+    const ceo = await login('rida@example.com', 'abcdefg1')
+    expect(ceo.orgId).toBe(approved.organization.id)
+    const users = await callEndpoint(ENDPOINTS.listUsers, { input: {} })
+    expect(users.items.map((u) => u.email)).toEqual(['rida@example.com'])
+    const meetings = await callEndpoint(ENDPOINTS.listMeetings, { input: {} })
+    expect(meetings.total).toBe(0)
+  })
+
+  it('rejects a request with a reason', async () => {
+    await login('admin@omis.test', 'x')
+    const rejected = await callEndpoint(ENDPOINTS.rejectOrganization, {
+      params: { id: 'org-req-2' },
+      input: { reason: 'Not a company e-mail address.' },
+    })
+    expect(rejected).toMatchObject({
+      status: 'REJECTED',
+      rejectionReason: 'Not a company e-mail address.',
+    })
+  })
+
+  it('suspends and reactivates an organization; its users cannot sign in meanwhile', async () => {
+    await login('admin@omis.test', 'x')
+    await callEndpoint(ENDPOINTS.suspendOrganization, { params: { id: MOCK_ORG_ID } })
+    await logout()
+    await expect(login('ceo@omis.test', 'x')).rejects.toMatchObject({
+      code: 'ORGANIZATION_SUSPENDED',
+    })
+    await expect(login('saffron@omis.test', 'x')).rejects.toMatchObject({
+      code: 'ORGANIZATION_SUSPENDED',
+    })
+
+    await login('admin@omis.test', 'x')
+    await callEndpoint(ENDPOINTS.reactivateOrganization, { params: { id: MOCK_ORG_ID } })
+    await logout()
+    expect((await login('ceo@omis.test', 'x')).role).toBe('CEO')
+  })
+
+  it('issues a new password link for the first account', async () => {
+    await login('admin@omis.test', 'x')
+    const link = await callEndpoint(ENDPOINTS.issueFirstAccountLink, {
+      params: { id: MOCK_ORG_ID },
+    })
+    expect(link.link).toContain('token=')
+  })
+
+  it('keeps a platform audit log that names the organization', async () => {
+    await login('admin@omis.test', 'x')
+    await callEndpoint(ENDPOINTS.rejectOrganization, { params: { id: 'org-req-2' } })
+    const log = await callEndpoint(ENDPOINTS.listPlatformAuditEvents, {
+      input: { organizationId: 'org-req-2' },
+    })
+    expect(log.items[0]).toMatchObject({
+      action: 'organization_rejected',
+      organizationName: 'Indus Logistics',
+    })
+    expect(log.items.every((e) => e.organizationId === 'org-req-2')).toBe(true)
+  })
+
+  it('keeps the platform screens for the Super Admin and meetings away from them', async () => {
+    await login('ceo@omis.test', 'x')
+    await expect(callEndpoint(ENDPOINTS.listOrganizations)).rejects.toMatchObject({ status: 403 })
+    await logout()
+    await login('admin@omis.test', 'x')
+    await expect(callEndpoint(ENDPOINTS.listMeetings)).rejects.toMatchObject({ status: 403 })
+    await expect(callEndpoint(ENDPOINTS.listUsers)).rejects.toMatchObject({ status: 403 })
   })
 })
 

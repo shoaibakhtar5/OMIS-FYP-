@@ -76,11 +76,4 @@ describe('DashboardPage (SC-03)', () => {
       expect(within(main).queryByText(new RegExp(text))).toBeNull()
     }
   })
-
-  it('shows the Super Admin system status without meeting content (BR-07)', async () => {
-    await openAs('admin@omis.test')
-    expect(panel('Users by role').getByText('CEO')).toBeInTheDocument()
-    expect(screen.queryByText(/PayLink/)).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Meetings per week' })).toBeNull()
-  })
 })
