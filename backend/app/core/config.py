@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     # Database (DBR-01)
     database_url: str = "postgresql+psycopg://omis:omis@localhost:5432/omis"
     test_database_url: str = "postgresql+psycopg://omis:omis@localhost:5432/omis_test"
+    # Seconds to wait for a database connection before answering 503 DATABASE_UNAVAILABLE
+    database_connect_timeout_seconds: int = Field(default=5, ge=1)
 
     # Job queue broker (CMP-04, TBC-06 provisional: Celery with Redis)
     redis_url: str = "redis://localhost:6379/0"

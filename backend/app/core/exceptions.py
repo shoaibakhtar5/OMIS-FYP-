@@ -5,10 +5,15 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
+
+DATABASE_UNAVAILABLE_MESSAGE = (
+    "The service cannot reach its database right now. Please try again in a few minutes."
+)
 
 
 class AppError(Exception):
@@ -183,6 +188,22 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             content=error_payload(code=f"HTTP_{exc.status_code}", message=message),
             headers=exc.headers,
+        )
+
+    @app.exception_handler(OperationalError)
+    async def handle_database_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
+        # The database cannot be reached (down, restarting, timeout): a temporary
+        # condition, so 503 with a plain message instead of a 500 (UI-02).
+        logger.error(
+            "Database unavailable",
+            extra={"extra_data": {"path": str(request.url.path), "method": request.method}},
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=error_payload(
+                code="DATABASE_UNAVAILABLE",
+                message=DATABASE_UNAVAILABLE_MESSAGE,
+            ),
         )
 
     @app.exception_handler(Exception)
