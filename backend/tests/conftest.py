@@ -51,7 +51,11 @@ def check_test_database_url(url: str | None) -> str:
     return url
 
 
-TEST_DATABASE_URL = check_test_database_url(os.environ.get("TEST_DATABASE_URL"))
+# Only used to fill Settings in tests; the database itself is reached through the
+# `engine` fixture, which checks the URL first.
+_SETTINGS_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+psycopg://not-set@localhost/omis_test"
+)
 
 # ---------------------------------------------------------------------------
 # Session-scoped engine & table creation
@@ -60,9 +64,17 @@ TEST_DATABASE_URL = check_test_database_url(os.environ.get("TEST_DATABASE_URL"))
 
 @pytest.fixture(scope="session")
 def engine():
-    """Create the SQLAlchemy engine once for the whole test session."""
-    eng = create_engine(TEST_DATABASE_URL, echo=False)
-    return eng
+    """Create the SQLAlchemy engine once for the whole test session.
+
+    The URL is checked here, not when conftest.py loads, so tests that need no
+    database (pure unit tests) run without TEST_DATABASE_URL. Every test that
+    touches the database goes through this fixture, so none can reach a database
+    whose name does not end with "_test".
+    """
+    url = check_test_database_url(os.environ.get("TEST_DATABASE_URL"))
+    eng = create_engine(url, echo=False)
+    yield eng
+    eng.dispose()
 
 
 @pytest.fixture(scope="session")
@@ -105,7 +117,7 @@ def db(engine, tables) -> Generator[Session, None, None]:  # noqa: ARG001
 @pytest.fixture()
 def settings() -> Settings:
     return Settings(
-        database_url=TEST_DATABASE_URL,
+        database_url=_SETTINGS_DATABASE_URL,
         jwt_secret="test-secret-key-32-chars-minimum!",
         access_token_minutes=30,
         refresh_token_days=7,
