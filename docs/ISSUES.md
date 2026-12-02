@@ -46,6 +46,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - Related documents also disagree with the Work Division: `CLAUDE.md` says "A owns `frontend/`, B owns `backend/`", and SDS Table 45 (Section 3.4.3) still uses the older split and names.
 - **Decision (Member B)**: Keep the built auth/admin backend. Member B will agree the hour rebalancing with Member A (Work Division Section 7). `CLAUDE.md` and `docs/WORK_PACKAGES.md` are not changed until that is agreed.
 - **Action**: After agreement, update `CLAUDE.md`, `docs/WORK_PACKAGES.md` and SDS Section 3.4.3 / Table 45.
+- **Update (2 December 2026)**: Member A's backend work plan (1 December 2026) hands the backend of A-02 and A-03 (EP-01 to EP-23) to Member B, and Member B accepts it. Still to agree: how the hours are rebalanced (Work Division Section 7), then the document updates above.
 
 ## 11. `transcript_segments.language` not in SDS Table 48 — Open
 - **Conflict**: The column `transcript_segments.language` (nullable `varchar(10)`) exists in the model and migration, and `TranscriptSegment.language` is required (nullable) in `backend/openapi.yaml` and `frontend/src/types/transcript.ts` (used for right-to-left display, UI-06). SDS Table 48 does not list it.
