@@ -118,7 +118,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Current handling**: `MeetingRepository.delete` first clears only `notifications.meeting_id` for that meeting, then deletes the meeting (EP-16, UC-12). Covered by `tests/api/test_meetings_endpoints.py`.
 - **Action**: In a later migration, change the constraint to `ON DELETE SET NULL (meeting_id)` (PostgreSQL 15 or later) so the database handles it without the extra step.
 
-## 23. Platform model: the Super Admin owns OMIS, organizations join by request — Proposed
+## 23. Platform model: the Super Admin owns OMIS, organizations join by request — Agreed, backend built
 
 - **Conflict**: SRS v1.1 treats the Super Admin as the administrator of one organization: EP-01 / UC-01 (FR-UM-01) registers an organization and makes its first user the Super Admin, who then manages users (EP-07 to EP-09), the settings (EP-12) and the audit log (EP-13), and has a system-status dashboard (Table 17). The product owner decided instead that the Super Admin is the owner of the OMIS platform: organizations ask to join, the Super Admin approves them, and each organization manages its own accounts.
 - **Decision (product owner, 2 December 2026)**:
@@ -132,3 +132,9 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Frontend**: built against the mock on `feature/platform-owner-and-uploads` (request page, Organizations and platform Audit log screens, new menus and route guards, standalone upload page).
 - **Action for Member B**: agree the contract, then build it (organization status and request columns, the platform endpoints, the role changes on EP-07 to EP-13 and EP-35, the suspension check on login, refresh and every request, `POST /uploads`, a seed or command for the platform Super Admin).
 - **Action for SDS/SRS**: update UC-01, FR-UM-01, Table 15 (roles), Table 17 (no Super Admin dashboard), SC-02, SC-06, SC-11 and SC-12, UC-10 and Appendix F (EP-01, EP-17, EP-43 to EP-48).
+- **Backend (Member B, 2 December 2026)**: contract agreed and built on `feature/b-platform-model`; `POST /auth/register-organization` and `SuperAdminDashboard` are removed from the contract.
+  - Migration `0003_platform_model`: the organization request columns; existing organizations become ACTIVE with their earliest user as contact, and their Super Admin accounts become CEO accounts. `users.organization_id` is null for the Super Admin only (database check). `auth_tokens.organization_id` and `audit_events.organization_id` may be null for the Super Admin's own tokens and events.
+  - The audit actor key is now `actor_id -> users.id` instead of the pair (actor, organization): the Super Admin acts on organizations they do not belong to, and platform events belong to the organization they concern.
+  - The platform Super Admin is created once with `python -m app.cli create-super-admin --email ...` (backend/README.md).
+  - `ProfileResponse.organizationName` is nullable in the contract, null for the Super Admin, as the frontend mock already returns.
+  - EP-35 (dashboard) is not built yet; it will refuse the Super Admin when it is (plan Step 5).

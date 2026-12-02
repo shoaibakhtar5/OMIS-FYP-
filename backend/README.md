@@ -69,6 +69,20 @@ alembic current
 alembic downgrade -1
 ```
 
+## Creating the platform Super Admin
+
+The Super Admin owns the OMIS platform and belongs to no organization (docs/ISSUES.md #23). Create the account once per installation; the command asks for the password twice:
+
+```powershell
+# Local
+python -m app.cli create-super-admin --email admin@example.org --name "OMIS Admin"
+
+# Docker
+docker compose exec api python -m app.cli create-super-admin --email admin@example.org
+```
+
+Organizations then ask to join on the "Request access" page; the Super Admin approves them, which creates each organization's first account (its CEO).
+
 ## Running Tests (`pytest`)
 
 Tests run against a **real PostgreSQL** database (never SQLite). Each test runs inside a rolled-back transaction for isolation.
@@ -94,5 +108,6 @@ ruff check app/ migrations/ tests/
 - **In-Process Rate Limiter (`NFR-SEC-10`)**: Login requests are limited to 10/min/IP using an in-memory sliding-window limiter behind the `RateLimiter` interface (`app/core/rate_limit.py`). Because state is held in-process, limits are **not shared across multiple API worker processes**; multi-worker deployments should swap in a Redis-backed implementation or reverse-proxy rate limiting.
 - **Account Lockout (`FR-UM-04`)**: 5 consecutive failed logins lock the account for 15 minutes (`423 ACCOUNT_LOCKED`).
 - **Session Inactivity (`NFR-SEC-14`)**: Access tokens carry a `sid` claim; `last_used_at` on the session is updated at most once per minute and sessions idle for > 30 minutes are rejected (`401 SESSION_EXPIRED`).
-- **Audit Log (`FR-UM-16` / `DBR-07`)**: `audit_events` is append-only and `organization_id` is `NOT NULL`. Failed logins for an **unknown email** cannot be tied to a tenant, so they are written to the structured application log only rather than `audit_events`. Failed logins for existing accounts are audited under that account's organization.
+- **Audit Log (`FR-UM-16` / `DBR-07`)**: `audit_events` is append-only. `organization_id` is null only for the platform Super Admin's own events (docs/ISSUES.md #23). Failed logins for an **unknown email** cannot be tied to a tenant, so they are written to the structured application log only rather than `audit_events`. Failed logins for existing accounts are audited under that account's organization.
 - **BR-07 Guard**: `require_meeting_access()` in `app/core/authorization.py` explicitly blocks `SUPER_ADMIN` (`403 FORBIDDEN_MEETING_CONTENT`) from reading meeting content.
+- **Suspended organizations (docs/ISSUES.md #23)**: `ensure_organization_active()` in `app/core/authorization.py` refuses their users at login, at token refresh and on every request (`403 ORGANIZATION_SUSPENDED`).
