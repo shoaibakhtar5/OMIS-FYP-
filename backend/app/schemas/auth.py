@@ -34,6 +34,15 @@ class UserResponse(CamelModel):
     last_login_at: datetime | None = None
 
 
+class ProfileResponse(UserResponse):
+    """Own profile (EP-11, openapi Profile): User plus the organization name for the
+    header of every screen (UI-01). Other roles cannot read the organization
+    settings (EP-12), so the name comes with the profile (docs/ISSUES.md item 18).
+    """
+
+    organization_name: str
+
+
 class OrganizationSummary(CamelModel):
     """Minimal org metadata returned on registration."""
 
