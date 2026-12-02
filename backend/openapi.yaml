@@ -739,49 +739,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /meetings/{id}/recordings:
-    post:
-      tags:
-      - EP-17
-      operationId: createUploadSession
-      summary: Create an upload session with the consent flag
-      description: SRS v1.1 version, replaced by `POST /uploads` in the platform model.
-        Organizer only. Consent required; MP3, WAV, M4A, OGG or WebM up to 500 MB.
-      deprecated: true
-      x-roles:
-      - CEO
-      - PROJECT_MANAGER
-      - HR_MANAGER
-      - MARKETING_MANAGER
-      parameters:
-      - $ref: '#/components/parameters/Id'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateUploadSessionRequest'
-      responses:
-        '201':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UploadSession'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '413':
-          $ref: '#/components/responses/TooLarge'
   /uploads:
     post:
       tags:
@@ -2939,25 +2896,6 @@ components:
             $ref: '#/components/schemas/Id'
         agenda:
           type: string
-        fileName:
-          type: string
-        sizeBytes:
-          type: integer
-          maximum: 524288000
-        format:
-          $ref: '#/components/schemas/RecordingFormat'
-        consentConfirmed:
-          type: boolean
-          description: Must be true (BR-05)
-    CreateUploadSessionRequest:
-      deprecated: true
-      type: object
-      required:
-      - fileName
-      - sizeBytes
-      - format
-      - consentConfirmed
-      properties:
         fileName:
           type: string
         sizeBytes:
