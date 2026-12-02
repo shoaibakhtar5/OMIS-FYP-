@@ -78,7 +78,9 @@ describe('ScheduleMeetingPage (SC-05)', () => {
     // The demo data's "today" is 29 November 2026, so m-5 (2 December) is still ahead.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-29T07:00:00Z'))
-    onTestFinished(() => vi.useRealTimers())
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     await openAs('pm@omis.test', '/meetings/m-5/edit')
     expect(screen.getByLabelText('Title')).toHaveValue('AgriSense dashboard design review')
     expect(screen.getByLabelText('Start time')).toHaveValue('14:00')
