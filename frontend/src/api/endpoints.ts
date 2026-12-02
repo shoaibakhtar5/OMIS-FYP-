@@ -499,6 +499,26 @@ export const ENDPOINTS = {
 
 export type EndpointName = keyof typeof ENDPOINTS
 
+/**
+ * Finds which contract endpoint a request is for, e.g. GET /meetings/m-1 is
+ * getMeeting with { id: 'm-1' }. Literal paths win over {params}, so
+ * /users/me is getProfile, not updateUser. Pass the path without a query.
+ */
+export function matchEndpoint(method: string, path: string) {
+  let best: { name: EndpointName; params: Record<string, string>; score: number } | null = null
+  for (const [name, endpoint] of Object.entries(ENDPOINTS)) {
+    if (endpoint.method !== method) continue
+    const pattern = new RegExp('^' + endpoint.path.replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$')
+    const match = pattern.exec(path)
+    if (!match) continue
+    const score = (endpoint.path.match(/\{/g) ?? []).length
+    if (!best || score < best.score) {
+      best = { name: name as EndpointName, params: match.groups ?? {}, score }
+    }
+  }
+  return best
+}
+
 /** Fills {name} placeholders, e.g. buildPath('/meetings/{id}', { id: 'm-1' }). */
 export function buildPath(path: string, params: Record<string, string> = {}): string {
   return path.replace(/\{(\w+)\}/g, (_, name: string) => {

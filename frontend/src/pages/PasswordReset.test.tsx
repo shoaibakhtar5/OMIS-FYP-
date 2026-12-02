@@ -55,4 +55,14 @@ describe('password reset (UC-03)', () => {
     expect(await screen.findByText(/This link is no longer valid/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Send a new link' })).toBeInTheDocument()
   })
+
+  it('also opens from the /setup-password links the server sends for invitations', async () => {
+    renderApp('/setup-password?token=mock-reset-u-areeba')
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'abcdefg1' } })
+    fireEvent.change(screen.getByLabelText('Repeat the password'), {
+      target: { value: 'abcdefg1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Set password' }))
+    expect(await screen.findByText('Your password is set. You can log in now.')).toBeInTheDocument()
+  })
 })

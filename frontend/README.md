@@ -61,10 +61,11 @@ VITE_USE_MOCKS=false
 
 Restart `npm run dev` after changing `.env`.
 
-- **What goes to the server:** with `VITE_USE_MOCKS=false`, only the endpoint groups the backend already serves go to the real server. They are listed in `REAL_ENDPOINT_GROUPS` in `src/api/config.ts`; today that is auth, users, organization settings and the audit log (backend B-01).
-- **What stays on the mock:** every other group (meetings, recordings, tasks, dashboard, search, notifications). When a backend package is merged, add its path prefix to that list.
-- **Mixed screens:** on a mocked screen, the user signed in on the real server takes the place of the demo user with the same role.
-- **Backend not running:** the backend must allow `http://localhost:5173` in `CORS_ORIGINS`, which is the default. To start it, see `backend/README.md` (`docker compose up --build` from the repo root).
+- **What goes to the server:** with `VITE_USE_MOCKS=false`, only the endpoints the backend already serves go to the real server. They are listed by number in `REAL_ENDPOINTS` in `src/api/config.ts`; today that is EP-01 to EP-16 (B-01: auth, users, organization settings, audit log; B-02: schedule, list, view, edit, cancel and delete meetings). Each request is matched to its endpoint, so `GET /meetings/{id}` (EP-15) is real while `GET /meetings/{id}/transcript` (EP-24) is still mocked.
+- **What stays on the mock:** every other endpoint (recordings and uploads, transcripts, analysis, tasks, dashboard, search, notifications, live meetings). When a backend package is merged, add its EP numbers to that list.
+- **Mixed screens:** on a mocked screen, the user signed in on the real server takes the place of the demo user with the same role. Mocked screens such as the dashboard still show demo meetings; their links open "This meeting does not exist", because the real server does not know the demo ids. Starting a real meeting or uploading to it waits for the matching backend endpoints.
+- **Demo accounts:** the `@omis.test` accounts exist only in the mock. On the real server, register an organization and invite users (the server refuses reserved domains such as `.test` and `.local`).
+- **Backend not running:** the backend must allow `http://localhost:5173` in `CORS_ORIGINS`, which is the default. To start it, run `docker compose up --build` from the repo root; if a local PostgreSQL already uses port 5432, set `DB_HOST_PORT=5433` in `.env`. The API docs are at `http://localhost:8000/api/v1/docs`.
 
 How the client talks to the server (`src/api/client.ts`):
 

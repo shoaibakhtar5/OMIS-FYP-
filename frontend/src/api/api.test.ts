@@ -6,6 +6,7 @@ import { callEndpoint, createApiClient } from './client'
 import { ENDPOINTS } from './endpoints'
 import { ApiRequestError } from './errors'
 import { getMeeting, getTranscript, listMeetings } from './meetings'
+import { userDirectory } from './users'
 import { approveTask, myTasks, rejectTask, reviewQueue, updateTaskStatus } from './tasks'
 import { clearTokens, getAccessToken, setTokens } from './tokens'
 
@@ -56,6 +57,13 @@ describe('mock API: auth (UC-02)', () => {
 })
 
 describe('mock API: meetings (Table 15)', () => {
+  it('leaves the Super Admin out of the participant and owner pickers (BR-07)', async () => {
+    await login('pm@omis.test', 'x')
+    const entries = await userDirectory()
+    expect(entries.length).toBeGreaterThan(0)
+    expect(entries.some((e) => e.role === 'SUPER_ADMIN')).toBe(false)
+  })
+
   it('reads a transcript page by page until every passage is in (EP-24, UI-11)', async () => {
     await login('pm@omis.test', 'x')
     const whole = await getTranscript('m-1')

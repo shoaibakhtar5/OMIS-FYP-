@@ -28,8 +28,8 @@ export interface RequestOptions {
 }
 
 export interface ApiClientConfig {
-  /** True or false for every request, or a per-path choice (isMocked in config.ts). */
-  useMocks: boolean | ((path: string) => boolean)
+  /** True or false for every request, or a per-request choice (isMocked in config.ts). */
+  useMocks: boolean | ((method: string, path: string) => boolean)
   baseUrl: string
   /** Swappable for tests. */
   fetchFn?: typeof fetch
@@ -58,7 +58,7 @@ export function createApiClient({
 }: ApiClientConfig) {
   async function sendOnce<T>(path: string, options: RequestOptions, token: string | null) {
     const { method = 'GET', body } = options
-    const mocked = typeof mockChoice === 'function' ? mockChoice(path) : mockChoice
+    const mocked = typeof mockChoice === 'function' ? mockChoice(method, path) : mockChoice
     if (mocked) return (await handleMockRequest(method, path, body, token)) as T
 
     const isBinary = body instanceof Blob
@@ -169,7 +169,7 @@ export function createApiClient({
 
 /** The client used by the app, configured from the env variables. */
 export const apiClient = createApiClient({
-  useMocks: (path) => isMocked(path),
+  useMocks: (method, path) => isMocked(method, path),
   baseUrl: API_BASE_URL,
 })
 export const apiRequest = apiClient.request

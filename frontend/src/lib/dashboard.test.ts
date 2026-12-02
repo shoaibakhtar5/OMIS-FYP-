@@ -5,6 +5,7 @@ import {
   meetingsPerWeek,
   taskStatusSegments,
   weekStart,
+  meetingsPerWeekRange,
 } from './dashboard'
 
 describe('weekStart', () => {
@@ -59,5 +60,29 @@ describe('greeting', () => {
     expect(greeting(new Date('2026-11-29T03:00:00Z'))).toBe('Good morning') // 08:00
     expect(greeting(new Date('2026-11-29T09:00:00Z'))).toBe('Good afternoon') // 14:00
     expect(greeting(new Date('2026-11-29T14:00:00Z'))).toBe('Good evening') // 19:00
+  })
+})
+
+describe('meetingsPerWeekRange', () => {
+  it('covers the charted weeks from Monday 00:00 Pakistan time', () => {
+    // 2 Dec 2026 is a Wednesday; its week starts Monday 30 Nov.
+    expect(meetingsPerWeekRange(8, '2026-12-02')).toEqual({
+      from: '2026-10-11T19:00:00.000Z', // Monday 12 Oct, 00:00 in Karachi
+      to: '2026-12-06T19:00:00.000Z', // Monday 7 Dec, 00:00 in Karachi
+    })
+  })
+
+  it('counts the same weeks the chart shows', () => {
+    const { from, to } = meetingsPerWeekRange(8, '2026-12-02')
+    const inside = [{ scheduledStart: from, status: 'ENDED' as const }]
+    const before = [
+      { scheduledStart: new Date(Date.parse(from) - 1000).toISOString(), status: 'ENDED' as const },
+    ]
+    const after = [{ scheduledStart: to, status: 'SCHEDULED' as const }]
+    const total = (m: { scheduledStart: string; status: 'ENDED' | 'SCHEDULED' }[]) =>
+      meetingsPerWeek(m, 8, '2026-12-02').reduce((sum, w) => sum + w.count, 0)
+    expect(total(inside)).toBe(1)
+    expect(total(before)).toBe(0)
+    expect(total(after)).toBe(0)
   })
 })

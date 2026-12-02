@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleMockRequest, mockSettings, resetMockData } from '../mocks/handlers'
-import type { Meeting, Paginated } from '../types'
+import type { Meeting, Paginated, Task } from '../types'
 import { createApiClient } from './client'
 import { isMocked } from './config'
 import { clearTokens, setTokens } from './tokens'
@@ -23,31 +23,50 @@ afterEach(() => {
   clearTokens()
 })
 
-describe('which endpoint groups use the real server', () => {
+describe('which endpoints use the real server', () => {
   it('mocks everything while mock mode is on', () => {
-    expect(isMocked('/auth/login', true)).toBe(true)
-    expect(isMocked('/meetings', true)).toBe(true)
+    expect(isMocked('POST', '/auth/login', true)).toBe(true)
+    expect(isMocked('GET', '/meetings', true)).toBe(true)
   })
 
-  it('sends the B-01 groups to the server when mock mode is off', () => {
-    for (const path of [
-      '/auth/login',
-      '/auth/refresh',
-      '/users',
-      '/users/me',
-      '/users/directory',
-      '/users/u-1/password-link',
-      '/organization/settings',
-      '/audit-events?page=1',
-    ]) {
-      expect(isMocked(path, false), path).toBe(false)
-    }
+  it('sends B-01 (EP-01 to EP-13) to the server when mock mode is off', () => {
+    const real: [string, string][] = [
+      ['POST', '/auth/login'],
+      ['POST', '/auth/refresh'],
+      ['GET', '/users'],
+      ['GET', '/users/me'],
+      ['GET', '/users/directory'],
+      ['POST', '/users/u-1/password-link'],
+      ['PUT', '/organization/settings'],
+      ['GET', '/audit-events?page=1'],
+    ]
+    for (const [method, path] of real) expect(isMocked(method, path, false), path).toBe(false)
   })
 
-  it('keeps the groups the backend has not built on the mock', () => {
-    for (const path of ['/meetings', '/meetings/m-1/transcript', '/tasks/mine', '/dashboard']) {
-      expect(isMocked(path, false), path).toBe(true)
-    }
+  it('sends the meeting endpoints of B-02 (EP-14 to EP-16) to the server', () => {
+    const real: [string, string][] = [
+      ['GET', '/meetings?status=SCHEDULED&page=2'],
+      ['POST', '/meetings'],
+      ['GET', '/meetings/0b6c6f1e-1111-4a4a-9a9a-123456789abc'],
+      ['PATCH', '/meetings/m-1'],
+      ['POST', '/meetings/m-1/cancel'],
+      ['DELETE', '/meetings/m-1'],
+    ]
+    for (const [method, path] of real) expect(isMocked(method, path, false), path).toBe(false)
+  })
+
+  it('keeps every endpoint the backend has not built on the mock, even under /meetings', () => {
+    const mocked: [string, string][] = [
+      ['GET', '/meetings/m-1/transcript'],
+      ['GET', '/meetings/m-1/analysis'],
+      ['POST', '/meetings/m-1/start'],
+      ['POST', '/meetings/m-1/recordings'],
+      ['GET', '/recordings/r-1/status'],
+      ['GET', '/tasks/mine'],
+      ['GET', '/dashboard'],
+      ['GET', '/notifications'],
+    ]
+    for (const [method, path] of mocked) expect(isMocked(method, path, false), path).toBe(true)
   })
 
   it('lets the client pick mock or server per request', async () => {
@@ -55,18 +74,18 @@ describe('which endpoint groups use the real server', () => {
       .fn()
       .mockResolvedValue(new Response(JSON.stringify({ id: 'real-pm' }), { status: 200 }))
     const { request } = createApiClient({
-      useMocks: (path) => isMocked(path, false),
+      useMocks: (method, path) => isMocked(method, path, false),
       baseUrl: 'http://api.test',
       fetchFn,
     })
     setTokens({ accessToken: PM_TOKEN, refreshToken: 'r', expiresIn: 1800 })
 
     expect(await request('/users/me')).toEqual({ id: 'real-pm' })
-    const meetings = await request<Paginated<Meeting>>('/meetings')
+    const tasks = await request<Paginated<Task>>('/tasks/mine')
 
     expect(fetchFn).toHaveBeenCalledTimes(1)
     expect(fetchFn.mock.calls[0][0]).toBe('http://api.test/users/me')
-    expect(meetings.items.length).toBeGreaterThan(0)
+    expect(tasks.items.length).toBeGreaterThan(0)
   })
 })
 

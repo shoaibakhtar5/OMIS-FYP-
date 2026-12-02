@@ -66,6 +66,24 @@ describe('mock API: scheduling and cancelling (UC-07, UC-08)', () => {
     ).rejects.toMatchObject({ code: 'NO_PARTICIPANTS' })
   })
 
+  it('refuses the Super Admin and inactive users as participants, like the server', async () => {
+    await login('pm@omis.test', 'x')
+    for (const id of ['u-admin', 'u-omar', 'u-nobody']) {
+      await expect(
+        callEndpoint(ENDPOINTS.scheduleMeeting, {
+          input: { ...base, scheduledStart: inAnHour(), participantIds: ['u-emp', id] },
+        }),
+        id,
+      ).rejects.toMatchObject({ status: 400, code: 'INVALID_PARTICIPANT' })
+    }
+    await expect(
+      callEndpoint(ENDPOINTS.updateMeeting, {
+        params: { id: 'm-5' },
+        input: { participantIds: ['u-admin'] },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_PARTICIPANT' })
+  })
+
   it('lets HR schedule a meeting (BR-15) with a join link', async () => {
     await login('hr@omis.test', 'x')
     const meeting = await callEndpoint(ENDPOINTS.scheduleMeeting, {
@@ -212,13 +230,20 @@ describe('mock API: live meetings (UC-09, UC-23, UC-24)', () => {
   })
 
   it('refuses to start a meeting before its time', async () => {
-    await login('pm@omis.test', 'x')
-    await expect(
-      callEndpoint(ENDPOINTS.startMeeting, {
-        params: { id: 'm-5' },
-        input: { noticeAcknowledged: true },
-      }),
-    ).rejects.toMatchObject({ code: 'TOO_EARLY' })
+    // The demo data's "today" is 29 November 2026; m-5 is on 2 December.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-29T07:00:00Z'))
+    try {
+      await login('pm@omis.test', 'x')
+      await expect(
+        callEndpoint(ENDPOINTS.startMeeting, {
+          params: { id: 'm-5' },
+          input: { noticeAcknowledged: true },
+        }),
+      ).rejects.toMatchObject({ code: 'TOO_EARLY' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('explains why a participant cannot join', async () => {
