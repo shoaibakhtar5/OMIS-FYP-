@@ -3,18 +3,12 @@ import { BarList, ColumnChart, StackedBar } from '../../components/Charts/Charts
 import MachineTag from '../../components/MachineTag/MachineTag'
 import Notice from '../../components/Notice/Notice'
 import { countStatuses, taskStatusSegments } from '../../lib/dashboard'
-import { formatBytes } from '../../lib/recordingFile'
 import {
-  PROCESSING_STATUS_LABELS,
-  ROLE_LABELS,
-  ROLES,
   type CeoDashboard,
   type EmployeeDashboard,
   type HrDashboard,
   type MarketingDashboard,
   type PmDashboard,
-  type ProcessingStatus,
-  type SuperAdminDashboard,
 } from '../../types'
 import styles from './dashboard.module.css'
 import { MeetingRows, Panel, StatCard, TaskRows } from './widgets'
@@ -320,63 +314,6 @@ export function HrView({ data, weeks }: { data: HrDashboard; weeks: WeekCount[] 
         </div>
         <div className={styles.column}>
           <MeetingsPerWeek weeks={weeks} />
-        </div>
-      </div>
-    </>
-  )
-}
-
-/** Super Admin: system status only, no meeting content (BR-07). */
-export function AdminView({ data }: { data: SuperAdminDashboard }) {
-  const queue = Object.entries(data.processingQueue) as [ProcessingStatus, number][]
-  return (
-    <>
-      <div className={styles.stats}>
-        <StatCard
-          label="Users"
-          value={Object.values(data.usersByRole).reduce((sum, n) => sum + n, 0)}
-        />
-        <StatCard label="Recordings stored" value={formatBytes(data.storageUsedBytes)} />
-        <StatCard
-          label="Failed processing"
-          value={data.processingQueue.FAILED ?? 0}
-          alert={(data.processingQueue.FAILED ?? 0) > 0}
-        />
-      </div>
-      <div className={styles.grid}>
-        <div className={styles.column}>
-          <Panel title="Users by role" action={<Link to="/admin/users">Manage users</Link>}>
-            <BarList
-              label="Users by role"
-              items={ROLES.map((role) => ({
-                label: ROLE_LABELS[role],
-                value: data.usersByRole[role],
-              }))}
-            />
-          </Panel>
-        </div>
-        <div className={styles.column}>
-          <Panel title="Processing">
-            <BarList
-              label="Recordings by processing status"
-              items={queue.map(([status, count]) => ({
-                label: PROCESSING_STATUS_LABELS[status],
-                value: count,
-              }))}
-            />
-          </Panel>
-          <Panel title="Recent activity" action={<Link to="/admin/audit-log">Audit log</Link>}>
-            <ul className={styles.rows}>
-              {data.recentAuditEvents.map((e) => (
-                <li key={e.id} className={styles.row}>
-                  <span className={styles.rowMain}>
-                    <span className={styles.mono}>{e.action}</span>
-                    <span className={styles.muted}>{e.actorName ?? 'System'}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
         </div>
       </div>
     </>

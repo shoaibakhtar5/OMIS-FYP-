@@ -7,7 +7,7 @@ describe('landingPath', () => {
   })
 
   it('falls back to the home page for pages the role cannot open', () => {
-    expect(landingPath('SUPER_ADMIN', '/meetings/m-1')).toBe('/dashboard')
+    expect(landingPath('SUPER_ADMIN', '/meetings/m-1')).toBe('/platform/organizations')
     expect(landingPath('EMPLOYEE', '/admin/users')).toBe('/dashboard')
     expect(landingPath('CEO', '/does-not-exist')).toBe('/dashboard')
     expect(landingPath('CEO')).toBe('/dashboard')

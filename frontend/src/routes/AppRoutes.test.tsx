@@ -10,11 +10,25 @@ function renderAt(path: string, user: User | null) {
 
 /** Who may open each guarded page. Every other role must get "No access". */
 const ACCESS: [string, string | RegExp, Role[]][] = [
-  ['/admin/users', 'Users', ['SUPER_ADMIN']],
-  ['/admin/settings', 'Organization settings', ['SUPER_ADMIN']],
-  ['/admin/audit-log', 'Audit log', ['SUPER_ADMIN']],
+  // The platform's Super Admin works outside organizations (docs/ISSUES.md).
+  ['/platform/organizations', 'Organizations', ['SUPER_ADMIN']],
+  ['/platform/audit-log', 'Audit log', ['SUPER_ADMIN']],
+  // Inside an organization, the CEO and HR manage users; only the CEO
+  // changes the settings and reads the organization's audit log.
+  ['/admin/users', 'Users', ['CEO', 'HR_MANAGER']],
+  ['/admin/settings', 'Organization settings', ['CEO']],
+  ['/admin/audit-log', 'Audit log', ['CEO']],
+  [
+    '/uploads/new',
+    'Upload a recording',
+    ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER'],
+  ],
   // The dashboard greets the CEO and the employee by name.
-  ['/dashboard', /^(Dashboard|Good \w+, \w+|Your week, \w+)$/, [...ROLES]],
+  [
+    '/dashboard',
+    /^(Dashboard|Good \w+, \w+|Your week, \w+)$/,
+    ['CEO', 'PROJECT_MANAGER', 'EMPLOYEE', 'HR_MANAGER', 'MARKETING_MANAGER'],
+  ],
   ['/tasks/review', 'Review queue', ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']],
   [
     '/meetings/new',

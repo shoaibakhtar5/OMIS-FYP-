@@ -23,14 +23,23 @@ const MEETING_ROLES: Role[] = [
   'MARKETING_MANAGER',
 ]
 const MANAGERS: Role[] = ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']
-const SUPER_ADMIN: Role[] = ['SUPER_ADMIN']
 
+const SUPER_ADMIN: Role[] = ['SUPER_ADMIN']
+/** Inside an organization: the CEO and HR Manager manage accounts, the CEO the settings. */
+const USER_MANAGERS: Role[] = ['CEO', 'HR_MANAGER']
+const CEO: Role[] = ['CEO']
+
+/*
+  Platform model (team decision, 2 December 2026; docs/ISSUES.md): the Super
+  Admin runs the OMIS platform and belongs to no organization, so they see
+  only the platform screens and their profile.
+*/
 const EXPECTED_ACCESS: Record<string, Role[]> = {
-  '/dashboard': ALL,
+  '/dashboard': MEETING_ROLES,
   '/meetings': MEETING_ROLES,
   '/meetings/new': MANAGERS,
+  '/uploads/new': MANAGERS,
   '/meetings/:meetingId/edit': MANAGERS,
-  '/meetings/:meetingId/upload': MANAGERS,
   '/meetings/:meetingId': MEETING_ROLES,
   '/meetings/:meetingId/speakers': MANAGERS,
   '/meetings/:meetingId/join': MEETING_ROLES,
@@ -38,11 +47,13 @@ const EXPECTED_ACCESS: Record<string, Role[]> = {
   '/tasks/review': MANAGERS,
   '/tasks/mine': MEETING_ROLES,
   '/search': MEETING_ROLES,
-  '/notifications': ALL,
-  '/admin/users': SUPER_ADMIN,
-  '/admin/settings': SUPER_ADMIN,
-  '/admin/audit-log': SUPER_ADMIN,
+  '/notifications': MEETING_ROLES,
+  '/admin/users': USER_MANAGERS,
+  '/admin/settings': CEO,
+  '/admin/audit-log': CEO,
   '/profile': ALL,
+  '/platform/organizations': SUPER_ADMIN,
+  '/platform/audit-log': SUPER_ADMIN,
 }
 
 /** Screens that show meeting content; never open to the Super Admin (BR-07). */
@@ -95,6 +106,18 @@ describe('route table matches the SRS permission matrix', () => {
     expect(EXPECTED_ACCESS['/meetings/:meetingId']).toContain('HR_MANAGER')
     expect(EXPECTED_ACCESS['/tasks/review']).toContain('HR_MANAGER')
   })
+
+  it('keeps the Super Admin to the platform screens and their profile', () => {
+    const open = Object.keys(EXPECTED_ACCESS).filter((path) =>
+      EXPECTED_ACCESS[path].includes('SUPER_ADMIN'),
+    )
+    expect(open.sort()).toEqual(['/platform/audit-log', '/platform/organizations', '/profile'])
+  })
+
+  it('lets only the CEO and HR Manager manage accounts, and only the CEO the settings', () => {
+    expect(EXPECTED_ACCESS['/admin/users']).toEqual(['CEO', 'HR_MANAGER'])
+    expect(EXPECTED_ACCESS['/admin/settings']).toEqual(['CEO'])
+  })
 })
 
 describe('route guard for every screen and every role', () => {
@@ -116,19 +139,23 @@ describe('route guard for every screen and every role', () => {
 
 describe('sidebar per role (SDS Table 51)', () => {
   const EXPECTED_MENU: Record<Role, string[]> = {
-    SUPER_ADMIN: [
+    SUPER_ADMIN: ['Organizations', 'Audit log', 'Profile'],
+    CEO: [
       'Dashboard',
+      'Meetings',
+      'Upload recording',
+      'Review queue',
+      'Search',
       'Users',
       'Organization settings',
-      'Audit log',
       'Notifications',
       'Profile',
     ],
-    CEO: ['Dashboard', 'Meetings', 'Review queue', 'Search', 'Notifications', 'Profile'],
     PROJECT_MANAGER: [
       'Dashboard',
       'Meetings',
       'Schedule meeting',
+      'Upload recording',
       'Review queue',
       'My tasks',
       'Search',
@@ -140,9 +167,11 @@ describe('sidebar per role (SDS Table 51)', () => {
       'Dashboard',
       'Meetings',
       'Schedule meeting',
+      'Upload recording',
       'Review queue',
       'My tasks',
       'Search',
+      'Users',
       'Notifications',
       'Profile',
     ],
@@ -150,6 +179,7 @@ describe('sidebar per role (SDS Table 51)', () => {
       'Dashboard',
       'Meetings',
       'Schedule meeting',
+      'Upload recording',
       'Review queue',
       'My tasks',
       'Search',
