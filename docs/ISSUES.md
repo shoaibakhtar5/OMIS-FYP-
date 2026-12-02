@@ -109,3 +109,8 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Order after a restart (FR-SP-12)**: A job requeued on restart is sent again, so it goes to the back of the queue, behind jobs queued while the worker was down. Strict queue order is therefore not kept across a worker restart.
 - **Platform**: Celery does not support native Windows; the worker runs in Docker or WSL (`worker/README.md`).
 - **Action for SDS**: Record the TBC-06 decision in Appendix D once confirmed, and note the single-worker limit under CMP-04.
+
+## 22. Notifications foreign key `ON DELETE SET NULL` on `(meeting_id, organization_id)` — Worked around
+- **Problem**: Migration 0001 declares `fk_notifications_meeting_org` as `ON DELETE SET NULL` on the column pair. Deleting a meeting would set both columns to null, but `notifications.organization_id` is `NOT NULL`, so the delete would fail as soon as a notification points to the meeting.
+- **Current handling**: `MeetingRepository.delete` first clears only `notifications.meeting_id` for that meeting, then deletes the meeting (EP-16, UC-12). Covered by `tests/api/test_meetings_endpoints.py`.
+- **Action**: In a later migration, change the constraint to `ON DELETE SET NULL (meeting_id)` (PostgreSQL 15 or later) so the database handles it without the extra step.
