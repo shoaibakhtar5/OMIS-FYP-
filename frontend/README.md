@@ -34,14 +34,17 @@ Mock mode is on by default, so no server is needed.
 
 - **Sign in:** use one of the demo accounts below. Any password of 8 or more characters works.
 
-  | E-mail              | Name        | Role              |
-  | ------------------- | ----------- | ----------------- |
-  | admin@omis.test     | Sana Malik  | Super Admin       |
-  | ceo@omis.test       | Ayesha Khan | CEO               |
-  | pm@omis.test        | Bilal Ahmed | Project Manager   |
-  | employee@omis.test  | Hamza Raza  | Employee          |
-  | hr@omis.test        | Fatima Noor | HR Manager        |
-  | marketing@omis.test | Usman Tariq | Marketing Manager |
+  | E-mail              | Name         | Role                                             |
+  | ------------------- | ------------ | ------------------------------------------------ |
+  | admin@omis.test     | Sana Malik   | Super Admin (owner of the platform, no org)      |
+  | ceo@omis.test       | Ayesha Khan  | CEO of Nexora Technologies                       |
+  | pm@omis.test        | Bilal Ahmed  | Project Manager                                  |
+  | employee@omis.test  | Hamza Raza   | Employee                                         |
+  | hr@omis.test        | Fatima Noor  | HR Manager                                       |
+  | marketing@omis.test | Usman Tariq  | Marketing Manager                                |
+  | saffron@omis.test   | Zainab Iqbal | CEO of Saffron Studio, suspended: cannot sign in |
+
+- **Platform model (docs/ISSUES.md #23):** the Super Admin runs OMIS and approves organizations (Organizations screen, with two requests waiting). An organization asks to join from **Request access** on the login page. The CEO and the HR Manager manage the organization's users; only the CEO changes the settings.
 
 - **Wrong password:** `wrong-password` always fails, so you can try the error and lockout messages. It is also refused as the current password on the Profile page.
 - **Switching roles:** the **Dev** switcher in the top bar changes role without signing out. It appears only in mock mode.
@@ -64,7 +67,7 @@ Restart `npm run dev` after changing `.env`.
 - **What goes to the server:** with `VITE_USE_MOCKS=false`, only the endpoints the backend already serves go to the real server. They are listed by number in `REAL_ENDPOINTS` in `src/api/config.ts`; today that is EP-01 to EP-16 (B-01: auth, users, organization settings, audit log; B-02: schedule, list, view, edit, cancel and delete meetings). Each request is matched to its endpoint, so `GET /meetings/{id}` (EP-15) is real while `GET /meetings/{id}/transcript` (EP-24) is still mocked.
 - **What stays on the mock:** every other endpoint (recordings and uploads, transcripts, analysis, tasks, dashboard, search, notifications, live meetings). When a backend package is merged, add its EP numbers to that list.
 - **Mixed screens:** on a mocked screen, the user signed in on the real server takes the place of the demo user with the same role. Mocked screens such as the dashboard still show demo meetings; their links open "This meeting does not exist", because the real server does not know the demo ids. Starting a real meeting or uploading to it waits for the matching backend endpoints.
-- **Demo accounts:** the `@omis.test` accounts exist only in the mock. On the real server, register an organization and invite users (the server refuses reserved domains such as `.test` and `.local`).
+- **Demo accounts:** the `@omis.test` accounts exist only in the mock. On the real server (until it has the platform model, ISSUES #23), register an organization through the API docs and invite users (the server refuses reserved domains such as `.test` and `.local`).
 - **Backend not running:** the backend must allow `http://localhost:5173` in `CORS_ORIGINS`, which is the default. To start it, run `docker compose up --build` from the repo root; if a local PostgreSQL already uses port 5432, set `DB_HOST_PORT=5433` in `.env`. The API docs are at `http://localhost:8000/api/v1/docs`.
 
 How the client talks to the server (`src/api/client.ts`):
