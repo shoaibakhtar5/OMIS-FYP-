@@ -2,13 +2,13 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { getDashboard } from '../../api/dashboard'
 import { ApiRequestError } from '../../api/errors'
-import { listMeetings } from '../../api/meetings'
+import { listAllMeetings } from '../../api/meetings'
 import Notice from '../../components/Notice/Notice'
 import PageHeader from '../../components/PageHeader/PageHeader'
 import SegmentedControl from '../../components/SegmentedControl/SegmentedControl'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
-import { greeting, meetingsPerWeek } from '../../lib/dashboard'
+import { greeting, meetingsPerWeek, meetingsPerWeekRange } from '../../lib/dashboard'
 import { MANAGER_ROLES, ROLE_LABELS, type DashboardQuery } from '../../types'
 import styles from './dashboard.module.css'
 import { AdminView, CeoView, EmployeeView, HrView, MarketingView, PmView } from './RoleDashboards'
@@ -34,9 +34,10 @@ export default function DashboardPage() {
     // The Super Admin has no access to meetings (BR-07).
     const [dashboard, meetings] = await Promise.all([
       getDashboard(query),
-      isAdmin ? Promise.resolve(null) : listMeetings({ pageSize: 500 }),
+      // Only the weeks the chart shows, read within the server's page limit.
+      isAdmin ? Promise.resolve([]) : listAllMeetings(meetingsPerWeekRange()),
     ])
-    return { dashboard, weeks: meetingsPerWeek(meetings?.items ?? []) }
+    return { dashboard, weeks: meetingsPerWeek(meetings) }
   }, [days, isAdmin])
   const data = useAsync(load)
 
