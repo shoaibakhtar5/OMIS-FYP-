@@ -15,13 +15,13 @@ describe('endpoint list', () => {
       'confirmPasswordReset',
       'login',
       'refresh',
-      'registerOrganization',
+      'requestOrganizationAccess',
       'requestPasswordReset',
     ])
   })
 
   it('keeps every endpoint under its Appendix F id', () => {
-    for (const [name, e] of all) expect(e.ep, name).toMatch(/^EP-(0[1-9]|[1-3]\d|4[01])$/)
+    for (const [name, e] of all) expect(e.ep, name).toMatch(/^EP-(0[1-9]|[1-3]\d|4[0-8])$/)
   })
 
   it('never gives the Super Admin access to meeting content (BR-07)', () => {

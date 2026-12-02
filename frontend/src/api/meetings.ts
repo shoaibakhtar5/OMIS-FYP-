@@ -1,5 +1,5 @@
 import type {
-  CreateUploadSessionRequest,
+  CreateUploadRequest,
   JoinTokenRequest,
   MeetingQuery,
   Paginated,
@@ -122,9 +122,12 @@ export function retryRecording(recordingId: string) {
   return callEndpoint(ENDPOINTS.retryRecording, { params: { id: recordingId } })
 }
 
-/** EP-17: start uploading a recording for a meeting held elsewhere (UC-10). */
-export function createUploadSession(meetingId: string, input: CreateUploadSessionRequest) {
-  return callEndpoint(ENDPOINTS.createUploadSession, { params: { id: meetingId }, input })
+/**
+ * EP-17: upload the recording of a meeting held outside OMIS (UC-10). The
+ * server creates the meeting record and the upload session in one step.
+ */
+export function createUpload(input: CreateUploadRequest) {
+  return callEndpoint(ENDPOINTS.createUpload, { input })
 }
 
 /** EP-18: send one part of the file. Parts are numbered from 0. */

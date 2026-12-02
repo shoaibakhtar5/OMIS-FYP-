@@ -35,7 +35,10 @@ function user(
 
 /** One mock user per role, so every screen can be tried with every role. */
 export const MOCK_USERS: Record<Role, User> = {
-  SUPER_ADMIN: user('u-admin', 'Sana Malik', 'admin@omis.test', 'SUPER_ADMIN', 'IT'),
+  // The platform owner: runs OMIS and belongs to no customer organization.
+  SUPER_ADMIN: user('u-admin', 'Sana Malik', 'admin@omis.test', 'SUPER_ADMIN', null, {
+    orgId: null,
+  }),
   CEO: user('u-ceo', 'Ayesha Khan', 'ceo@omis.test', 'CEO', 'Management'),
   PROJECT_MANAGER: user('u-pm', 'Bilal Ahmed', 'pm@omis.test', 'PROJECT_MANAGER', 'Engineering'),
   EMPLOYEE: user('u-emp', 'Hamza Raza', 'employee@omis.test', 'EMPLOYEE', 'Engineering'),
@@ -57,5 +60,9 @@ export const MOCK_EXTRA_USERS: User[] = [
   }),
   user('u-omar', 'Omar Farooq', 'omar@omis.test', 'EMPLOYEE', 'Engineering', {
     status: 'DEACTIVATED',
+  }),
+  // CEO of a suspended organization: cannot sign in (ORGANIZATION_SUSPENDED).
+  user('u-saffron', 'Zainab Iqbal', 'saffron@omis.test', 'CEO', 'Management', {
+    orgId: 'org-saffron',
   }),
 ]

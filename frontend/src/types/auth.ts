@@ -41,6 +41,25 @@ export const MEETING_ROLES: Role[] = [
  */
 export const MANAGER_ROLES: Role[] = ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']
 
+/**
+ * Roles inside a customer organization. The Super Admin runs the OMIS
+ * platform itself and is never an account of an organization.
+ */
+export const ORG_ROLES: Role[] = [
+  'CEO',
+  'PROJECT_MANAGER',
+  'EMPLOYEE',
+  'HR_MANAGER',
+  'MARKETING_MANAGER',
+]
+
+/**
+ * Who manages an organization's accounts: the CEO and the HR Manager. Only
+ * the CEO creates or changes CEO accounts and edits the organization
+ * settings; the organization keeps at least one active CEO.
+ */
+export const USER_MANAGER_ROLES: Role[] = ['CEO', 'HR_MANAGER']
+
 export function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
 }
@@ -64,8 +83,12 @@ export interface Organization {
 
 export interface User {
   id: Id
-  /** Every user belongs to one organization; all data is filtered by it. */
-  orgId: Id
+  /**
+   * The organization the user belongs to; all their data is filtered by it.
+   * Null for the Super Admin, who runs the OMIS platform and belongs to no
+   * customer organization.
+   */
+  orgId: Id | null
   name: string
   email: string
   role: Role
@@ -76,9 +99,10 @@ export interface User {
   lastLoginAt: ISODate | null
   /**
    * Only on the signed-in user's own profile (GET /users/me, schema Profile),
-   * for the header (UI-01). Optional until the server sends it.
+   * for the header (UI-01). Optional until the server sends it; null for
+   * the platform Super Admin.
    */
-  organizationName?: string
+  organizationName?: string | null
 }
 
 /** One row of GET /users/directory: what pickers need, no e-mail address. */
@@ -94,12 +118,22 @@ export interface LoginRequest {
   password: string
 }
 
-/** EP-01: registers a new organization and its first user, the Super Admin. */
-export interface RegisterOrganizationRequest {
+/**
+ * EP-01: an organization asks to join OMIS. Nothing is created yet: the
+ * platform Super Admin approves the request, which creates the organization
+ * and its first account, a CEO, for the contact person.
+ */
+export interface OrganizationAccessRequest {
   organizationName: string
-  name: string
-  email: string
-  password: string
+  /** The person who will become the organization's CEO account. */
+  contactName: string
+  contactEmail: string
+  /** Optional note to the Super Admin, e.g. the size of the organization. */
+  message?: string
+}
+
+export interface OrganizationAccessRequestResult {
+  status: 'PENDING'
 }
 
 export interface RefreshRequest {

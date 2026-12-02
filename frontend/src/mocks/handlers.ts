@@ -10,7 +10,7 @@ import {
   type ApproveTaskRequest,
   type AuditEvent,
   type CreateTaskRequest,
-  type CreateUploadSessionRequest,
+  type CreateUploadRequest,
   type CreateUserRequest,
   type EditTaskRequest,
   type Meeting,
@@ -19,7 +19,10 @@ import {
   type ProcessingStatus,
   type Recording,
   type RecordingStatusResponse,
-  type RegisterOrganizationRequest,
+  type OrganizationAccessRequest,
+  type PlatformAuditEvent,
+  type PlatformOrganization,
+  type RejectOrganizationRequest,
   type Role,
   type ScheduleMeetingRequest,
   type SearchResult,
@@ -48,8 +51,9 @@ import {
   MOCK_TASKS,
   MOCK_TRANSCRIPTS,
 } from './data'
+import { MOCK_PLATFORM_ORGS, type OrganizationRecord } from './platform'
 import type { MeetingRecord, TaskRecord } from './records'
-import { MOCK_EXTRA_USERS, MOCK_USERS, MOCK_WRONG_PASSWORD } from './users'
+import { MOCK_EXTRA_USERS, MOCK_ORG_ID, MOCK_USERS, MOCK_WRONG_PASSWORD } from './users'
 
 /*
   Fake backend. With VITE_USE_MOCKS not "false" it answers everything; with
@@ -68,14 +72,89 @@ const LOCK_MINUTES = 15
 const CHUNK_SIZE = 5 * 1024 * 1024
 const START_EARLY_MINUTES = 10
 
+/**
+ * An upload in progress (EP-17). The meeting it describes is created only
+ * when the upload completes (EP-19), so an abandoned upload leaves nothing.
+ */
 interface UploadSessionRecord {
   recordingId: string
   meetingId: string
+  uploaderId: string
+  orgId: string
+  meeting: Pick<CreateUploadRequest, 'title' | 'heldAt' | 'language' | 'agenda'> & {
+    participantIds: string[]
+  }
   fileName: string
   sizeBytes: number
   format: Recording['format']
   totalChunks: number
   received: number[]
+}
+
+/** An audit event and the organization it belongs to (null: platform only). */
+type AuditRecord = AuditEvent & { orgId: string | null }
+
+/** Platform events of the demo organizations, for the Super Admin's audit log. */
+const PLATFORM_AUDIT: AuditRecord[] = [
+  platformEvent(
+    'pa-5',
+    'organization_requested',
+    'org-req-1',
+    'Margalla Foods',
+    '2026-11-30T09:15:00Z',
+  ),
+  platformEvent(
+    'pa-4',
+    'organization_requested',
+    'org-req-2',
+    'Indus Logistics',
+    '2026-11-28T13:40:00Z',
+  ),
+  platformEvent(
+    'pa-3',
+    'organization_rejected',
+    'org-rej-1',
+    'Quick Cab Rentals',
+    '2026-11-11T08:30:00Z',
+    true,
+  ),
+  platformEvent(
+    'pa-2',
+    'organization_suspended',
+    'org-saffron',
+    'Saffron Studio',
+    '2026-11-05T06:00:00Z',
+    true,
+  ),
+  platformEvent(
+    'pa-1',
+    'organization_approved',
+    MOCK_ORG_ID,
+    'Nexora Technologies',
+    '2026-09-01T04:00:00Z',
+    true,
+  ),
+]
+
+function platformEvent(
+  id: string,
+  action: string,
+  orgId: string,
+  label: string,
+  createdAt: string,
+  bySuperAdmin = false,
+): AuditRecord {
+  return {
+    id,
+    actorId: bySuperAdmin ? MOCK_USERS.SUPER_ADMIN.id : null,
+    actorName: bySuperAdmin ? MOCK_USERS.SUPER_ADMIN.name : null,
+    action,
+    objectType: 'organization',
+    objectId: orgId,
+    objectLabel: label,
+    createdAt,
+    orgId,
+  }
 }
 
 function freshDb() {
@@ -89,7 +168,12 @@ function freshDb() {
     analyses: MOCK_ANALYSES,
     tasks: MOCK_TASKS,
     history: MOCK_TASK_HISTORY,
-    audit: MOCK_AUDIT_EVENTS,
+    // The demo audit log belongs to the demo organization.
+    audit: [
+      ...MOCK_AUDIT_EVENTS.map((e): AuditRecord => ({ ...e, orgId: MOCK_ORG_ID })),
+      ...PLATFORM_AUDIT,
+    ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    organizations: MOCK_PLATFORM_ORGS as OrganizationRecord[],
     notifications: MOCK_NOTIFICATIONS,
     settings: MOCK_SETTINGS,
     uploads: [] as UploadSessionRecord[],
@@ -149,6 +233,7 @@ function userFromToken(token: string | null): User {
     ? db.users.find((candidate) => candidate.id === id && candidate.status === 'ACTIVE')
     : token && standInFor(token)
   if (!user) fail(401, 'UNAUTHORIZED', 'Your session has ended. Log in again.')
+  requireOrganizationActive(user)
   return user
 }
 
@@ -194,7 +279,7 @@ function standInFor(token: string): User | undefined {
 
 /** EP-11 returns the user with the organization name, for the header (UI-01). */
 function profileOf(user: User): User {
-  return { ...user, organizationName: db.settings.organizationName }
+  return { ...user, organizationName: organization(user.orgId)?.name ?? null }
 }
 
 /**
@@ -215,6 +300,55 @@ function checkParticipants(orgUsers: User[], organizerId: string, ids: string[])
     }
   }
   return others
+}
+
+/** An upload in progress, only for the person who started it. */
+function uploadOf(user: User, recordingId: string): UploadSessionRecord {
+  const session = db.uploads.find((s) => s.recordingId === recordingId)
+  if (!session || session.uploaderId !== user.id) {
+    fail(404, 'NOT_FOUND', 'This upload does not exist.')
+  }
+  return session
+}
+
+/** An audit record as the organization's log shows it, without the organization id. */
+function withoutOrg(record: AuditRecord): AuditEvent {
+  const event: AuditEvent & { orgId?: string | null } = { ...record }
+  delete event.orgId
+  return event
+}
+
+/** Filters shared by the organization and platform audit logs. */
+function auditMatches(e: AuditRecord, query: URLSearchParams): boolean {
+  const from = query.get('from')
+  const to = query.get('to')
+  const actorId = query.get('actorId')
+  const action = query.get('action')
+  return (
+    (!from || new Date(e.createdAt) >= new Date(from)) &&
+    (!to || new Date(e.createdAt) <= new Date(to)) &&
+    (!actorId || e.actorId === actorId) &&
+    (!action || e.action === action)
+  )
+}
+
+/** An organization in the state an action needs (404 / 409 INVALID_STATE). */
+function findOrganization(
+  id: string,
+  status: OrganizationRecord['status'],
+  wrongState: string,
+): OrganizationRecord {
+  const org = organization(id)
+  if (!org) fail(404, 'NOT_FOUND', 'This organization does not exist.')
+  if (org.status !== status) fail(409, 'INVALID_STATE', wrongState)
+  return org
+}
+
+/** The HR Manager manages every account except CEO accounts (CEO_ONLY). */
+function requireCeoFor(actor: User, role: Role) {
+  if (role === 'CEO' && actor.role !== 'CEO') {
+    fail(403, 'CEO_ONLY', 'Only the CEO can create or change CEO accounts.')
+  }
 }
 
 /** Same check as the server: the role must be in the endpoint's access list. */
@@ -238,8 +372,10 @@ function audit(
   objectType: string,
   objectLabel: string,
   objectId: string | null = null,
+  /** The organization the event belongs to; by default the actor's. */
+  orgId: string | null = actor?.orgId ?? null,
 ) {
-  const event: AuditEvent = {
+  const event: AuditRecord = {
     id: newId('a'),
     actorId: actor?.id ?? null,
     actorName: actor?.name ?? null,
@@ -248,8 +384,35 @@ function audit(
     objectId,
     objectLabel,
     createdAt: now(),
+    orgId,
   }
   db.audit.unshift(event)
+}
+
+/** The organization of a user who must belong to one (everyone but the Super Admin). */
+function orgOf(user: User): string {
+  if (!user.orgId) fail(403, 'FORBIDDEN', 'Your role cannot do this.')
+  return user.orgId
+}
+
+function organization(id: string | null) {
+  return db.organizations.find((o) => o.id === id)
+}
+
+/** Users of a suspended organization cannot sign in or keep working. */
+function requireOrganizationActive(user: User) {
+  if (user.orgId && organization(user.orgId)?.status === 'SUSPENDED') {
+    fail(
+      403,
+      'ORGANIZATION_SUSPENDED',
+      "Your organization's access to OMIS is suspended. Contact the OMIS team.",
+    )
+  }
+}
+
+/** An organization with its number of accounts, as the Super Admin sees it. */
+function platformView(org: OrganizationRecord): PlatformOrganization {
+  return { ...org, userCount: db.users.filter((u) => u.orgId === org.id).length }
 }
 
 function notify(
@@ -479,6 +642,8 @@ function login(body: unknown) {
     fail(401, 'INVALID_CREDENTIALS', 'Incorrect e-mail or password.')
   }
   delete db.failedLogins[key]
+  // The right password, but the platform Super Admin suspended the organization.
+  requireOrganizationActive(user)
   user.lastLoginAt = now()
   audit(user, 'login_succeeded', 'user', '-')
   return tokensFor(user)
@@ -513,24 +678,37 @@ export async function handleMockRequest(
     case 'login':
       return login(body)
 
-    case 'registerOrganization': {
-      const input = body as RegisterOrganizationRequest
-      if (db.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) {
+    case 'requestOrganizationAccess': {
+      // EP-01: nothing is created but the request; the Super Admin decides.
+      const input = body as OrganizationAccessRequest
+      const email = (input.contactEmail ?? '').trim().toLowerCase()
+      if (!input.organizationName?.trim() || !input.contactName?.trim() || !email) {
+        fail(400, 'VALIDATION', 'Enter the organization, your name and your e-mail address.')
+      }
+      if (db.users.some((u) => u.email.toLowerCase() === email)) {
         fail(409, 'EMAIL_TAKEN', 'An account with this e-mail address already exists.')
       }
-      const user: User = {
-        id: newId('u'),
-        orgId: newId('org'),
-        name: input.name,
-        email: input.email,
-        role: 'SUPER_ADMIN',
-        department: null,
-        status: 'ACTIVE',
-        createdAt: now(),
-        lastLoginAt: now(),
+      if (
+        db.organizations.some(
+          (o) => o.status === 'PENDING' && o.contactEmail.toLowerCase() === email,
+        )
+      ) {
+        fail(409, 'REQUEST_PENDING', 'A request from this e-mail address is already waiting.')
       }
-      db.users.push(user)
-      return tokensFor(user)
+      const request: OrganizationRecord = {
+        id: newId('org'),
+        name: input.organizationName.trim(),
+        status: 'PENDING',
+        contactName: input.contactName.trim(),
+        contactEmail: input.contactEmail.trim(),
+        message: input.message?.trim() || null,
+        createdAt: now(),
+        decidedAt: null,
+        rejectionReason: null,
+      }
+      db.organizations.push(request)
+      audit(null, 'organization_requested', 'organization', request.name, request.id, request.id)
+      return { status: 'PENDING' }
     }
 
     case 'refresh': {
@@ -576,13 +754,17 @@ export async function handleMockRequest(
 
     case 'createUser': {
       const input = body as CreateUserRequest
-      if (!isRole(input.role)) fail(400, 'VALIDATION', 'Choose a role.')
+      // Accounts of an organization never get the platform role.
+      if (!isRole(input.role) || input.role === 'SUPER_ADMIN') {
+        fail(400, 'VALIDATION', 'Choose a role.')
+      }
+      requireCeoFor(user, input.role)
       if (db.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) {
         fail(409, 'EMAIL_TAKEN', 'A user with this e-mail address already exists.')
       }
       const created: User = {
         id: newId('u'),
-        orgId: user.orgId,
+        orgId: orgOf(user),
         name: input.name,
         email: input.email,
         role: input.role,
@@ -600,16 +782,14 @@ export async function handleMockRequest(
       const target = orgUsers().find((u) => u.id === id)
       if (!target) fail(404, 'NOT_FOUND', 'This user does not exist.')
       const changes = body as UpdateUserRequest
-      const losesAdmin =
-        target.role === 'SUPER_ADMIN' &&
-        target.status === 'ACTIVE' &&
-        ((changes.role && changes.role !== 'SUPER_ADMIN') || changes.status === 'DEACTIVATED')
-      const activeAdmins = orgUsers().filter(
-        (u) => u.role === 'SUPER_ADMIN' && u.status === 'ACTIVE',
-      )
-      if (losesAdmin && activeAdmins.length <= 1) {
-        fail(400, 'LAST_SUPER_ADMIN', 'An organization must have at least one active Super Admin.')
+      if (changes.role === 'SUPER_ADMIN') fail(400, 'VALIDATION', 'Choose a role.')
+      if (target.id === user.id && (changes.role || changes.status)) {
+        fail(400, 'OWN_ACCOUNT', 'You cannot change your own role or deactivate yourself.')
       }
+      // Only the CEO touches CEO accounts or makes someone CEO. With the rule
+      // above, the CEO doing it stays, so an organization always keeps a CEO.
+      requireCeoFor(user, target.role)
+      if (changes.role) requireCeoFor(user, changes.role)
       if (changes.role && changes.role !== target.role) {
         audit(user, 'role_changed', 'user', target.name, target.id)
       }
@@ -631,6 +811,7 @@ export async function handleMockRequest(
     case 'issuePasswordLink': {
       const target = orgUsers().find((u) => u.id === id)
       if (!target) fail(404, 'NOT_FOUND', 'This user does not exist.')
+      requireCeoFor(user, target.role)
       audit(user, 'password_link_issued', 'user', target.name, target.id)
       return passwordLinkFor(target)
     }
@@ -682,24 +863,119 @@ export async function handleMockRequest(
         audit(user, 'settings_changed', 'organization', 'Retention')
       }
       db.settings = input
+      const org = organization(user.orgId)
+      if (org) org.name = input.organizationName.trim()
       return input
     }
 
     case 'listAuditEvents': {
-      const from = query.get('from')
-      const to = query.get('to')
-      const actorId = query.get('actorId')
-      const action = query.get('action')
-      const ids = new Set(orgUsers().map((u) => u.id))
+      // The CEO sees the audit log of their own organization only.
+      const own = db.audit.filter((e) => e.orgId === user.orgId && auditMatches(e, query))
       return paginate(
-        db.audit.filter(
-          (e) =>
-            (e.actorId === null || ids.has(e.actorId)) &&
-            (!from || new Date(e.createdAt) >= new Date(from)) &&
-            (!to || new Date(e.createdAt) <= new Date(to)) &&
-            (!actorId || e.actorId === actorId) &&
-            (!action || e.action === action),
-        ),
+        own.map((record): AuditEvent => withoutOrg(record)),
+        query,
+      )
+    }
+
+    // ---- Platform, Super Admin only (EP-43 to EP-48)
+    case 'listOrganizations': {
+      const status = query.get('status')
+      const q = (query.get('q') ?? '').trim().toLowerCase()
+      const found = db.organizations
+        .filter(
+          (o) =>
+            (!status || o.status === status) &&
+            (!q ||
+              [o.name, o.contactName, o.contactEmail].some((t) => t.toLowerCase().includes(q))),
+        )
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      return paginate(found.map(platformView), query)
+    }
+
+    case 'approveOrganization': {
+      const org = findOrganization(
+        id,
+        'PENDING',
+        'Only a request waiting for approval can be approved.',
+      )
+      if (db.users.some((u) => u.email.toLowerCase() === org.contactEmail.toLowerCase())) {
+        fail(409, 'EMAIL_TAKEN', 'An account with the contact e-mail address already exists.')
+      }
+      org.status = 'ACTIVE'
+      org.decidedAt = now()
+      // The first account: the contact person becomes the organization's CEO.
+      const ceo: User = {
+        id: newId('u'),
+        orgId: org.id,
+        name: org.contactName,
+        email: org.contactEmail,
+        role: 'CEO',
+        department: null,
+        status: 'INVITED',
+        createdAt: now(),
+        lastLoginAt: null,
+      }
+      db.users.push(ceo)
+      audit(user, 'organization_approved', 'organization', org.name, org.id, org.id)
+      return {
+        organization: platformView(org),
+        firstAccount: ceo,
+        passwordLink: passwordLinkFor(ceo),
+      }
+    }
+
+    case 'rejectOrganization': {
+      const org = findOrganization(
+        id,
+        'PENDING',
+        'Only a request waiting for approval can be rejected.',
+      )
+      const input = (body ?? {}) as RejectOrganizationRequest
+      org.status = 'REJECTED'
+      org.decidedAt = now()
+      org.rejectionReason = input.reason?.trim() || null
+      audit(user, 'organization_rejected', 'organization', org.name, org.id, org.id)
+      return platformView(org)
+    }
+
+    case 'suspendOrganization': {
+      const org = findOrganization(id, 'ACTIVE', 'Only an active organization can be suspended.')
+      org.status = 'SUSPENDED'
+      audit(user, 'organization_suspended', 'organization', org.name, org.id, org.id)
+      return platformView(org)
+    }
+
+    case 'reactivateOrganization': {
+      const org = findOrganization(
+        id,
+        'SUSPENDED',
+        'Only a suspended organization can be reactivated.',
+      )
+      org.status = 'ACTIVE'
+      audit(user, 'organization_reactivated', 'organization', org.name, org.id, org.id)
+      return platformView(org)
+    }
+
+    case 'issueFirstAccountLink': {
+      const org = findOrganization(id, 'ACTIVE', 'The organization is not active.')
+      // The first account is the earliest CEO account of the organization.
+      const first = db.users
+        .filter((u) => u.orgId === org.id && u.role === 'CEO')
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
+      if (!first) fail(404, 'NOT_FOUND', 'This organization has no CEO account.')
+      audit(user, 'password_link_issued', 'user', first.name, first.id, org.id)
+      return passwordLinkFor(first)
+    }
+
+    case 'listPlatformAuditEvents': {
+      const orgId = query.get('organizationId')
+      const events = db.audit.filter((e) => (!orgId || e.orgId === orgId) && auditMatches(e, query))
+      return paginate(
+        events.map(({ orgId: eventOrg, ...event }): PlatformAuditEvent => ({
+          ...event,
+          organizationId: eventOrg,
+          organizationName: organization(eventOrg)?.name ?? null,
+        })),
         query,
       )
     }
@@ -714,7 +990,7 @@ export async function handleMockRequest(
       const others = checkParticipants(orgUsers(), user.id, input.participantIds)
       const created: MeetingRecord = {
         id: newId('m'),
-        orgId: user.orgId,
+        orgId: orgOf(user),
         title: input.title.trim(),
         agenda: input.agenda ?? '',
         scheduledStart: input.scheduledStart,
@@ -839,10 +1115,9 @@ export async function handleMockRequest(
     }
 
     // ---- Recordings
-    case 'createUploadSession': {
-      const m = findMeeting(user, id)
-      requireOrganizer(user, m)
-      const input = body as CreateUploadSessionRequest
+    case 'createUpload': {
+      // EP-17 (UC-10): a meeting held outside OMIS, with its recording.
+      const input = body as CreateUploadRequest
       if (input.consentConfirmed !== true) {
         fail(
           400,
@@ -850,13 +1125,12 @@ export async function handleMockRequest(
           'Confirm that all participants were told about the recording.',
         )
       }
-      if (recordingOf(m.id)) fail(409, 'HAS_RECORDING', 'This meeting already has a recording.')
-      if (m.status === 'IN_PROGRESS' || m.status === 'CANCELLED') {
-        fail(
-          400,
-          'INVALID_STATE',
-          'A recording can only be uploaded for a meeting that is not live or cancelled.',
-        )
+      if (!input.title?.trim()) fail(400, 'VALIDATION', 'Enter a title.')
+      if (!input.heldAt || Number.isNaN(Date.parse(input.heldAt))) {
+        fail(400, 'VALIDATION', 'Enter when the meeting took place.')
+      }
+      if (Date.parse(input.heldAt) > Date.now()) {
+        fail(400, 'FUTURE_DATE', 'The meeting must already have taken place.')
       }
       if (!(RECORDING_FORMATS as readonly string[]).includes(input.format)) {
         fail(400, 'UNSUPPORTED_FORMAT', 'Use an MP3, WAV, M4A, OGG or WebM file.')
@@ -864,9 +1138,22 @@ export async function handleMockRequest(
       if (input.sizeBytes > MAX_UPLOAD_BYTES) {
         fail(413, 'FILE_TOO_LARGE', 'The file is larger than 500 MB.')
       }
+      // Other participants are optional: voices of people without an account map to Unknown.
+      const others = input.participantIds?.some((pid) => pid !== user.id)
+        ? checkParticipants(orgUsers(), user.id, input.participantIds)
+        : []
       const session: UploadSessionRecord = {
         recordingId: newId('r'),
-        meetingId: m.id,
+        meetingId: newId('m'),
+        uploaderId: user.id,
+        orgId: orgOf(user),
+        meeting: {
+          title: input.title.trim(),
+          heldAt: input.heldAt,
+          language: input.language,
+          agenda: input.agenda ?? '',
+          participantIds: [user.id, ...others],
+        },
         fileName: input.fileName,
         sizeBytes: input.sizeBytes,
         format: input.format,
@@ -875,6 +1162,7 @@ export async function handleMockRequest(
       }
       db.uploads.push(session)
       return {
+        meetingId: session.meetingId,
         recordingId: session.recordingId,
         chunkSizeBytes: CHUNK_SIZE,
         totalChunks: session.totalChunks,
@@ -882,9 +1170,7 @@ export async function handleMockRequest(
     }
 
     case 'uploadChunk': {
-      const session = db.uploads.find((s) => s.recordingId === id)
-      if (!session) fail(404, 'NOT_FOUND', 'This upload does not exist.')
-      requireOrganizer(user, findMeeting(user, session.meetingId))
+      const session = uploadOf(user, id)
       const n = Number(params.n)
       if (!Number.isInteger(n) || n < 0 || n >= session.totalChunks)
         fail(400, 'VALIDATION', 'Wrong chunk number.')
@@ -893,13 +1179,27 @@ export async function handleMockRequest(
     }
 
     case 'completeUpload': {
-      const session = db.uploads.find((s) => s.recordingId === id)
-      if (!session) fail(404, 'NOT_FOUND', 'This upload does not exist.')
-      const m = findMeeting(user, session.meetingId)
-      requireOrganizer(user, m)
+      const session = uploadOf(user, id)
       if (session.received.length !== session.totalChunks) {
         fail(400, 'INCOMPLETE_UPLOAD', 'The upload is incomplete. Try again.')
       }
+      // Only now is the meeting created: it took place, so it is already ended.
+      const m: MeetingRecord = {
+        id: session.meetingId,
+        orgId: session.orgId,
+        title: session.meeting.title,
+        agenda: session.meeting.agenda ?? '',
+        scheduledStart: session.meeting.heldAt,
+        expectedMinutes: 60,
+        language: session.meeting.language,
+        status: 'ENDED',
+        organizerId: session.uploaderId,
+        participantIds: session.meeting.participantIds,
+        startedAt: session.meeting.heldAt,
+        endedAt: session.meeting.heldAt,
+        createdAt: now(),
+      }
+      db.meetings.push(m)
       const rec: Recording = {
         id: session.recordingId,
         meetingId: m.id,
@@ -919,11 +1219,6 @@ export async function handleMockRequest(
       db.recordings.push(rec)
       db.simulated.push(rec.id)
       db.uploads = db.uploads.filter((s) => s !== session)
-      // A meeting held elsewhere is over once its recording is uploaded.
-      if (m.status === 'SCHEDULED') {
-        m.status = 'ENDED'
-        m.endedAt = now()
-      }
       audit(user, 'recording_uploaded', 'meeting', m.title, m.id)
       return statusView(rec)
     }
@@ -1183,7 +1478,7 @@ export async function handleMockRequest(
       requireActiveOwner(user, input.ownerId)
       const t: TaskRecord = {
         id: newId('t'),
-        orgId: user.orgId,
+        orgId: orgOf(user),
         meetingId: m.id,
         title: input.title.trim(),
         description: input.description ?? '',
@@ -1251,7 +1546,6 @@ export async function handleMockRequest(
         analyses: db.analyses,
         attendance: db.attendance,
         transcripts: db.transcripts,
-        audit: db.audit,
         canView: (m) => canView(user, m),
         canReview: (m) => canReview(user, m),
         meetingView,
