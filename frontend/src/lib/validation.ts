@@ -71,22 +71,27 @@ export function validateLogin({ email, password }: LoginForm): FormErrors<keyof 
   }
 }
 
-export interface RegistrationForm {
+export interface AccessRequestForm {
   organizationName: string
-  name: string
-  email: string
-  password: string
-  confirmPassword: string
+  contactName: string
+  contactEmail: string
+  message: string
 }
 
-export function validateRegistration(form: RegistrationForm): FormErrors<keyof RegistrationForm> {
+export const ACCESS_MESSAGE_MAX = 500
+
+/** EP-01: an organization asks to join OMIS (the Super Admin approves it). */
+export function validateAccessRequest(
+  form: AccessRequestForm,
+): FormErrors<keyof AccessRequestForm> {
   return {
     organizationName: form.organizationName.trim() ? undefined : 'Enter the organization name.',
-    name: form.name.trim() ? undefined : 'Enter your name.',
-    email: emailError(form.email),
-    password: newPasswordError(form.password),
-    confirmPassword:
-      form.confirmPassword !== form.password ? 'The two passwords do not match.' : undefined,
+    contactName: form.contactName.trim() ? undefined : 'Enter your name.',
+    contactEmail: emailError(form.contactEmail),
+    message:
+      form.message.length > ACCESS_MESSAGE_MAX
+        ? `Keep the message under ${ACCESS_MESSAGE_MAX} characters.`
+        : undefined,
   }
 }
 
@@ -244,5 +249,44 @@ export function validateMeetingForm(
     participantIds: form.participantIds.some((id) => id !== organizerId)
       ? undefined
       : 'Add at least one participant besides yourself.',
+  }
+}
+
+export interface UploadDetailsForm {
+  title: string
+  /** "YYYY-MM-DD" in Pakistan time. */
+  date: string
+  /** "HH:mm" in Pakistan time. */
+  time: string
+  agenda: string
+}
+
+/**
+ * EP-17 (UC-10): the meeting an uploaded recording comes from. It was held
+ * outside OMIS, so its date and time must not be in the future. `heldIso`
+ * is the chosen moment in UTC (null when date or time is missing).
+ */
+export function validateUploadDetails(
+  form: UploadDetailsForm,
+  heldIso: string | null,
+  now = Date.now(),
+): FormErrors<keyof UploadDetailsForm> {
+  const title = form.title.trim()
+  return {
+    title: !title
+      ? 'Enter a title.'
+      : title.length > MEETING_TITLE_MAX
+        ? `Keep the title under ${MEETING_TITLE_MAX} characters.`
+        : undefined,
+    date: !form.date ? 'Choose the date of the meeting.' : undefined,
+    time: !form.time
+      ? 'Choose when it started.'
+      : heldIso && new Date(heldIso).getTime() > now
+        ? 'This time is in the future. Upload a meeting that has already taken place.'
+        : undefined,
+    agenda:
+      form.agenda.length > AGENDA_MAX
+        ? `Keep the agenda under ${AGENDA_MAX} characters.`
+        : undefined,
   }
 }

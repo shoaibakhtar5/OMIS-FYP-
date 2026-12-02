@@ -7,8 +7,9 @@ import {
   validateMeetingForm,
   validatePasswordChange,
   validateProfile,
-  validateRegistration,
+  validateAccessRequest,
   validateSettings,
+  validateUploadDetails,
   validateUserForm,
 } from './validation'
 
@@ -40,17 +41,34 @@ describe('password rules', () => {
     expect(passwordChecks('abc').map((c) => c.ok)).toEqual([false, true, false])
     expect(passwordChecks('abcdefg1').every((c) => c.ok)).toBe(true)
   })
+})
 
-  it('reports a mismatched confirmation', () => {
-    const errors = validateRegistration({
-      organizationName: 'Nexora',
-      name: 'Sana Malik',
-      email: 'sana@nexora.pk',
-      password: 'abcdefg1',
-      confirmPassword: 'abcdefg2',
+describe('validateAccessRequest (EP-01)', () => {
+  const valid = {
+    organizationName: 'Margalla Foods',
+    contactName: 'Imran Qureshi',
+    contactEmail: 'imran@margalla.pk',
+    message: '',
+  }
+
+  it('accepts a request with an empty message', () => {
+    expect(hasErrors(validateAccessRequest(valid))).toBe(false)
+  })
+
+  it('needs the organization, a name and a valid e-mail address', () => {
+    const errors = validateAccessRequest({
+      ...valid,
+      organizationName: ' ',
+      contactName: '',
+      contactEmail: 'imran@',
     })
-    expect(errors.confirmPassword).toBe('The two passwords do not match.')
-    expect(errors.password).toBeUndefined()
+    expect(errors.organizationName).toBe('Enter the organization name.')
+    expect(errors.contactName).toBe('Enter your name.')
+    expect(errors.contactEmail).toMatch(/valid e-mail address/)
+  })
+
+  it('limits the message length', () => {
+    expect(validateAccessRequest({ ...valid, message: 'x'.repeat(501) }).message).toMatch(/500/)
   })
 })
 
@@ -219,5 +237,25 @@ describe('validatePasswordChange (EP-11)', () => {
     expect(
       validatePasswordChange({ ...valid, confirmPassword: 'newpass124' }).confirmPassword,
     ).toBe('The two passwords do not match.')
+  })
+})
+
+describe('validateUploadDetails (EP-17, UC-10)', () => {
+  const now = Date.parse('2026-12-02T10:00:00Z')
+  const valid = { title: 'Vendor call', date: '2026-12-01', time: '15:00', agenda: '' }
+
+  it('accepts a meeting that has already taken place', () => {
+    expect(hasErrors(validateUploadDetails(valid, '2026-12-01T10:00:00Z', now))).toBe(false)
+  })
+
+  it('needs a title, a date and a start time', () => {
+    const errors = validateUploadDetails({ ...valid, title: ' ', date: '', time: '' }, null, now)
+    expect(errors.title).toBe('Enter a title.')
+    expect(errors.date).toBe('Choose the date of the meeting.')
+    expect(errors.time).toBe('Choose when it started.')
+  })
+
+  it('refuses a meeting in the future', () => {
+    expect(validateUploadDetails(valid, '2026-12-03T10:00:00Z', now).time).toMatch(/in the future/)
   })
 })
