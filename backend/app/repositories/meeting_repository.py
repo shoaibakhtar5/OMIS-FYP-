@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.core.enums import MeetingStatus, TaskStatus
+from app.core.enums import MeetingStatus, RecordingSource, TaskStatus
 from app.models.meeting import Meeting, MeetingHistory, MeetingParticipant, Recording
 from app.models.tenant import User
 from app.models.workflow import Notification, Task
@@ -116,11 +116,17 @@ class MeetingRepository:
     def recordings_by_meeting(
         self, meeting_ids: list[uuid.UUID], org_id: uuid.UUID
     ) -> dict[uuid.UUID, Recording]:
+        """The meeting's recording. An upload that is still in progress does not
+        count yet: the recording exists for users only once the upload is complete
+        (FR-MM-08, FR-MM-09)."""
         if not meeting_ids:
             return {}
+        upload_in_progress = (Recording.source == RecordingSource.UPLOAD) & Recording.incomplete
         rows = self._db.scalars(
             select(Recording).where(
-                Recording.meeting_id.in_(meeting_ids), Recording.organization_id == org_id
+                Recording.meeting_id.in_(meeting_ids),
+                Recording.organization_id == org_id,
+                ~upload_in_progress,
             )
         ).all()
         return {r.meeting_id: r for r in rows}

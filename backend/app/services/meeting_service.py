@@ -52,7 +52,7 @@ class MeetingService:
 
     # ---- access (SRS Table 15) -----------------------------------------------
 
-    def _find_visible(self, user: User, meeting_id: uuid.UUID) -> Meeting:
+    def find_visible(self, user: User, meeting_id: uuid.UUID) -> Meeting:
         """404 outside the organization; 403 NO_ACCESS if the user may not see it."""
         meeting = self._meetings.get(meeting_id, user.organization_id)
         if meeting is None:
@@ -63,8 +63,8 @@ class MeetingService:
             return meeting
         raise ForbiddenError("You do not have access to this meeting.", code="NO_ACCESS")
 
-    def _find_as_organizer(self, user: User, meeting_id: uuid.UUID) -> Meeting:
-        meeting = self._find_visible(user, meeting_id)
+    def find_as_organizer(self, user: User, meeting_id: uuid.UUID) -> Meeting:
+        meeting = self.find_visible(user, meeting_id)
         if meeting.organizer_id != user.id:
             raise ForbiddenError(
                 "Only the organizer of this meeting can do this.", code="ORGANIZER_ONLY"
@@ -146,14 +146,14 @@ class MeetingService:
     # ---- EP-15 -------------------------------------------------------------------
 
     def get(self, user: User, meeting_id: uuid.UUID) -> MeetingResponse:
-        return self._views(user.organization_id, [self._find_visible(user, meeting_id)])[0]
+        return self._views(user.organization_id, [self.find_visible(user, meeting_id)])[0]
 
     def update(
         self, user: User, meeting_id: uuid.UUID, body: UpdateMeetingRequest
     ) -> MeetingResponse:
         """FR-MM-02: before the start everything can change; once started or with
         a recording only title and agenda (and the participants of an upload)."""
-        meeting = self._find_as_organizer(user, meeting_id)
+        meeting = self.find_as_organizer(user, meeting_id)
         org_id = user.organization_id
         changes = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
 
@@ -200,7 +200,7 @@ class MeetingService:
 
     def cancel(self, user: User, meeting_id: uuid.UUID) -> MeetingResponse:
         """FR-MM-02: only a scheduled meeting without a recording can be cancelled."""
-        meeting = self._find_as_organizer(user, meeting_id)
+        meeting = self.find_as_organizer(user, meeting_id)
         org_id = user.organization_id
         if meeting.status == MeetingStatus.IN_PROGRESS:
             raise BadRequestError(
@@ -228,7 +228,7 @@ class MeetingService:
     def delete(self, user: User, meeting_id: uuid.UUID) -> None:
         """UC-12: delete the meeting and all its data, unless a task is Approved or
         In Progress (BR-10); the deletion is written to the audit log (FR-UM-16)."""
-        meeting = self._find_as_organizer(user, meeting_id)
+        meeting = self.find_as_organizer(user, meeting_id)
         org_id = user.organization_id
         blocking = self._meetings.active_task_ids(meeting.id, org_id)
         if blocking:

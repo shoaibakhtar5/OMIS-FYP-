@@ -90,3 +90,43 @@ def decode_access_token(token: str, settings: Settings) -> dict[str, Any]:
     if payload.get("type") != "access":
         raise jwt.InvalidTokenError("Invalid token type")
     return payload
+
+
+def create_playback_token(
+    *,
+    recording_id: uuid.UUID,
+    organization_id: uuid.UUID,
+    settings: Settings,
+    now: datetime | None = None,
+) -> tuple[str, datetime]:
+    """Signed, short-lived token for one recording's audio (NFR-SEC-08, CMP-07).
+
+    The browser's audio player cannot send the Authorization header, so the link
+    carries this token. It works only for this recording and only for
+    playback_link_minutes; it can never be used as an access token ("type").
+    """
+    issued_at = now or datetime.now(UTC)
+    expires_at = issued_at + timedelta(minutes=settings.playback_link_minutes)
+    payload = {
+        "rid": str(recording_id),
+        "org": str(organization_id),
+        "type": "playback",
+        "iat": int(issued_at.timestamp()),
+        "exp": int(expires_at.timestamp()),
+    }
+    token = jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    return token, expires_at
+
+
+def decode_playback_token(token: str, recording_id: uuid.UUID, settings: Settings) -> uuid.UUID:
+    """Return the organization id if the token is a valid playback token for this
+    recording; raise jwt.PyJWTError otherwise (expired, tampered, other recording)."""
+    payload = jwt.decode(
+        token,
+        settings.jwt_secret,
+        algorithms=[settings.jwt_algorithm],
+        options={"require": ["rid", "org", "type", "exp", "iat"]},
+    )
+    if payload.get("type") != "playback" or payload.get("rid") != str(recording_id):
+        raise jwt.InvalidTokenError("Not a playback token for this recording")
+    return uuid.UUID(payload["org"])
