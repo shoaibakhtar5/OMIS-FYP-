@@ -61,7 +61,7 @@ export default function AppRoutes() {
             key={route.path}
             path={route.path}
             element={
-              <RequireRole roles={route.roles}>
+              <RequireRole roles={route.roles} otherRolesGoHome={route.otherRolesGoHome}>
                 {route.page ? (
                   <route.page />
                 ) : (
