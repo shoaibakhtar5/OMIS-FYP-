@@ -1,6 +1,9 @@
 # Draft written by Member A. Member B owns changes from week 2; agree changes in a PR.
 #
-# Follows SRS v1.1, Appendix F (EP-01 to EP-42), all paths under /api/v1.
+# Follows SRS v1.1, Appendix F (EP-01 to EP-42), all paths under /api/v1, plus the
+# platform model (EP-43 to EP-48, docs/ISSUES.md #23), proposed by Member A for
+# Member B to agree. Operations marked `deprecated` are the SRS v1.1 versions the
+# platform model replaces; they stay listed until the backend has moved.
 # Kept in sync with frontend/src/types and frontend/src/api/endpoints.ts: a change
 # here needs the same change there. Tags are the Appendix F endpoint ids.
 # x-roles lists the roles allowed to call each operation; the server also limits
@@ -19,6 +22,15 @@ info:
     - `audit_events.organization_id` is NOT NULL (DBR-02); failed logins for unknown emails are logged to application logs only.
     - All org-scoped child tables carry `organization_id` (DBR-02).
     - Error responses follow `{code, message, details?}` and also include `detail` for client compatibility.
+
+    Platform model (proposed, docs/ISSUES.md #23):
+    - The Super Admin is the owner of the OMIS platform and belongs to no organization (`User.orgId` is null).
+    - An organization asks to join (EP-01, `POST /organization-requests`); nothing else is created.
+    - The Super Admin approves the request (EP-44): this activates the organization and creates its first account, a CEO, as INVITED with a one-time password link.
+    - Inside an organization, the CEO and the HR Manager manage users (EP-07 to EP-09); only the CEO manages CEO accounts (`CEO_ONLY`) and changes the settings and reads the audit log (EP-12, EP-13). Nobody changes their own role or status (`OWN_ACCOUNT`).
+    - A suspended organization's users cannot sign in or call the API (403 `ORGANIZATION_SUSPENDED`).
+    - The Super Admin has no dashboard and no meeting endpoints (BR-07).
+    - An upload is the recording of a meeting held outside OMIS (EP-17, `POST /uploads`): the meeting record is created when the upload completes (EP-19), already ENDED.
 servers:
 - url: http://localhost:8000/api/v1
   description: Local development
@@ -31,7 +43,9 @@ paths:
       - EP-01
       operationId: registerOrganization
       summary: Register an organization and its Super Admin
-      description: Creates the organization and its first user with role SUPER_ADMIN.
+      description: SRS v1.1 version, replaced by `POST /organization-requests` in the platform
+        model. Creates the organization and its first user with role SUPER_ADMIN.
+      deprecated: true
       security: []
       requestBody:
         required: true
@@ -46,6 +60,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /organization-requests:
+    post:
+      tags:
+      - EP-01
+      operationId: requestOrganizationAccess
+      summary: Ask for an organization to join OMIS
+      description: Public. Stores the request as a PENDING organization; no account is created
+        and nothing is signed in. The Super Admin approves (EP-44) or rejects (EP-45) it.
+        409 `EMAIL_TAKEN` when an account uses the contact e-mail address, 409 `REQUEST_PENDING`
+        when a request from it is already waiting.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationAccessRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationAccessRequestResult'
         '400':
           $ref: '#/components/responses/BadRequest'
         '422':
@@ -189,8 +233,10 @@ paths:
       - EP-07
       operationId: listUsers
       summary: List users
+      description: The caller's organization only; never the platform Super Admin.
       x-roles:
-      - SUPER_ADMIN
+      - CEO
+      - HR_MANAGER
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
@@ -219,9 +265,11 @@ paths:
       - EP-07
       operationId: createUser
       summary: Create a user
-      description: The account starts as INVITED with a one-time password link.
+      description: The account starts as INVITED with a one-time password link. The role is
+        never SUPER_ADMIN; only the CEO creates CEO accounts (403 `CEO_ONLY`).
       x-roles:
-      - SUPER_ADMIN
+      - CEO
+      - HR_MANAGER
       requestBody:
         required: true
         content:
@@ -251,9 +299,12 @@ paths:
       - EP-08
       operationId: updateUser
       summary: Change role or status
-      description: The organization keeps at least one active Super Admin (LAST_SUPER_ADMIN).
+      description: Only the CEO changes CEO accounts or gives the CEO role (403 `CEO_ONLY`).
+        Nobody changes their own role or status (400 `OWN_ACCOUNT`), so an organization always
+        keeps an active CEO. The role is never SUPER_ADMIN.
       x-roles:
-      - SUPER_ADMIN
+      - CEO
+      - HR_MANAGER
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -285,8 +336,10 @@ paths:
       - EP-09
       operationId: issuePasswordLink
       summary: Issue a one-time password link
+      description: For a CEO account, the CEO only (403 `CEO_ONLY`).
       x-roles:
-      - SUPER_ADMIN
+      - CEO
+      - HR_MANAGER
       parameters:
       - $ref: '#/components/parameters/Id'
       responses:
@@ -392,7 +445,7 @@ paths:
       operationId: getSettings
       summary: View organization settings
       x-roles:
-      - SUPER_ADMIN
+      - CEO
       responses:
         '200':
           description: OK
@@ -409,9 +462,10 @@ paths:
       - EP-12
       operationId: updateSettings
       summary: Change organization settings
-      description: Retention 0 to 365 days.
+      description: Retention 0 to 365 days. The organization name is also the name the
+        Super Admin sees.
       x-roles:
-      - SUPER_ADMIN
+      - CEO
       requestBody:
         required: true
         content:
@@ -439,9 +493,9 @@ paths:
       - EP-13
       operationId: listAuditEvents
       summary: View the audit log
-      description: Newest first.
+      description: The caller's organization only, newest first.
       x-roles:
-      - SUPER_ADMIN
+      - CEO
       parameters:
       - name: from
         in: query
@@ -691,7 +745,9 @@ paths:
       - EP-17
       operationId: createUploadSession
       summary: Create an upload session with the consent flag
-      description: Organizer only. Consent required; MP3, WAV, M4A, OGG or WebM up to 500 MB.
+      description: SRS v1.1 version, replaced by `POST /uploads` in the platform model.
+        Organizer only. Consent required; MP3, WAV, M4A, OGG or WebM up to 500 MB.
+      deprecated: true
       x-roles:
       - CEO
       - PROJECT_MANAGER
@@ -724,6 +780,45 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+  /uploads:
+    post:
+      tags:
+      - EP-17
+      operationId: createUpload
+      summary: Start uploading the recording of a meeting held outside OMIS
+      description: The caller becomes the organizer. Consent required (BR-05); MP3, WAV, M4A,
+        OGG or WebM up to 500 MB. `heldAt` must not be in the future (400 `FUTURE_DATE`).
+        Participants are optional and must be active users of the organization. The meeting
+        record (status ENDED, recording source UPLOAD) is created by EP-19 when every chunk
+        has arrived, under the `meetingId` returned here.
+      x-roles:
+      - CEO
+      - PROJECT_MANAGER
+      - HR_MANAGER
+      - MARKETING_MANAGER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUploadRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '413':
           $ref: '#/components/responses/TooLarge'
   /recordings/{id}/chunks/{n}:
@@ -1442,9 +1537,9 @@ paths:
       - EP-35
       operationId: getDashboard
       summary: Dashboard payload for the user's role
-      description: Table 17. `kind` tells which dashboard it is.
+      description: Table 17. `kind` tells which dashboard it is. The platform Super Admin has
+        no dashboard.
       x-roles:
-      - SUPER_ADMIN
       - CEO
       - PROJECT_MANAGER
       - EMPLOYEE
@@ -1753,6 +1848,240 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /platform/organizations:
+    get:
+      tags:
+      - EP-43
+      operationId: listOrganizations
+      summary: List access requests and organizations
+      description: Platform Super Admin only, across all organizations. Newest request first.
+        No meeting content (BR-07).
+      x-roles:
+      - SUPER_ADMIN
+      parameters:
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/OrganizationStatus'
+      - name: q
+        in: query
+        description: Text in the organization name, contact name or contact e-mail.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PageInfo'
+                - type: object
+                  required:
+                  - items
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/PlatformOrganization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /platform/organizations/{id}/approve:
+    post:
+      tags:
+      - EP-44
+      operationId: approveOrganization
+      summary: Approve an access request
+      description: 'PENDING only (else 409 `INVALID_STATE`). Sets the organization ACTIVE and creates its first account: the contact person as CEO, INVITED, with a one-time password link. 409 `EMAIL_TAKEN` if the contact e-mail already has an account.'
+      x-roles:
+      - SUPER_ADMIN
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApproveOrganizationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /platform/organizations/{id}/reject:
+    post:
+      tags:
+      - EP-45
+      operationId: rejectOrganization
+      summary: Reject an access request
+      description: PENDING only (else 409 `INVALID_STATE`). Nothing is created; the request stays as REJECTED with the optional reason.
+      x-roles:
+      - SUPER_ADMIN
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectOrganizationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformOrganization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /platform/organizations/{id}/suspend:
+    post:
+      tags:
+      - EP-46
+      operationId: suspendOrganization
+      summary: Suspend an organization
+      description: ACTIVE only (else 409 `INVALID_STATE`). Its users can no longer sign in or call the API (403 `ORGANIZATION_SUSPENDED`), and their refresh tokens stop working. No data is deleted.
+      x-roles:
+      - SUPER_ADMIN
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformOrganization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /platform/organizations/{id}/reactivate:
+    post:
+      tags:
+      - EP-46
+      operationId: reactivateOrganization
+      summary: Reactivate a suspended organization
+      description: SUSPENDED only (else 409 `INVALID_STATE`).
+      x-roles:
+      - SUPER_ADMIN
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformOrganization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /platform/organizations/{id}/first-account/password-link:
+    post:
+      tags:
+      - EP-47
+      operationId: issueFirstAccountLink
+      summary: Issue a new password link for the organization's first account
+      description: ACTIVE only (else 409 `INVALID_STATE`). The first account is the earliest CEO account of the organization; for when the CEO lost the link from EP-44.
+      x-roles:
+      - SUPER_ADMIN
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordLink'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /platform/audit-events:
+    get:
+      tags:
+      - EP-48
+      operationId: listPlatformAuditEvents
+      summary: View the audit log of the whole platform
+      description: Platform Super Admin only. Every audit event with its organization, newest
+        first. Platform events (requests, approvals, suspensions) also belong to the
+        organization they concern.
+      x-roles:
+      - SUPER_ADMIN
+      parameters:
+      - name: organizationId
+        in: query
+        schema:
+          type: string
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: actorId
+        in: query
+        schema:
+          type: string
+      - name: action
+        in: query
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PageInfo'
+                - type: object
+                  required:
+                  - items
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/PlatformAuditEvent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -1933,7 +2262,10 @@ components:
         id:
           $ref: '#/components/schemas/Id'
         orgId:
-          $ref: '#/components/schemas/Id'
+          type: string
+          description: UUID. Null only for the platform Super Admin, who belongs to no
+            organization.
+          nullable: true
         name:
           type: string
         email:
@@ -1994,7 +2326,119 @@ components:
         password:
           type: string
           format: password
+    OrganizationAccessRequest:
+      type: object
+      required:
+      - organizationName
+      - contactName
+      - contactEmail
+      properties:
+        organizationName:
+          type: string
+          maxLength: 120
+        contactName:
+          type: string
+          description: Becomes the organization's first account, a CEO.
+          maxLength: 80
+        contactEmail:
+          type: string
+          format: email
+        message:
+          type: string
+          description: Optional note to the Super Admin.
+          maxLength: 500
+    OrganizationAccessRequestResult:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - PENDING
+    OrganizationStatus:
+      type: string
+      enum:
+      - PENDING
+      - ACTIVE
+      - SUSPENDED
+      - REJECTED
+    PlatformOrganization:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - contactName
+      - contactEmail
+      - message
+      - userCount
+      - createdAt
+      - decidedAt
+      - rejectionReason
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrganizationStatus'
+        contactName:
+          type: string
+        contactEmail:
+          type: string
+          format: email
+        message:
+          type: string
+          nullable: true
+        userCount:
+          type: integer
+          description: Accounts in the organization; 0 until approved.
+        createdAt:
+          $ref: '#/components/schemas/ISODate'
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+    ApproveOrganizationResponse:
+      type: object
+      required:
+      - organization
+      - firstAccount
+      - passwordLink
+      properties:
+        organization:
+          $ref: '#/components/schemas/PlatformOrganization'
+        firstAccount:
+          $ref: '#/components/schemas/User'
+        passwordLink:
+          $ref: '#/components/schemas/PasswordLink'
+    RejectOrganizationRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    PlatformAuditEvent:
+      allOf:
+      - $ref: '#/components/schemas/AuditEvent'
+      - type: object
+        required:
+        - organizationId
+        - organizationName
+        properties:
+          organizationId:
+            type: string
+            description: UUID
+            nullable: true
+          organizationName:
+            type: string
+            nullable: true
     RegisterOrganizationRequest:
+      deprecated: true
       type: object
       required:
       - organizationName
@@ -2151,6 +2595,12 @@ components:
       - user_updated
       - password_link_issued
       - settings_changed
+      - organization_requested
+      - organization_approved
+      - organization_rejected
+      - organization_suspended
+      - organization_reactivated
+      - recording_uploaded
     AuditEvent:
       type: object
       required:
@@ -2417,7 +2867,47 @@ components:
           type: boolean
         createdAt:
           $ref: '#/components/schemas/ISODate'
+    CreateUploadRequest:
+      type: object
+      required:
+      - title
+      - heldAt
+      - language
+      - participantIds
+      - fileName
+      - sizeBytes
+      - format
+      - consentConfirmed
+      properties:
+        title:
+          type: string
+          maxLength: 120
+        heldAt:
+          type: string
+          format: date-time
+          description: When the meeting took place; not in the future.
+        language:
+          $ref: '#/components/schemas/TranscriptLanguage'
+        participantIds:
+          type: array
+          description: Who took part, for speaker mapping. May be empty; the caller is added
+            as organizer.
+          items:
+            $ref: '#/components/schemas/Id'
+        agenda:
+          type: string
+        fileName:
+          type: string
+        sizeBytes:
+          type: integer
+          maximum: 524288000
+        format:
+          $ref: '#/components/schemas/RecordingFormat'
+        consentConfirmed:
+          type: boolean
+          description: Must be true (BR-05)
     CreateUploadSessionRequest:
+      deprecated: true
       type: object
       required:
       - fileName
@@ -2438,10 +2928,13 @@ components:
     UploadSession:
       type: object
       required:
+      - meetingId
       - recordingId
       - chunkSizeBytes
       - totalChunks
       properties:
+        meetingId:
+          $ref: '#/components/schemas/Id'
         recordingId:
           $ref: '#/components/schemas/Id'
         chunkSizeBytes:
@@ -3227,6 +3720,8 @@ components:
                 owner:
                   $ref: '#/components/schemas/UserRef'
     SuperAdminDashboard:
+      deprecated: true
+      description: SRS v1.1 only; the platform Super Admin has no dashboard.
       type: object
       description: System status only, no meeting content (BR-07).
       required:
@@ -3279,7 +3774,6 @@ components:
       - $ref: '#/components/schemas/EmployeeDashboard'
       - $ref: '#/components/schemas/HrDashboard'
       - $ref: '#/components/schemas/MarketingDashboard'
-      - $ref: '#/components/schemas/SuperAdminDashboard'
       discriminator:
         propertyName: kind
         mapping:
@@ -3288,7 +3782,6 @@ components:
           EMPLOYEE: '#/components/schemas/EmployeeDashboard'
           HR_MANAGER: '#/components/schemas/HrDashboard'
           MARKETING_MANAGER: '#/components/schemas/MarketingDashboard'
-          SUPER_ADMIN: '#/components/schemas/SuperAdminDashboard'
     SearchResult:
       type: object
       required:
