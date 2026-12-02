@@ -1,18 +1,35 @@
-"""Job state changes in processing_jobs (FR-SP-12, NFR-REL-04)."""
+"""Job and recording state changes (FR-SP-12, FR-MM-11, NFR-REL-04, retry limit)."""
 
 import uuid
 
 from sqlalchemy import text
 
-from worker.jobs import fail_job, requeue_interrupted_jobs, start_job
-from worker.pipeline.tasks import NOT_IMPLEMENTED_ERROR, run_processing_job
+from worker.jobs import (
+    GAVE_UP,
+    GAVE_UP_MESSAGE,
+    SKIPPED,
+    STARTED,
+    fail_job,
+    requeue_interrupted_jobs,
+    start_job,
+)
+from worker.pipeline.tasks import NOT_IMPLEMENTED_MESSAGE, run_processing_job
+
+MAX = 3
 
 
-def _add_job(conn, state: str) -> uuid.UUID:
+def _add_job(conn, state: str, *, stage="TRANSCRIBE_DIARIZE", attempts=0) -> uuid.UUID:
+    recording_id = uuid.uuid4()
+    conn.execute(
+        text("INSERT INTO recordings (id, status) VALUES (:id, 'QUEUED')"), {"id": recording_id}
+    )
     job_id = uuid.uuid4()
     conn.execute(
-        text("INSERT INTO processing_jobs (id, state) VALUES (:id, :state)"),
-        {"id": job_id, "state": state},
+        text(
+            "INSERT INTO processing_jobs (id, recording_id, stage, state, attempts) "
+            "VALUES (:id, :rid, :stage, :state, :attempts)"
+        ),
+        {"id": job_id, "rid": recording_id, "stage": stage, "state": state, "attempts": attempts},
     )
     return job_id
 
@@ -20,6 +37,16 @@ def _add_job(conn, state: str) -> uuid.UUID:
 def _job(conn, job_id: uuid.UUID):
     return conn.execute(
         text("SELECT state, attempts, error FROM processing_jobs WHERE id = :id"),
+        {"id": job_id},
+    ).one()
+
+
+def _recording(conn, job_id: uuid.UUID):
+    return conn.execute(
+        text(
+            "SELECT r.status, r.failed_stage, r.error_message FROM recordings r "
+            "JOIN processing_jobs j ON j.recording_id = r.id WHERE j.id = :id"
+        ),
         {"id": job_id},
     ).one()
 
@@ -50,33 +77,38 @@ class _Savepoint:
         return False
 
 
-def test_start_job_runs_a_queued_job_once(conn):
+def test_start_job_runs_a_queued_job_once_and_shows_the_stage(conn):
     job_id = _add_job(conn, "QUEUED")
 
-    assert start_job(conn, job_id) is True
+    assert start_job(conn, job_id, max_attempts=MAX) == STARTED
     # A second message for the same job (a redelivery) is skipped.
-    assert start_job(conn, job_id) is False
+    assert start_job(conn, job_id, max_attempts=MAX) == SKIPPED
 
     state, attempts, _ = _job(conn, job_id)
     assert (state, attempts) == ("RUNNING", 1)
+    assert _recording(conn, job_id).status == "TRANSCRIBING"
+
+
+def test_an_analysis_job_shows_analyzing(conn):
+    job_id = _add_job(conn, "QUEUED", stage="ANALYZE")
+    start_job(conn, job_id, max_attempts=MAX)
+    assert _recording(conn, job_id).status == "ANALYZING"
 
 
 def test_start_job_skips_finished_and_unknown_jobs(conn):
-    succeeded = _add_job(conn, "SUCCEEDED")
-    failed = _add_job(conn, "FAILED")
-
-    assert start_job(conn, succeeded) is False
-    assert start_job(conn, failed) is False
-    assert start_job(conn, uuid.uuid4()) is False
+    for state in ("SUCCEEDED", "FAILED", "RUNNING"):
+        assert start_job(conn, _add_job(conn, state), max_attempts=MAX) == SKIPPED
+    assert start_job(conn, uuid.uuid4(), max_attempts=MAX) == SKIPPED
 
 
-def test_fail_job_records_the_error(conn):
+def test_fail_job_fails_the_recording_with_a_plain_message(conn):
     job_id = _add_job(conn, "RUNNING")
 
-    fail_job(conn, job_id, "boom")
+    fail_job(conn, job_id, error="boom", user_message="Something went wrong.")
 
     state, _, error = _job(conn, job_id)
     assert (state, error) == ("FAILED", "boom")
+    assert tuple(_recording(conn, job_id)) == ("FAILED", "transcribe", "Something went wrong.")
 
 
 def test_restart_requeues_only_jobs_left_running(conn):
@@ -88,33 +120,39 @@ def test_restart_requeues_only_jobs_left_running(conn):
     assert requeue_interrupted_jobs(conn) == [running]
 
     assert _job(conn, running).state == "QUEUED"
+    assert _recording(conn, running).status == "QUEUED"
     assert _job(conn, queued).state == "QUEUED"
     assert _job(conn, finished).state == "SUCCEEDED"
 
 
-def test_requeued_job_runs_again_and_counts_attempts(conn):
+def test_a_job_that_keeps_stopping_the_worker_fails_after_three_attempts(conn):
     job_id = _add_job(conn, "QUEUED")
-    start_job(conn, job_id)
+    for attempt in range(1, MAX + 1):
+        assert start_job(conn, job_id, max_attempts=MAX) == STARTED
+        assert _job(conn, job_id).attempts == attempt
+        requeue_interrupted_jobs(conn)  # the worker stopped and started again
 
-    requeue_interrupted_jobs(conn)  # the worker stopped and started again
+    assert start_job(conn, job_id, max_attempts=MAX) == GAVE_UP
 
-    assert start_job(conn, job_id) is True
-    assert _job(conn, job_id).attempts == 2
+    state, attempts, error = _job(conn, job_id)
+    assert (state, attempts) == ("FAILED", MAX)
+    assert "3 attempts" in error
+    assert tuple(_recording(conn, job_id)) == ("FAILED", "transcribe", GAVE_UP_MESSAGE)
 
 
-def test_placeholder_task_marks_job_failed_not_succeeded(conn):
+def test_placeholder_task_fails_job_and_recording_not_succeeded(conn):
     job_id = _add_job(conn, "QUEUED")
 
     result = run_processing_job(_SavepointEngine(conn), str(job_id))
 
     assert result == "failed"
-    state, attempts, error = _job(conn, job_id)
-    assert (state, attempts, error) == ("FAILED", 1, NOT_IMPLEMENTED_ERROR)
+    state, attempts, _ = _job(conn, job_id)
+    assert (state, attempts) == ("FAILED", 1)
+    assert tuple(_recording(conn, job_id)) == ("FAILED", "transcribe", NOT_IMPLEMENTED_MESSAGE)
 
 
 def test_task_skips_a_job_that_is_not_queued(conn):
     job_id = _add_job(conn, "SUCCEEDED")
-
     assert run_processing_job(_SavepointEngine(conn), str(job_id)) == "skipped"
     assert _job(conn, job_id).state == "SUCCEEDED"
 

@@ -43,11 +43,24 @@ def conn(engine):
     """A connection with a temporary processing_jobs table; rolled back afterwards."""
     connection = engine.connect()
     transaction = connection.begin()
-    # A temporary table hides any real processing_jobs table for this connection.
+    # Temporary tables hide any real tables of the same name for this connection.
+    # Only the columns the worker reads or writes (SDS Table 47).
+    connection.execute(
+        text(
+            "CREATE TEMPORARY TABLE recordings ("
+            " id uuid PRIMARY KEY,"
+            " status text NOT NULL,"
+            " failed_stage text,"
+            " error_message text"
+            ") ON COMMIT DROP"
+        )
+    )
     connection.execute(
         text(
             "CREATE TEMPORARY TABLE processing_jobs ("
             " id uuid PRIMARY KEY,"
+            " recording_id uuid NOT NULL,"
+            " stage text NOT NULL,"
             " state text NOT NULL,"
             " attempts int NOT NULL DEFAULT 0,"
             " started_at timestamptz,"
