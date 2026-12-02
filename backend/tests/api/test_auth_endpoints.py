@@ -275,7 +275,7 @@ def test_confirm_invalid_token_400(client):
         json={"token": "completely-invalid-token", "password": "NewPass1234!"},
     )
     assert resp.status_code == 400
-    assert resp.json()["code"] == "INVALID_TOKEN"
+    assert resp.json()["code"] == "LINK_INVALID"
 
 
 # ---------------------------------------------------------------------------
