@@ -17,6 +17,7 @@ import type { LiveEntryState } from '../../live/RoomProvider'
 import { formatTime, relationTo } from '../../lib/meetings'
 import type { Meeting, RoomState, User } from '../../types'
 import styles from './deviceCheck.module.css'
+import LoadError from '../LoadError'
 
 const BARS = 12
 const ROOM_REFRESH_MS = 5000
@@ -288,11 +289,10 @@ export default function DeviceCheckPage() {
     <div className={styles.page}>
       <PageHeader eyebrow={meeting.data?.title ?? 'Meetings'} title="Check your devices" />
       {meeting.error ? (
-        <Notice tone="danger">
-          {meeting.error instanceof ApiRequestError
-            ? meeting.error.message
-            : 'Could not load the meeting. Try again in a moment.'}
-        </Notice>
+        <LoadError
+          error={meeting.error}
+          fallback="Could not load the meeting. Try again in a moment."
+        />
       ) : !meeting.data ? (
         <p className={styles.hint} role="status">
           Loading…

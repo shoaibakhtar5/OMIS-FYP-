@@ -18,6 +18,7 @@ import type { LiveEntryState, LiveParticipant } from '../../live/RoomProvider'
 import { useLiveRoom } from '../../live/useLiveRoom'
 import type { Meeting, RecordingStatusResponse, User } from '../../types'
 import styles from './live.module.css'
+import LoadError from '../LoadError'
 
 /** 2_472_000 -> "00:41:12". */
 function formatElapsed(ms: number): string {
@@ -403,11 +404,10 @@ export default function LiveRoomPage() {
   if (meeting.error) {
     body = (
       <div className={styles.message}>
-        <Notice tone="danger">
-          {meeting.error instanceof ApiRequestError
-            ? meeting.error.message
-            : 'Could not load the meeting. Try again in a moment.'}
-        </Notice>
+        <LoadError
+          error={meeting.error}
+          fallback="Could not load the meeting. Try again in a moment."
+        />
         <Link to="/meetings">Back to meetings</Link>
       </div>
     )
