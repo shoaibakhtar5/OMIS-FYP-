@@ -42,6 +42,9 @@ class ProfileResponse(UserResponse):
     """
 
     organization_name: str | None  # null for the platform Super Admin
+    # The organization's recording notice, shown before joining a meeting and when
+    # uploading (BR-05, docs/ISSUES.md #25). Null for the platform Super Admin.
+    consent_text: str | None = None
 
 
 class OrganizationSummary(CamelModel):

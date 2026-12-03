@@ -147,10 +147,10 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Fix (with the deployment, Step 9)**: trust `X-Forwarded-For` only when the request comes from our own reverse proxy (a configured list of proxy addresses), and otherwise use the socket address. Add a test that a forged header from an untrusted address does not change the key.
 - Not blocking: the limiter is still in-memory and single-process until the Redis limiter of Step 9.
 
-## 25. Recording notice text for every participant (BR-05) — Proposed
+## 25. Recording notice text for every participant (BR-05) — Resolved
 
 - **Conflict**: the recording notice that participants read before joining a meeting is the organization's text (`OrgSettings.consentText`, UC-06), but only the CEO may read the settings (EP-12). Employees and managers who join a meeting could not get the text, so the screens showed a fixed sentence.
 - **Proposal**: `GET /users/me` (EP-11, schema `Profile`) also returns `consentText`, the organization's recording notice, the same way it already returns `organizationName`. Null for the platform Super Admin. The frontend shows a standard sentence when the text is empty.
 - **Contract**: proposed in `backend/openapi.yaml` (`Profile.consentText`, optional and nullable).
 - **Frontend**: the device check (SC-15), the live room notice (SC-16) and the upload consent (SC-06) show the text from the profile (`feature/frontend-security`).
-- **Action for Member B**: add `consentText` to `ProfileResponse` from `organizations.consent_text`.
+- **Backend**: `ProfileResponse.consentText` comes from `organizations.consent_text`; null for the Super Admin (`feature/b-profile-consent`).

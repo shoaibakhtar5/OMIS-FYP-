@@ -273,9 +273,25 @@ def test_get_profile_all_roles_200(client, db, settings, role):
     assert data["id"] == str(user.id)
     assert data["role"] == role.value
     if role == UserRole.SUPER_ADMIN:  # the platform owner belongs to no organization
-        assert (data["orgId"], data["organizationName"]) == (None, None)
+        assert (data["orgId"], data["organizationName"], data["consentText"]) == (None, None, None)
     else:
         assert (data["orgId"], data["organizationName"]) == (str(org.id), org.name)
+        assert data["consentText"] == ""
+
+
+def test_profile_shows_the_own_organizations_recording_notice(client, db, settings):
+    # ISSUES #25: every member sees the notice, though only the CEO reads the settings.
+    org, _admin, _admin_token, _rt = _create_org_and_admin(db, settings)
+    org.consent_text = "Meetings are recorded for internal use."
+    other_org, _other_admin, _t, _r = _create_org_and_admin(db, settings)
+    other_org.consent_text = "Another organization's notice."
+    db.flush()
+    _user, token = _caller(db, settings, org, UserRole.EMPLOYEE)
+
+    resp = client.get(f"{BASE}/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["consentText"] == "Meetings are recorded for internal use."
 
 
 def test_update_profile_name_change_200(client, org_and_admin):
