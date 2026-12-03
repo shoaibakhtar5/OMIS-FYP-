@@ -227,7 +227,7 @@ describe('mock API: speaker mapping (UC-14)', () => {
     await login('pm@omis.test', 'x')
     await expect(
       callEndpoint(ENDPOINTS.listSpeakers, { params: { id: 'm-1' } }),
-    ).rejects.toMatchObject({ code: 'LIVE_MEETING' })
+    ).rejects.toMatchObject({ code: 'INVALID_STATE' })
     await logout()
 
     await login('ceo@omis.test', 'x')
@@ -246,6 +246,31 @@ describe('mock API: speaker mapping (UC-14)', () => {
     expect(status.status).toBe('ANALYZING')
     const transcript = await callEndpoint(ENDPOINTS.getTranscript, { params: { id: 'm-2' } })
     expect(transcript.items[0].speakerUserId).toBe('u-ceo')
+    // Like the server: mapping again after that is refused (docs/ISSUES.md #26).
+    await expect(
+      callEndpoint(ENDPOINTS.saveSpeakerMapping, {
+        params: { id: 'm-2' },
+        input: { mappings: [], skip: true },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_STATE' })
+  })
+
+  it('refuses unknown or repeated labels and non-participants, like the server', async () => {
+    await login('ceo@omis.test', 'x')
+    const save = (mappings: { label: string; userId: string | null }[]) =>
+      callEndpoint(ENDPOINTS.saveSpeakerMapping, { params: { id: 'm-2' }, input: { mappings } })
+    await expect(save([{ label: 'SPEAKER_09', userId: null }])).rejects.toMatchObject({
+      code: 'INVALID_MAPPING',
+    })
+    await expect(
+      save([
+        { label: 'SPEAKER_00', userId: null },
+        { label: 'SPEAKER_00', userId: null },
+      ]),
+    ).rejects.toMatchObject({ code: 'INVALID_MAPPING' })
+    await expect(save([{ label: 'SPEAKER_00', userId: 'u-admin' }])).rejects.toMatchObject({
+      code: 'INVALID_PARTICIPANT',
+    })
   })
 })
 

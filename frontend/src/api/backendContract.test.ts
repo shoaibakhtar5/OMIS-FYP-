@@ -3,7 +3,14 @@ import { mockSettings, resetMockData } from '../mocks/handlers'
 import { login, logout } from './auth'
 import { createApiClient } from './client'
 import { ApiRequestError, isInvalidLink, malformedIdAsNotFound } from './errors'
-import { createUpload, getMeeting, listMeetings } from './meetings'
+import {
+  createUpload,
+  getMeeting,
+  getTranscript,
+  listMeetings,
+  listSpeakers,
+  saveSpeakerMapping,
+} from './meetings'
 import { approveOrganization, listOrganizations, listPlatformAuditEvents } from './platform'
 import { clearTokens, setTokens } from './tokens'
 
@@ -287,5 +294,82 @@ describe('B-02 uploads: the mock answers like the server', () => {
     await expect(
       createUpload({ ...details, sizeBytes: 600 * 1024 * 1024, consentConfirmed: true }),
     ).rejects.toMatchObject({ status: 413, code: 'FILE_TOO_LARGE' })
+  })
+})
+
+/** Real B-03 answers (3 December 2026), from the server of PR #34; ids shortened. */
+const REAL_SEGMENT = {
+  id: '2',
+  meetingId: 'dcdca006-0000-4000-8000-000000000030',
+  seq: 2,
+  startMs: 4300,
+  endMs: 9000,
+  text: 'سپلائر نے اگلے ہفتے ڈیلیوری کا وعدہ کیا ہے۔',
+  language: 'ur',
+  speakerUserId: null,
+  speakerLabel: 'SPEAKER_01',
+  speakerConfirmed: false,
+  confidence: 0.42,
+  lowConfidence: true,
+  isOverlap: false,
+}
+
+const REAL_SPEAKER = {
+  label: 'SPEAKER_01',
+  speechSeconds: 10,
+  sampleSegmentIds: ['2', '4'],
+  userId: null,
+  confirmed: false,
+}
+
+describe('B-03 transcript and speakers: the mock answers like the server', () => {
+  beforeEach(async () => {
+    mockSettings.delayMs = 0
+    resetMockData()
+    await logout()
+    await login('ceo@omis.test', 'password1')
+  })
+
+  it('a transcript segment has the same fields as the real EP-24 answer', async () => {
+    const page = await getTranscript('m-2')
+    expect(page.items.length).toBeGreaterThan(0)
+    for (const segment of page.items) expect(keysOf(segment)).toEqual(keysOf(REAL_SEGMENT))
+  })
+
+  it('answers an empty list, not an error, before the transcript exists', async () => {
+    await logout()
+    await login('pm@omis.test', 'password1')
+    const page = await getTranscript('m-5')
+    expect(page).toMatchObject({ items: [], total: 0 })
+  })
+
+  it('a speaker label has the same fields as the real EP-25 answer', async () => {
+    const speakers = await listSpeakers('m-2')
+    expect(speakers.length).toBeGreaterThan(0)
+    for (const speaker of speakers) expect(keysOf(speaker)).toEqual(keysOf(REAL_SPEAKER))
+  })
+
+  it('uses the server codes when a mapping is refused', async () => {
+    await expect(
+      saveSpeakerMapping('m-2', { mappings: [{ label: 'SPEAKER_09', userId: null }] }),
+    ).rejects.toMatchObject({ status: 400, code: 'INVALID_MAPPING' })
+    await expect(
+      saveSpeakerMapping('m-2', { mappings: [{ label: 'SPEAKER_00', userId: 'u-admin' }] }),
+    ).rejects.toMatchObject({ status: 400, code: 'INVALID_PARTICIPANT' })
+    const status = await saveSpeakerMapping('m-2', { mappings: [], skip: true })
+    expect(status.status).toBe('ANALYZING')
+    await expect(saveSpeakerMapping('m-2', { mappings: [], skip: true })).rejects.toMatchObject({
+      status: 400,
+      code: 'INVALID_STATE',
+    })
+  })
+
+  it('lets only the organizer map speakers (403 ORGANIZER_ONLY)', async () => {
+    await logout()
+    await login('marketing@omis.test', 'password1')
+    await expect(listSpeakers('m-2')).rejects.toMatchObject({
+      status: 403,
+      code: 'ORGANIZER_ONLY',
+    })
   })
 })

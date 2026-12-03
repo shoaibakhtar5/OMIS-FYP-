@@ -154,3 +154,9 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Contract**: proposed in `backend/openapi.yaml` (`Profile.consentText`, optional and nullable).
 - **Frontend**: the device check (SC-15), the live room notice (SC-16) and the upload consent (SC-06) show the text from the profile (`feature/frontend-security`).
 - **Backend**: `ProfileResponse.consentText` comes from `organizations.consent_text`; null for the Super Admin (`feature/b-profile-consent`).
+
+## 26. Correcting the speaker mapping of a Ready meeting (UC-11 1.a, FR-MA-09) — Open
+
+- **Conflict**: UC-11 alternative 1.a lets the organizer open the mapping screen for a meeting that is already Ready, to correct a mapping, and then offers to run the analysis again (FR-MA-09). The B-03 server (`PUT /meetings/{id}/speaker-mapping`, PR #34) accepts a mapping only while the recording is Awaiting Speaker Mapping and answers `400 INVALID_STATE` otherwise; `openapi.yaml` says the same.
+- **Frontend for now** (`feature/integrate-transcript-speakers`): follows the server. "Map speakers" shows only while the mapping is due; on a Ready meeting the mapping screen says the speakers are already matched and a correction is not available yet.
+- **Proposal for Member B**: allow EP-25 on a Ready upload. It updates `speaker_mappings` (the segments stay unchanged, BR-13) and leaves the status Ready; the organizer then runs the analysis again with `POST /meetings/{id}/analysis/rerun` (EP-26), which replaces only unreviewed suggested tasks. When this is built, the frontend shows the link again on Ready meetings (one condition in `MeetingRecordPage.tsx` and `SpeakerMappingPage.tsx`).

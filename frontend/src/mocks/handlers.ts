@@ -1276,8 +1276,8 @@ export async function handleMockRequest(
     // ---- Transcript and analysis
     case 'getTranscript': {
       const m = findMeeting(user, id)
-      const segments = db.transcripts[m.id]
-      if (!segments) fail(404, 'NOT_READY', 'The transcript is not ready yet.')
+      // Like the server (B-03): no transcript yet is an empty list, not an error.
+      const segments = db.transcripts[m.id] ?? []
       const mapping = db.mappings[m.id] ?? {}
       const confirmed = recordingOf(m.id)?.status !== 'AWAITING_SPEAKER_MAPPING'
       return paginate(
@@ -1298,11 +1298,7 @@ export async function handleMockRequest(
       const m = findMeeting(user, id)
       requireOrganizer(user, m)
       if (recordingOf(m.id)?.source !== 'UPLOAD') {
-        fail(
-          400,
-          'LIVE_MEETING',
-          'Live meetings need no speaker mapping: each person has their own track.',
-        )
+        fail(400, 'INVALID_STATE', 'Speaker labels exist only for uploaded recordings.')
       }
       const segments = db.transcripts[m.id] ?? []
       const mapping = db.mappings[m.id] ?? {}
@@ -1325,37 +1321,41 @@ export async function handleMockRequest(
       const m = findMeeting(user, id)
       requireOrganizer(user, m)
       const rec = recordingOf(m.id)
+      // The same codes and order as the B-03 server (transcript_service.py).
       if (rec?.source !== 'UPLOAD') {
-        fail(
-          400,
-          'LIVE_MEETING',
-          'Live meetings need no speaker mapping: each person has their own track.',
-        )
+        fail(400, 'INVALID_STATE', 'Speaker labels exist only for uploaded recordings.')
       }
-      if (rec.status !== 'AWAITING_SPEAKER_MAPPING' && rec.status !== 'READY') {
+      if (rec.status !== 'AWAITING_SPEAKER_MAPPING') {
         fail(
           400,
           'INVALID_STATE',
-          'Speakers can be matched once the recording has been separated by speaker.',
+          'The speakers can be mapped only while the recording waits for it.',
         )
       }
       const input = body as SpeakerMappingRequest
       if (!input.skip) {
+        const known = new Set((db.transcripts[m.id] ?? []).map((s) => s.speakerLabel))
+        const labels = input.mappings.map((x) => x.label)
+        if (new Set(labels).size !== labels.length || labels.some((l) => !known.has(l))) {
+          fail(
+            400,
+            'INVALID_MAPPING',
+            "Each speaker label must be one of this recording's, given once.",
+          )
+        }
         for (const mapping of input.mappings) {
           if (mapping.userId && !m.participantIds.includes(mapping.userId)) {
             fail(
               400,
-              'NOT_PARTICIPANT',
-              'Match each voice to a participant of this meeting, or Unknown.',
+              'INVALID_PARTICIPANT',
+              'A speaker can be mapped only to a participant of this meeting.',
             )
           }
         }
         db.mappings[m.id] = Object.fromEntries(input.mappings.map((x) => [x.label, x.userId]))
       }
-      if (rec.status === 'AWAITING_SPEAKER_MAPPING') {
-        rec.status = 'ANALYZING'
-        if (!db.simulated.includes(rec.id)) db.simulated.push(rec.id)
-      }
+      rec.status = 'ANALYZING'
+      if (!db.simulated.includes(rec.id)) db.simulated.push(rec.id)
       return statusView(rec)
     }
 
