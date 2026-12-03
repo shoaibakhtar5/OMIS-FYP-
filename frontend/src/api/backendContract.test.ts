@@ -3,7 +3,8 @@ import { mockSettings, resetMockData } from '../mocks/handlers'
 import { login, logout } from './auth'
 import { createApiClient } from './client'
 import { ApiRequestError, isInvalidLink, malformedIdAsNotFound } from './errors'
-import { getMeeting, listMeetings } from './meetings'
+import { createUpload, getMeeting, listMeetings } from './meetings'
+import { approveOrganization, listOrganizations, listPlatformAuditEvents } from './platform'
 import { clearTokens, setTokens } from './tokens'
 
 /*
@@ -155,5 +156,136 @@ describe('B-02 meetings: the mock answers like the server', () => {
     const page = await listMeetings({ page: 1, pageSize: 5 })
     expect(Object.keys(page).sort()).toEqual(['items', 'page', 'pageSize', 'total'])
     expect(page.items.length).toBeLessThanOrEqual(5)
+  })
+})
+
+/*
+  Real answers from the platform server of PR #29 (3 December 2026), ids
+  shortened. The approve answer's one-time link is left out.
+*/
+const REAL_ORGANIZATION = {
+  id: '58dad6de-0000-4000-8000-000000000010',
+  name: 'Contract Org 7b9be3',
+  status: 'PENDING',
+  contactName: 'Contract CEO',
+  contactEmail: 'ceo-7b9be3@example.org',
+  message: 'From the integration check',
+  userCount: 0,
+  createdAt: '2026-12-03T16:48:48.067581Z',
+  decidedAt: null,
+  rejectionReason: null,
+}
+
+const REAL_FIRST_ACCOUNT = {
+  id: '1f87866c-0000-4000-8000-000000000011',
+  orgId: REAL_ORGANIZATION.id,
+  name: 'Contract CEO',
+  email: 'ceo-7b9be3@example.org',
+  role: 'CEO',
+  department: null,
+  status: 'INVITED',
+  createdAt: '2026-12-03T16:48:48.133168Z',
+  lastLoginAt: null,
+}
+
+const REAL_PLATFORM_AUDIT_EVENT = {
+  id: '27',
+  actorId: '9e9cc272-0000-4000-8000-000000000012',
+  actorName: 'Platform Admin (test)',
+  action: 'organization_reactivated',
+  objectType: 'organization',
+  objectId: REAL_ORGANIZATION.id,
+  objectLabel: 'Contract Org 7b9be3',
+  createdAt: '2026-12-03T16:48:48.217734Z',
+  organizationId: REAL_ORGANIZATION.id,
+  organizationName: 'Contract Org 7b9be3',
+}
+
+const keysOf = (value: object) => Object.keys(value).sort()
+
+describe('Platform (EP-43 to EP-48): the mock answers like the server', () => {
+  beforeEach(async () => {
+    mockSettings.delayMs = 0
+    resetMockData()
+    await logout()
+    await login('admin@omis.test', 'password1')
+  })
+
+  it('an organization has the same fields as the real EP-43 answer', async () => {
+    const page = await listOrganizations({ page: 1, pageSize: 20 })
+    expect(keysOf(page)).toEqual(['items', 'page', 'pageSize', 'total'])
+    for (const org of page.items) expect(keysOf(org)).toEqual(keysOf(REAL_ORGANIZATION))
+  })
+
+  it('approving answers with the organization, the first CEO account and a link (EP-44)', async () => {
+    const pending = (await listOrganizations({ status: 'PENDING' })).items[0]
+    const approved = await approveOrganization(pending.id)
+    expect(keysOf(approved)).toEqual(['firstAccount', 'organization', 'passwordLink'])
+    expect(keysOf(approved.organization)).toEqual(keysOf(REAL_ORGANIZATION))
+    expect(approved.organization.status).toBe('ACTIVE')
+    // The real account has no organizationName; every field it has, the mock has too.
+    expect(keysOf(approved.firstAccount)).toEqual(
+      expect.arrayContaining(keysOf(REAL_FIRST_ACCOUNT)),
+    )
+    expect(approved.firstAccount).toMatchObject({ role: 'CEO', status: 'INVITED' })
+    expect(keysOf(approved.passwordLink)).toEqual(['emailSent', 'expiresAt', 'link'])
+  })
+
+  it('refuses to approve twice with 409 INVALID_STATE, like the server', async () => {
+    const pending = (await listOrganizations({ status: 'PENDING' })).items[0]
+    await approveOrganization(pending.id)
+    await expect(approveOrganization(pending.id)).rejects.toMatchObject({
+      status: 409,
+      code: 'INVALID_STATE',
+    })
+  })
+
+  it('a platform audit event has the same fields as the real EP-48 answer', async () => {
+    const page = await listPlatformAuditEvents({ page: 1, pageSize: 5 })
+    expect(page.items.length).toBeGreaterThan(0)
+    for (const event of page.items) {
+      expect(keysOf(event)).toEqual(keysOf(REAL_PLATFORM_AUDIT_EVENT))
+    }
+  })
+})
+
+/** Real B-02 upload answers (3 December 2026), from the server of PR #30. */
+const REAL_UPLOAD_SESSION = {
+  meetingId: 'e7ce1a09-0000-4000-8000-000000000020',
+  recordingId: 'a66c49b4-0000-4000-8000-000000000021',
+  chunkSizeBytes: 5242880,
+  totalChunks: 1,
+}
+
+describe('B-02 uploads: the mock answers like the server', () => {
+  const details = {
+    title: 'Upload contract check',
+    heldAt: '2026-12-01T10:00:00Z',
+    language: 'en' as const,
+    participantIds: [],
+    fileName: 'check.wav',
+    format: 'wav' as const,
+  }
+
+  beforeEach(async () => {
+    mockSettings.delayMs = 0
+    resetMockData()
+    await logout()
+    await login('pm@omis.test', 'password1')
+  })
+
+  it('starting an upload has the same fields as the real EP-17 answer', async () => {
+    const session = await createUpload({ ...details, sizeBytes: 16044, consentConfirmed: true })
+    expect(keysOf(session)).toEqual(keysOf(REAL_UPLOAD_SESSION))
+    expect(session.totalChunks).toBe(Math.ceil(16044 / session.chunkSizeBytes))
+  })
+
+  it('uses the server codes for a missing consent and a file over 500 MB', async () => {
+    await expect(
+      createUpload({ ...details, sizeBytes: 10, consentConfirmed: false }),
+    ).rejects.toMatchObject({ status: 400, code: 'CONSENT_REQUIRED' })
+    await expect(
+      createUpload({ ...details, sizeBytes: 600 * 1024 * 1024, consentConfirmed: true }),
+    ).rejects.toMatchObject({ status: 413, code: 'FILE_TOO_LARGE' })
   })
 })
