@@ -26,6 +26,7 @@ import RecordingPlayer, {
   type PlayerHandle,
 } from '../../components/RecordingPlayer/RecordingPlayer'
 import TranscriptPanel, { type Highlight } from './TranscriptPanel'
+import LoadError from '../LoadError'
 
 type RecordTab = 'summary' | 'decisions' | 'risks' | 'transcript' | 'tasks'
 const TABS: RecordTab[] = ['summary', 'decisions', 'risks', 'transcript', 'tasks']
@@ -369,11 +370,10 @@ export default function MeetingRecordPage() {
   if (meeting.error) {
     return (
       <div className={styles.page}>
-        <Notice tone="danger">
-          {meeting.error instanceof ApiRequestError
-            ? meeting.error.message
-            : 'Could not load the meeting. Try again in a moment.'}
-        </Notice>
+        <LoadError
+          error={meeting.error}
+          fallback="Could not load the meeting. Try again in a moment."
+        />
         <Link to="/meetings">Back to meetings</Link>
       </div>
     )

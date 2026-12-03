@@ -6,9 +6,12 @@ export interface CurrentUserContextValue {
   user: User | null
   /** True while a saved session is being restored after a page load. */
   checking: boolean
-  /** True when the last session ended because it expired (not a logout). */
-  sessionExpired: boolean
-  signIn: (email: string, password: string, remember: boolean) => Promise<User>
+  /**
+   * Why the last session ended when it was not a logout: it expired, or the
+   * organization was suspended. The login page explains it. Null otherwise.
+   */
+  endReason: 'expired' | 'suspended' | null
+  signIn: (email: string, password: string) => Promise<User>
   /** EP-11: save your own name, department or password and update `user`. */
   saveProfile: (changes: UpdateProfileRequest) => Promise<User>
   signOut: () => Promise<void>

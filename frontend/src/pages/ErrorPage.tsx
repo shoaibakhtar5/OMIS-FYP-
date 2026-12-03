@@ -5,12 +5,14 @@ interface ErrorPageProps {
   code: string
   title: string
   message: string
+  /** Inside the app layout: no full-screen background. */
+  inline?: boolean
 }
 
 /** Used for "not found" and "no access" screens. */
-export default function ErrorPage({ code, title, message }: ErrorPageProps) {
+export default function ErrorPage({ code, title, message, inline = false }: ErrorPageProps) {
   return (
-    <div className={styles.centered}>
+    <div className={inline ? styles.inlineError : styles.centered}>
       <div className={styles.errorBox}>
         <span className={styles.errorCode}>{code}</span>
         <h1>{title}</h1>

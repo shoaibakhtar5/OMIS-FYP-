@@ -36,3 +36,19 @@ export function malformedIdAsNotFound(error: unknown, message: string): unknown 
   }
   return error
 }
+
+/**
+ * The server refuses every request of a user whose organization the Super
+ * Admin suspended (403 ORGANIZATION_SUSPENDED, docs/ISSUES.md #23).
+ */
+export function isSuspended(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === 'ORGANIZATION_SUSPENDED'
+}
+
+/**
+ * A 403 that means "your role or account may not see this". The suspended
+ * organization case is left out: it signs the user out instead.
+ */
+export function isForbidden(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 403 && !isSuspended(error)
+}

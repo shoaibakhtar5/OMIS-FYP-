@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import { USE_MOCKS } from '../api/config'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import AppLayout from '../layouts/AppLayout'
+import IdleWarning from '../layouts/IdleWarning'
 import { homePathForRole } from '../layouts/navigation'
 import ErrorPage from '../pages/ErrorPage'
 import ForgotPasswordPage from '../pages/ForgotPasswordPage'
@@ -18,14 +19,17 @@ function SignedInLayout() {
   const { user, signOut } = useCurrentUser()
   if (!user) return null
   return (
-    <AppLayout
-      userName={user.name}
-      organizationName={user.organizationName ?? undefined}
-      role={user.role}
-      onLogout={signOut}
-      // The switcher signs in as the demo users, so it only works on the mock.
-      topBarExtra={USE_MOCKS ? <RoleSwitcher /> : undefined}
-    />
+    <>
+      <AppLayout
+        userName={user.name}
+        organizationName={user.organizationName ?? undefined}
+        role={user.role}
+        onLogout={signOut}
+        // The switcher signs in as the demo users, so it only works on the mock.
+        topBarExtra={USE_MOCKS ? <RoleSwitcher /> : undefined}
+      />
+      <IdleWarning onLogout={() => void signOut()} />
+    </>
   )
 }
 
@@ -61,7 +65,7 @@ export default function AppRoutes() {
             key={route.path}
             path={route.path}
             element={
-              <RequireRole roles={route.roles}>
+              <RequireRole roles={route.roles} otherRolesGoHome={route.otherRolesGoHome}>
                 {route.page ? (
                   <route.page />
                 ) : (

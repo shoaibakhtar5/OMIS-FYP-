@@ -11,7 +11,7 @@ import {
   type RequestOf,
   type ResponseOf,
 } from './endpoints'
-import { ApiRequestError } from './errors'
+import { ApiRequestError, isSuspended } from './errors'
 import {
   endSession,
   getAccessToken,
@@ -39,7 +39,7 @@ export interface ApiClientConfig {
 const REFRESH_MARGIN_MS = 60_000
 
 /** How often to check whether the user has gone idle. */
-const IDLE_CHECK_MS = 60_000
+const IDLE_CHECK_MS = 10_000
 
 /**
  * Creates the client every API module uses to talk to the backend.
@@ -47,6 +47,8 @@ const IDLE_CHECK_MS = 60_000
  * - The access token is sent as a bearer token.
  * - On 401 it refreshes the tokens once (one refresh at a time) and retries.
  *   If that fails the session ends with reason "expired".
+ * - When the server says the organization is suspended, the session ends
+ *   with reason "suspended" (docs/ISSUES.md #23).
  * - A timer refreshes the tokens shortly before the access token expires,
  *   but only if the user did something since the last token (NFR-SEC-14).
  * - After 30 minutes without user activity the session ends as "expired".
@@ -103,7 +105,7 @@ export function createApiClient({
       // the next request refreshes it on demand if the server still allows.
       if (getLastActivity() < tokenAt) return
       void refresh().then((ok) => {
-        if (!ok) endSession('expired')
+        if (!ok) endIfStillSignedIn()
       })
     }, delay)
   }
@@ -122,6 +124,14 @@ export function createApiClient({
     idleWatch = undefined
   })
 
+  /**
+   * Ends the session as expired, unless it already ended (for example as
+   * suspended), so the first reason is the one the user sees.
+   */
+  function endIfStillSignedIn() {
+    if (getRefreshToken()) endSession('expired')
+  }
+
   /** Swaps the refresh token for a new pair. Parallel callers share one request. */
   function refresh(): Promise<boolean> {
     const refreshToken = getRefreshToken()
@@ -136,17 +146,20 @@ export function createApiClient({
         scheduleRefresh()
         return true
       })
-      .catch(() => false)
+      .catch((error) => {
+        if (isSuspended(error)) endSession('suspended')
+        return false
+      })
       .finally(() => {
         refreshing = null
       })
     return refreshing
   }
 
-  /** Stores the tokens from login or register and starts the refresh timer. */
-  function startSession(tokens: TokenPair, remember: boolean) {
+  /** Stores the tokens from login and starts the refresh timer. */
+  function startSession(tokens: TokenPair) {
     noteActivity() // signing in counts as activity
-    setTokens(tokens, remember)
+    setTokens(tokens)
     scheduleRefresh()
   }
 
@@ -154,12 +167,14 @@ export function createApiClient({
     try {
       return await sendOnce<T>(path, options, getAccessToken())
     } catch (error) {
+      // A signed-in user whose organization was suspended is signed out.
+      if (isSuspended(error) && getRefreshToken()) endSession('suspended')
       // A 401 from /auth/* means wrong credentials, not an expired session.
       const expired =
         error instanceof ApiRequestError && error.status === 401 && !path.startsWith('/auth/')
       if (!expired) throw error
       if (await refresh()) return sendOnce<T>(path, options, getAccessToken())
-      endSession('expired')
+      endIfStillSignedIn()
       throw error
     }
   }
