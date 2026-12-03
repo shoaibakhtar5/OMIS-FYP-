@@ -1,66 +1,18 @@
 import type { Segment } from '../components/Charts/Charts'
-import type { Meeting, TaskStatus } from '../types'
-import { todayKarachi } from './tasks'
+import type { TaskStatus } from '../types'
+import { karachiToIso } from './meetings'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-/** Pakistan time is UTC+5 all year (no daylight saving). */
-const KARACHI_OFFSET_MS = 5 * 60 * 60 * 1000
-
-/** Monday of the week that holds a "YYYY-MM-DD" date. */
-export function weekStart(date: string): string {
-  const day = new Date(`${date}T00:00:00Z`)
-  const fromMonday = (day.getUTCDay() + 6) % 7
-  return new Date(day.getTime() - fromMonday * DAY_MS).toISOString().slice(0, 10)
-}
-
-const weekLabel = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-})
 
 /**
- * Meetings held or planned per week, for the last `weeks` weeks up to the
- * current one. Cancelled meetings do not count. Weeks start on Monday,
- * Pakistan time.
+ * The from/to filter (UTC) of the CEO's decisions widget for "YYYY-MM-DD"
+ * dates in Pakistan time: from the start of the first day to the start of
+ * the day after the last. An empty date leaves that end open.
  */
-export function meetingsPerWeek(
-  meetings: Pick<Meeting, 'scheduledStart' | 'status'>[],
-  weeks = 8,
-  today = todayKarachi(),
-): { weekStart: string; label: string; count: number }[] {
-  const current = Date.parse(`${weekStart(today)}T00:00:00Z`)
-  const starts = Array.from({ length: weeks }, (_, i) =>
-    new Date(current - (weeks - 1 - i) * 7 * DAY_MS).toISOString().slice(0, 10),
-  )
-  const counts = new Map(starts.map((s) => [s, 0]))
-  for (const m of meetings) {
-    if (m.status === 'CANCELLED') continue
-    const key = weekStart(todayKarachi(new Date(m.scheduledStart)))
-    if (counts.has(key)) counts.set(key, counts.get(key)! + 1)
-  }
-  return starts.map((s) => ({
-    weekStart: s,
-    label: weekLabel.format(new Date(`${s}T00:00:00Z`)),
-    count: counts.get(s)!,
-  }))
-}
-
-/**
- * The from/to filter (UTC) for the weeks that meetingsPerWeek counts: from
- * Monday 00:00 of the first week to Monday 00:00 after the current week,
- * Pakistan time. The dashboard asks the server only for these meetings.
- */
-export function meetingsPerWeekRange(
-  weeks = 8,
-  today = todayKarachi(),
-): { from: string; to: string } {
-  const current = Date.parse(`${weekStart(today)}T00:00:00Z`)
-  const toKarachiMidnight = (utcMidnight: number) =>
-    new Date(utcMidnight - KARACHI_OFFSET_MS).toISOString()
+export function decisionRange(from: string, to: string): { from?: string; to?: string } {
   return {
-    from: toKarachiMidnight(current - (weeks - 1) * 7 * DAY_MS),
-    to: toKarachiMidnight(current + 7 * DAY_MS),
+    from: from ? karachiToIso(from, '00:00') : undefined,
+    to: to ? new Date(Date.parse(karachiToIso(to, '00:00')) + DAY_MS).toISOString() : undefined,
   }
 }
 

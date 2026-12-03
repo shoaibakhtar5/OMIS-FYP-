@@ -22,6 +22,16 @@ class UserStatus(StrEnum):
     DEACTIVATED = "DEACTIVATED"
 
 
+class OrganizationStatus(StrEnum):
+    """An organization's place on the platform (docs/ISSUES.md #23). A request is
+    PENDING until the platform Super Admin approves (ACTIVE) or rejects it."""
+
+    PENDING = "PENDING"
+    ACTIVE = "ACTIVE"
+    SUSPENDED = "SUSPENDED"
+    REJECTED = "REJECTED"
+
+
 class TokenPurpose(StrEnum):
     """Purpose of a persisted hashed token in auth_tokens (SDS Table 46)."""
 
@@ -47,6 +57,13 @@ class AuditAction(StrEnum):
     USER_UPDATED = "user_updated"
     PASSWORD_LINK_ISSUED = "password_link_issued"
     SETTINGS_CHANGED = "settings_changed"
+    # Platform model (docs/ISSUES.md #23)
+    ORGANIZATION_REQUESTED = "organization_requested"
+    ORGANIZATION_APPROVED = "organization_approved"
+    ORGANIZATION_REJECTED = "organization_rejected"
+    ORGANIZATION_SUSPENDED = "organization_suspended"
+    ORGANIZATION_REACTIVATED = "organization_reactivated"
+    RECORDING_UPLOADED = "recording_uploaded"
 
 
 class MeetingLanguage(StrEnum):

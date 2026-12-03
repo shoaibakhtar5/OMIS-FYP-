@@ -78,11 +78,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Conflict**: `CLAUDE.md` and `README.md` say branches are `feature/<name>`. The agreed agent working rule is `feature/<work-package>-<short-name>` (for example `feature/b01-auth-foundation`). The current branch satisfies both.
 - **Action**: Update `CLAUDE.md` / `README.md` if the work-package prefix becomes the team rule.
 
-## 17. Dashboard widgets "load independently" (SDS 3.6.2 SC-03) vs one EP-35 payload — Open
+## 17. Dashboard widgets "load independently" (SDS 3.6.2 SC-03) vs one EP-35 payload — Proposed
 
-- **Conflict**: Table 52 says the dashboard widgets load independently, each with its own error state. Appendix F has one endpoint, EP-35 `GET /dashboard`, that returns every widget in one payload. One failed call therefore blanks the whole page.
-- **Current decision (Member A)**: Keep the single EP-35 call, because the contract wins. Each widget still has its own empty state.
-- **Action**: Either accept this and note it in Table 52, or split EP-35 into per-widget endpoints.
+- **Conflict**: Table 52 and FR-DB-07 say the dashboard widgets load independently, and a failing widget shows an error and a retry control without stopping the others. Appendix F has one endpoint, EP-35 `GET /dashboard`, that returns every widget in one payload, so one failed call blanked the whole page.
+- **Proposal (Member A, `feature/dashboards-spec`)**: keep EP-35, and add an optional `widget` query parameter. `GET /dashboard?widget=openRisks` returns `{ kind, openRisks }` only; a widget of another role gives 400 `UNKNOWN_WIDGET`. The frontend asks once per widget, so each widget has its own loading, empty and error-with-Retry state. Without `widget` the endpoint still returns every widget of the role. Also `from`/`to` for the CEO decisions date filter, and `overdueTasks` (the list) replaces `overdueCount` for the PM and Employee ("overdue tasks" in Table 17).
+- **Action for Member B**: agree the parameters in `openapi.yaml`, then build each widget as its own query, so one failing query only fails its widget.
 
 ## 18. Organization name in the header (UI-01) — Resolved
 
@@ -118,7 +118,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Current handling**: `MeetingRepository.delete` first clears only `notifications.meeting_id` for that meeting, then deletes the meeting (EP-16, UC-12). Covered by `tests/api/test_meetings_endpoints.py`.
 - **Action**: In a later migration, change the constraint to `ON DELETE SET NULL (meeting_id)` (PostgreSQL 15 or later) so the database handles it without the extra step.
 
-## 23. Platform model: the Super Admin owns OMIS, organizations join by request — Proposed
+## 23. Platform model: the Super Admin owns OMIS, organizations join by request — Agreed, backend built
 
 - **Conflict**: SRS v1.1 treats the Super Admin as the administrator of one organization: EP-01 / UC-01 (FR-UM-01) registers an organization and makes its first user the Super Admin, who then manages users (EP-07 to EP-09), the settings (EP-12) and the audit log (EP-13), and has a system-status dashboard (Table 17). The product owner decided instead that the Super Admin is the owner of the OMIS platform: organizations ask to join, the Super Admin approves them, and each organization manages its own accounts.
 - **Decision (product owner, 2 December 2026)**:
@@ -132,6 +132,13 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Frontend**: built against the mock on `feature/platform-owner-and-uploads` (request page, Organizations and platform Audit log screens, new menus and route guards, standalone upload page).
 - **Action for Member B**: agree the contract, then build it (organization status and request columns, the platform endpoints, the role changes on EP-07 to EP-13 and EP-35, the suspension check on login, refresh and every request, `POST /uploads`, a seed or command for the platform Super Admin).
 - **Action for SDS/SRS**: update UC-01, FR-UM-01, Table 15 (roles), Table 17 (no Super Admin dashboard), SC-02, SC-06, SC-11 and SC-12, UC-10 and Appendix F (EP-01, EP-17, EP-43 to EP-48).
+- **Backend (Member B, 2 December 2026)**: contract agreed and built on `feature/b-platform-model`; `POST /auth/register-organization` and `SuperAdminDashboard` are removed from the contract.
+  - Migration `0003_platform_model`: the organization request columns; existing organizations become ACTIVE with their earliest user as contact, and their Super Admin accounts become CEO accounts. `users.organization_id` is null for the Super Admin only (database check). `auth_tokens.organization_id` may be null for the Super Admin's own tokens. `audit_events.organization_id` stays NOT NULL (item 2, Member A's plan of 2 December): platform events use the organization they concern, and the Super Admin's own sign-in, sign-out and password events go to the application log.
+  - The audit actor key is now `actor_id -> users.id` instead of the pair (actor, organization): the Super Admin acts on organizations they do not belong to, and platform events belong to the organization they concern.
+  - Agreed with Member A's plan of 2 December: EP-01 is rate-limited like login (429); suspending revokes the organization's refresh tokens (EP-46), and a refresh during suspension answers 403 `ORGANIZATION_SUSPENDED`; the role SUPER_ADMIN on EP-07/EP-08 answers 400 `INVALID_ROLE`; lists default to 20 per page (openapi `PageSize`).
+  - The platform Super Admin is created once with `python -m app.cli create-super-admin --email ...` (backend/README.md).
+  - `ProfileResponse.organizationName` is nullable in the contract, null for the Super Admin, as the frontend mock already returns.
+  - EP-35 (dashboard) is not built yet; it will refuse the Super Admin when it is (plan Step 5).
 
 ## 24. Recording notice text for every participant (BR-05) — Proposed
 

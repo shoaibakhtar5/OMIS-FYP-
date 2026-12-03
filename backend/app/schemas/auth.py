@@ -24,7 +24,8 @@ class UserResponse(CamelModel):
     """
 
     id: uuid.UUID
-    org_id: uuid.UUID  # serialises as "orgId" via camelCase alias
+    # "orgId"; null only for the platform Super Admin (docs/ISSUES.md #23)
+    org_id: uuid.UUID | None
     name: str
     email: str
     role: UserRole
@@ -40,7 +41,7 @@ class ProfileResponse(UserResponse):
     settings (EP-12), so the name comes with the profile (docs/ISSUES.md item 18).
     """
 
-    organization_name: str
+    organization_name: str | None  # null for the platform Super Admin
 
 
 class OrganizationSummary(CamelModel):
@@ -48,31 +49,6 @@ class OrganizationSummary(CamelModel):
 
     id: uuid.UUID
     name: str
-
-
-# ---- EP-01: Register organization (UC-01, FR-UM-01) ---------------------
-
-
-class RegisterOrganizationRequest(CamelModel):
-    """Create a new tenant org and its first Super Admin."""
-
-    organization_name: str = Field(min_length=1, max_length=150)
-    name: str = Field(min_length=1, max_length=120)
-    email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-
-    @field_validator("organization_name", "name")
-    @classmethod
-    def _strip(cls, v: str) -> str:
-        c = v.strip()
-        if not c:
-            raise ValueError("Must not be blank.")
-        return c
-
-    @field_validator("password")
-    @classmethod
-    def _pwd(cls, v: str) -> str:
-        return _check_password_policy(v)
 
 
 # ---- EP-02: Login (UC-02, FR-UM-02) ------------------------------------

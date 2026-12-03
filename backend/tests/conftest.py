@@ -17,8 +17,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.database import Base, get_db
-from app.core.enums import UserRole, UserStatus
-from app.core.security import create_access_token, generate_opaque_token, hash_password
+from app.core.enums import OrganizationStatus, TokenPurpose, UserRole, UserStatus
+from app.core.security import (
+    create_access_token,
+    generate_opaque_token,
+    hash_password,
+    hash_token,
+)
 from app.main import app
 from app.models.tenant import AuthToken, Organization, User
 
@@ -170,8 +175,16 @@ def client(db: Session, settings: Settings) -> TestClient:
 
 
 def _create_org_and_admin(db: Session, settings: Settings) -> tuple[Organization, User, str, str]:
-    """Create a test organization with a Super Admin and return tokens."""
-    org = Organization(id=uuid.uuid4(), name="Test Corp")
+    """Create an ACTIVE test organization with its CEO, who manages it (docs/ISSUES.md
+    #23), and return (org, ceo, access_token, raw_refresh_token)."""
+    email = f"admin-{uuid.uuid4().hex[:6]}@testcorp.com"
+    org = Organization(
+        id=uuid.uuid4(),
+        name="Test Corp",
+        status=OrganizationStatus.ACTIVE,
+        contact_name="Test Admin",
+        contact_email=email,
+    )
     db.add(org)
     db.flush()
 
@@ -179,8 +192,8 @@ def _create_org_and_admin(db: Session, settings: Settings) -> tuple[Organization
         id=uuid.uuid4(),
         organization_id=org.id,
         name="Test Admin",
-        email=f"admin-{uuid.uuid4().hex[:6]}@testcorp.com",
-        role=UserRole.SUPER_ADMIN,
+        email=email,
+        role=UserRole.CEO,
         status=UserStatus.ACTIVE,
         password_hash=hash_password("Admin123!"),
     )
@@ -215,6 +228,53 @@ def _create_org_and_admin(db: Session, settings: Settings) -> tuple[Organization
     db.add(token_row)
     db.flush()
     return org, admin, access_token, raw_refresh
+
+
+def _create_platform_admin(
+    db: Session, settings: Settings, *, password: str = "Admin123!"
+) -> tuple[User, str]:
+    """The platform Super Admin: no organization (docs/ISSUES.md #23)."""
+    from datetime import UTC, datetime, timedelta
+
+    admin = User(
+        id=uuid.uuid4(),
+        organization_id=None,
+        name="Platform Admin",
+        email=f"platform-{uuid.uuid4().hex[:6]}@omis-platform.org",
+        role=UserRole.SUPER_ADMIN,
+        status=UserStatus.ACTIVE,
+        password_hash=hash_password(password),
+    )
+    db.add(admin)
+    db.flush()
+    session_id = uuid.uuid4()
+    token = create_access_token(
+        user_id=admin.id,
+        organization_id=None,
+        role=admin.role,
+        session_id=session_id,
+        settings=settings,
+    )
+    db.add(
+        AuthToken(
+            id=uuid.uuid4(),
+            organization_id=None,
+            user_id=admin.id,
+            purpose=TokenPurpose.REFRESH,
+            token_hash=hash_token(generate_opaque_token()),
+            expires_at=datetime.now(UTC) + timedelta(days=7),
+            session_id=session_id,
+            last_used_at=datetime.now(UTC),
+        )
+    )
+    db.flush()
+    return admin, token
+
+
+@pytest.fixture()
+def platform_admin(db: Session, settings: Settings) -> tuple[User, str]:
+    """Fixture: (platform Super Admin, access_token)."""
+    return _create_platform_admin(db, settings)
 
 
 def _create_user(

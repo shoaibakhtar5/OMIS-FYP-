@@ -29,6 +29,8 @@ export interface AppRoute {
   description: string
   /** Roles allowed to open the page, from the access table (access.ts). */
   roles: Role[]
+  /** Send other roles to their home page instead of "No access". */
+  otherRolesGoHome?: boolean
   /** Work package that builds the real screen. */
   workPackage: string
 }
@@ -44,6 +46,8 @@ const SCREENS: Omit<AppRoute, 'roles'>[] = [
     title: 'Dashboard',
     description:
       'Role-based overview (SRS Table 17): meetings, reviews, tasks and, for HR, aggregate participation.',
+    // The platform Super Admin has no dashboard: they land on Organizations.
+    otherRolesGoHome: true,
     workPackage: 'A-04',
   },
   {

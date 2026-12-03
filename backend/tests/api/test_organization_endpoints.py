@@ -1,12 +1,15 @@
-"""API tests for organization settings and audit event endpoints EP-12 and EP-13."""
+"""API tests for organization settings and audit event endpoints EP-12 and EP-13.
+
+The CEO only (docs/ISSUES.md #23); `org_and_admin` is the organization's CEO.
+"""
 
 import pytest
 
 from app.core.enums import UserRole
-from tests.conftest import _create_org_and_admin, _create_user
+from tests.conftest import _create_org_and_admin, _create_platform_admin, _create_user
 
-NON_SUPER_ADMIN_ROLES = [
-    UserRole.CEO,
+NOT_CEO_ROLES = [
+    UserRole.SUPER_ADMIN,  # the platform Super Admin
     UserRole.PROJECT_MANAGER,
     UserRole.EMPLOYEE,
     UserRole.HR_MANAGER,
@@ -19,7 +22,7 @@ NON_SUPER_ADMIN_ROLES = [
 # ---------------------------------------------------------------------------
 
 
-def test_get_settings_super_admin_200(client, org_and_admin):
+def test_get_settings_ceo_200(client, org_and_admin):
     org, _admin, access_token, _rt = org_and_admin
     resp = client.get(
         "/api/v1/organization/settings",
@@ -34,10 +37,13 @@ def test_get_settings_super_admin_200(client, org_and_admin):
     assert "consentText" in data
 
 
-@pytest.mark.parametrize("role", NON_SUPER_ADMIN_ROLES)
-def test_get_settings_non_super_admin_403(client, db, settings, role):
+@pytest.mark.parametrize("role", NOT_CEO_ROLES)
+def test_get_settings_not_ceo_403(client, db, settings, role):
     org, _admin, _at, _rt = _create_org_and_admin(db, settings)
-    _user, token = _create_user(db, settings, org.id, role)
+    if role == UserRole.SUPER_ADMIN:
+        _user, token = _create_platform_admin(db, settings)
+    else:
+        _user, token = _create_user(db, settings, org.id, role)
     resp = client.get(
         "/api/v1/organization/settings",
         headers={"Authorization": f"Bearer {token}"},
@@ -45,7 +51,7 @@ def test_get_settings_non_super_admin_403(client, db, settings, role):
     assert resp.status_code == 403
 
 
-def test_update_settings_super_admin_200(client, org_and_admin):
+def test_update_settings_ceo_200(client, org_and_admin):
     _org, _admin, access_token, _rt = org_and_admin
     payload = {
         "organizationName": "Updated Corp",
@@ -84,10 +90,13 @@ def test_update_settings_invalid_timezone_422(client, org_and_admin):
     assert resp.status_code == 422
 
 
-@pytest.mark.parametrize("role", NON_SUPER_ADMIN_ROLES)
-def test_update_settings_non_super_admin_403(client, db, settings, role):
+@pytest.mark.parametrize("role", NOT_CEO_ROLES)
+def test_update_settings_not_ceo_403(client, db, settings, role):
     org, _admin, _at, _rt = _create_org_and_admin(db, settings)
-    _user, token = _create_user(db, settings, org.id, role)
+    if role == UserRole.SUPER_ADMIN:
+        _user, token = _create_platform_admin(db, settings)
+    else:
+        _user, token = _create_user(db, settings, org.id, role)
     resp = client.put(
         "/api/v1/organization/settings",
         json={
@@ -107,7 +116,7 @@ def test_update_settings_non_super_admin_403(client, db, settings, role):
 # ---------------------------------------------------------------------------
 
 
-def test_list_audit_events_super_admin_200(client, org_and_admin):
+def test_list_audit_events_ceo_200(client, org_and_admin):
     _org, _admin, access_token, _rt = org_and_admin
     # Trigger an audited action
     client.put(
@@ -145,10 +154,13 @@ def test_list_audit_events_paginated(client, org_and_admin):
     assert data["pageSize"] == 5
 
 
-@pytest.mark.parametrize("role", NON_SUPER_ADMIN_ROLES)
-def test_list_audit_events_non_super_admin_403(client, db, settings, role):
+@pytest.mark.parametrize("role", NOT_CEO_ROLES)
+def test_list_audit_events_not_ceo_403(client, db, settings, role):
     org, _admin, _at, _rt = _create_org_and_admin(db, settings)
-    _user, token = _create_user(db, settings, org.id, role)
+    if role == UserRole.SUPER_ADMIN:
+        _user, token = _create_platform_admin(db, settings)
+    else:
+        _user, token = _create_user(db, settings, org.id, role)
     resp = client.get(
         "/api/v1/audit-events",
         headers={"Authorization": f"Bearer {token}"},

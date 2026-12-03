@@ -6,24 +6,22 @@ import { dueState, formatDue, taskBadge } from '../../lib/tasks'
 import type { MeetingSummary, TaskSummary } from '../../types'
 import styles from './dashboard.module.css'
 
-interface StatCardProps {
-  label: string
-  value: number | string
-  note?: string
+interface CountProps {
+  value: number
+  note: string
   /** Red number when something needs attention. */
   alert?: boolean
 }
 
-/** One headline number, like "Overdue 4". */
-export function StatCard({ label, value, note, alert = false }: StatCardProps) {
+/** One headline number inside a widget, like "4 tasks wait for review". */
+export function Count({ value, note, alert = false }: CountProps) {
   return (
-    <div className={styles.stat} role="group" aria-label={label}>
-      <span className={styles.statLabel}>{label}</span>
+    <p className={styles.count}>
       <span className={alert ? `${styles.statValue} ${styles.alert}` : styles.statValue}>
         {value}
       </span>
-      {note && <span className={styles.statNote}>{note}</span>}
-    </div>
+      <span className={styles.muted}>{note}</span>
+    </p>
   )
 }
 
@@ -55,9 +53,11 @@ function statusOf(m: MeetingSummary) {
     : meetingBadge(m.status)
 }
 
-/** Meetings with date and status; the title opens the meeting record. */
-export function MeetingRows({ meetings, empty }: { meetings: MeetingSummary[]; empty: string }) {
-  if (meetings.length === 0) return <p className={styles.muted}>{empty}</p>
+/**
+ * Meetings with date and status; the title opens the meeting record
+ * (FR-DB-06). A live meeting gets a Join link.
+ */
+export function MeetingRows({ meetings }: { meetings: MeetingSummary[] }) {
   return (
     <ul className={styles.rows}>
       {meetings.map((m) => {
@@ -70,6 +70,11 @@ export function MeetingRows({ meetings, empty }: { meetings: MeetingSummary[]; e
               </Link>
               <span className={styles.muted}>{formatMeetingDate(m.scheduledStart)}</span>
             </div>
+            {m.status === 'IN_PROGRESS' && (
+              <Link to={`/meetings/${m.id}/join`} aria-label={`Join ${m.title}`}>
+                Join
+              </Link>
+            )}
             <Badge tone={status.tone}>{status.label}</Badge>
           </li>
         )
@@ -78,14 +83,8 @@ export function MeetingRows({ meetings, empty }: { meetings: MeetingSummary[]; e
   )
 }
 
-interface TaskRowsProps {
-  tasks: (TaskSummary & { owner?: { name: string } })[]
-  empty: string
-}
-
-/** Tasks with due date; overdue dates are red. */
-export function TaskRows({ tasks, empty }: TaskRowsProps) {
-  if (tasks.length === 0) return <p className={styles.muted}>{empty}</p>
+/** Tasks with due date; overdue dates are red. Each opens its meeting's tasks. */
+export function TaskRows({ tasks }: { tasks: (TaskSummary & { owner?: { name: string } })[] }) {
   return (
     <ul className={styles.rows}>
       {tasks.map((t) => {

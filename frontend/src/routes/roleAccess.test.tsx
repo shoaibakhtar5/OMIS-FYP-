@@ -131,7 +131,9 @@ describe('route guard for every screen and every role', () => {
   it.each(CASES)('$path as $role: allowed=$allowed', ({ path, role, allowed }) => {
     renderApp(urlOf(path), MOCK_USERS[role])
     const blocked = screen.queryByRole('heading', { level: 1, name: 'No access' })
-    if (allowed) expect(blocked).toBeNull()
+    const goesHome = APP_ROUTES.find((r) => r.path === path)?.otherRolesGoHome
+    // A page that sends other roles home (the dashboard) never shows "No access".
+    if (allowed || goesHome) expect(blocked).toBeNull()
     else expect(blocked).toBeInTheDocument()
   })
 
