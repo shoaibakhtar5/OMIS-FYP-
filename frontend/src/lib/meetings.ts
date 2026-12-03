@@ -174,3 +174,12 @@ export function cancelRule(
   }
   return { allowed: true }
 }
+
+/** Shown when the organization has not written its own recording notice. */
+export const DEFAULT_RECORDING_NOTICE =
+  'Your audio is recorded on a track of its own and transcribed after the meeting. Video is not recorded.'
+
+/** The recording notice from the organization settings (BR-05, UC-06). */
+export function recordingNoticeText(user: { consentText?: string | null } | null): string {
+  return user?.consentText?.trim() || DEFAULT_RECORDING_NOTICE
+}

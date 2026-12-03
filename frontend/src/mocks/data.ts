@@ -821,5 +821,5 @@ export const MOCK_SETTINGS: OrgSettings = {
   defaultLanguage: 'mixed',
   timeZone: 'Asia/Karachi',
   consentText:
-    'This meeting will be recorded and transcribed. By continuing you agree to be recorded.',
+    'Your audio is recorded and transcribed after the meeting. By continuing you agree to be recorded.',
 }

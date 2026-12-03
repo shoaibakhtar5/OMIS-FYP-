@@ -17,16 +17,17 @@ import ReviewQueuePage from '../pages/tasks/ReviewQueuePage'
 import OrgSettingsPage from '../pages/admin/OrgSettingsPage'
 import UsersPage from '../pages/admin/UsersPage'
 import ProfilePage from '../pages/profile/ProfilePage'
-import { MANAGER_ROLES, MEETING_ROLES, ROLES, USER_MANAGER_ROLES, type Role } from '../types'
+import type { Role } from '../types'
+import { ROUTE_ACCESS, type AppPath } from './access'
 
 export interface AppRoute {
-  path: string
+  path: AppPath
   /** The finished screen. Routes without one show a placeholder page. */
   page?: ComponentType
   title: string
   /** What the screen will do. Shown on the placeholder page for now. */
   description: string
-  /** Roles allowed to open the page. */
+  /** Roles allowed to open the page, from the access table (access.ts). */
   roles: Role[]
   /** Send other roles to their home page instead of "No access". */
   otherRolesGoHome?: boolean
@@ -38,14 +39,13 @@ export interface AppRoute {
   Every signed-in screen from the wireframes, with who may open it.
   Each one renders a placeholder page until its work package builds it.
 */
-export const APP_ROUTES: AppRoute[] = [
+const SCREENS: Omit<AppRoute, 'roles'>[] = [
   {
     path: '/dashboard',
     page: DashboardPage,
     title: 'Dashboard',
     description:
       'Role-based overview (SRS Table 17): meetings, reviews, tasks and, for HR, aggregate participation.',
-    roles: MEETING_ROLES,
     // The platform Super Admin has no dashboard: they land on Organizations.
     otherRolesGoHome: true,
     workPackage: 'A-04',
@@ -55,7 +55,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: MeetingsPage,
     title: 'Meetings',
     description: 'List of scheduled, live and processed meetings with their status.',
-    roles: MEETING_ROLES,
     workPackage: 'A-03',
   },
   {
@@ -63,7 +62,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: ScheduleMeetingPage,
     title: 'Schedule meeting',
     description: 'Form to schedule a live meeting and invite participants.',
-    roles: MANAGER_ROLES,
     workPackage: 'A-03',
   },
   {
@@ -72,7 +70,6 @@ export const APP_ROUTES: AppRoute[] = [
     title: 'Upload recording',
     description:
       'Upload the recording of a meeting held outside OMIS; the app creates its record and analyses it (UC-10).',
-    roles: MANAGER_ROLES,
     workPackage: 'A-03',
   },
   {
@@ -80,7 +77,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: ScheduleMeetingPage,
     title: 'Edit meeting',
     description: 'Change the details of a meeting you organize (UC-08).',
-    roles: MANAGER_ROLES,
     workPackage: 'A-03',
   },
   {
@@ -88,7 +84,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: MeetingRecordPage,
     title: 'Meeting record',
     description: 'Transcript, summary, decisions, risks and action items of one meeting.',
-    roles: MEETING_ROLES,
     workPackage: 'A-04',
   },
   {
@@ -96,7 +91,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: SpeakerMappingPage,
     title: 'Speaker mapping',
     description: 'Match anonymous speaker labels to real users. Uploaded recordings only.',
-    roles: MANAGER_ROLES,
     workPackage: 'A-04',
   },
   {
@@ -104,7 +98,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: DeviceCheckPage,
     title: 'Device check',
     description: 'Check microphone and speakers before joining a live meeting.',
-    roles: MEETING_ROLES,
     workPackage: 'A-03',
   },
   {
@@ -112,7 +105,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: LiveRoomPage,
     title: 'Live meeting',
     description: 'Participant list, mute state, active speaker and recording indicator.',
-    roles: MEETING_ROLES,
     workPackage: 'A-05',
   },
   {
@@ -121,7 +113,6 @@ export const APP_ROUTES: AppRoute[] = [
     title: 'Review queue',
     description:
       'Approve, edit, reassign or reject suggested tasks of the meetings you may review.',
-    roles: MANAGER_ROLES,
     workPackage: 'A-04',
   },
   {
@@ -129,7 +120,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: MyTasksPage,
     title: 'My tasks',
     description: 'Tasks assigned to you, with status updates.',
-    roles: MEETING_ROLES,
     workPackage: 'A-04',
   },
   {
@@ -138,7 +128,6 @@ export const APP_ROUTES: AppRoute[] = [
     title: 'Search',
     description:
       'Keyword search over meetings, decisions, risks, tasks and transcripts (Extended).',
-    roles: MEETING_ROLES,
     workPackage: 'A-06',
   },
   {
@@ -146,7 +135,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: NotificationsPage,
     title: 'Notifications',
     description: 'Assigned tasks, meeting changes and pending reviews (Extended).',
-    roles: MEETING_ROLES,
     workPackage: 'A-06',
   },
   {
@@ -155,7 +143,6 @@ export const APP_ROUTES: AppRoute[] = [
     title: 'Users',
     description:
       "The organization's accounts: the CEO and the HR Manager invite users, change roles and deactivate accounts.",
-    roles: USER_MANAGER_ROLES,
     workPackage: 'A-02',
   },
   {
@@ -163,7 +150,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: OrgSettingsPage,
     title: 'Organization settings',
     description: 'Retention, consent text, default language and the audit log.',
-    roles: ['CEO'],
     workPackage: 'A-02',
   },
   {
@@ -171,7 +157,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: AuditLogPage,
     title: 'Audit log',
     description: 'Record of sign-ins, role changes and other system actions.',
-    roles: ['CEO'],
     workPackage: 'A-02',
   },
   {
@@ -179,7 +164,6 @@ export const APP_ROUTES: AppRoute[] = [
     page: ProfilePage,
     title: 'Profile',
     description: 'Your name, department and password.',
-    roles: [...ROLES],
     workPackage: 'A-02',
   },
   {
@@ -188,7 +172,6 @@ export const APP_ROUTES: AppRoute[] = [
     title: 'Organizations',
     description:
       'Platform Super Admin: approve or reject access requests, suspend or reactivate organizations, first account links.',
-    roles: ['SUPER_ADMIN'],
     workPackage: 'A-02',
   },
   {
@@ -196,7 +179,11 @@ export const APP_ROUTES: AppRoute[] = [
     page: PlatformAuditLogPage,
     title: 'Platform audit log',
     description: 'Platform Super Admin: what happened across all organizations.',
-    roles: ['SUPER_ADMIN'],
     workPackage: 'A-02',
   },
 ]
+
+export const APP_ROUTES: AppRoute[] = SCREENS.map((screen) => ({
+  ...screen,
+  roles: ROUTE_ACCESS[screen.path],
+}))

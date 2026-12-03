@@ -15,7 +15,7 @@ import Textarea from '../../components/Textarea/Textarea'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { Icon } from '../../layouts/icons'
-import { karachiToIso } from '../../lib/meetings'
+import { karachiToIso, recordingNoticeText } from '../../lib/meetings'
 import {
   checkDuration,
   checkRecordingFile,
@@ -63,6 +63,7 @@ interface UploadFormProps {
  * when the upload completes.
  */
 function UploadForm({ organizerId, directory, onUploaded }: UploadFormProps) {
+  const { user } = useCurrentUser()
   const [details, setDetails] = useState<UploadDetailsForm>({
     title: '',
     date: todayKarachi(),
@@ -285,7 +286,8 @@ function UploadForm({ organizerId, directory, onUploaded }: UploadFormProps) {
             aria-describedby="consent-hint"
           />
           <p id="consent-hint" className={styles.consentHint}>
-            Required. Your confirmation is stored with the recording.
+            Required. Your organization's notice: “{recordingNoticeText(user)}” Your confirmation is
+            stored with the recording.
           </p>
         </div>
         {consentError && (

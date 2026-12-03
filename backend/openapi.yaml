@@ -2299,8 +2299,9 @@ components:
     Profile:
       description: >-
         The signed-in user (EP-11), with the organization name shown in the
-        header of every screen (UI-01). Other users cannot read the
-        organization settings, so the name comes with the profile.
+        header of every screen (UI-01) and the organization's recording notice
+        (BR-05). Other users cannot read the organization settings, so both
+        come with the profile.
       allOf:
       - $ref: '#/components/schemas/User'
       - type: object
@@ -2311,6 +2312,13 @@ components:
             type: string
             nullable: true
             description: Null for the platform Super Admin, who belongs to no organization.
+          consentText:
+            type: string
+            nullable: true
+            description: >-
+              The recording notice from the organization settings (OrgSettings.consentText),
+              shown before joining a meeting and when uploading (BR-05, docs/ISSUES.md #25).
+              Null for the platform Super Admin.
     DirectoryEntry:
       type: object
       required:

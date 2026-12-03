@@ -5,55 +5,58 @@ import { mockSettings, resetMockData } from '../mocks/handlers'
 import { MOCK_USERS } from '../mocks/users'
 import { renderApp } from '../test/renderApp'
 import { ROLES, type Role } from '../types'
+import { allowedRoutes } from './access'
 import { APP_ROUTES } from './routeTable'
 
 /*
-  Role guards for all six roles, checked against the SRS permission matrix
-  (Table 15) written out here by hand, so a wrong entry in routeTable.ts is
-  caught instead of copied. The server enforces the same rules (RBAC); these
-  tests make sure the screens never offer what a role may not do.
+  Role guards for all six roles and every route. The expected access is
+  written by hand as role -> allowed routes (SRS Table 15 with the platform
+  model, docs/ISSUES.md #23), so a wrong entry in routes/access.ts is caught
+  instead of copied. The server enforces the same rules (RBAC); these tests
+  make sure the screens never offer what a role may not do.
 */
-
-const ALL: Role[] = [...ROLES]
-const MEETING_ROLES: Role[] = [
-  'CEO',
-  'PROJECT_MANAGER',
-  'EMPLOYEE',
-  'HR_MANAGER',
-  'MARKETING_MANAGER',
+const MEETINGS_FOR_EVERYONE = [
+  '/dashboard',
+  '/meetings',
+  '/meetings/:meetingId',
+  '/meetings/:meetingId/join',
+  '/meetings/:meetingId/live',
+  '/tasks/mine',
+  '/search',
+  '/notifications',
+  '/profile',
 ]
-const MANAGERS: Role[] = ['CEO', 'PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']
+/** Schedule, edit, upload, map speakers and review: the manager roles (BR-15). */
+const ORGANIZER_ROUTES = [
+  '/meetings/new',
+  '/uploads/new',
+  '/meetings/:meetingId/edit',
+  '/meetings/:meetingId/speakers',
+  '/tasks/review',
+]
 
-const SUPER_ADMIN: Role[] = ['SUPER_ADMIN']
-/** Inside an organization: the CEO and HR Manager manage accounts, the CEO the settings. */
-const USER_MANAGERS: Role[] = ['CEO', 'HR_MANAGER']
-const CEO: Role[] = ['CEO']
+const EXPECTED_ROUTES: Record<Role, string[]> = {
+  // Platform owner: no dashboard, meetings, transcripts, tasks, search or uploads.
+  SUPER_ADMIN: ['/platform/organizations', '/platform/audit-log', '/profile'],
+  // Everything in the organization.
+  CEO: [
+    ...MEETINGS_FOR_EVERYONE,
+    ...ORGANIZER_ROUTES,
+    '/admin/users',
+    '/admin/settings',
+    '/admin/audit-log',
+  ],
+  PROJECT_MANAGER: [...MEETINGS_FOR_EVERYONE, ...ORGANIZER_ROUTES],
+  MARKETING_MANAGER: [...MEETINGS_FOR_EVERYONE, ...ORGANIZER_ROUTES],
+  // A manager role plus user management; meeting content per meeting (server).
+  HR_MANAGER: [...MEETINGS_FOR_EVERYONE, ...ORGANIZER_ROUTES, '/admin/users'],
+  EMPLOYEE: MEETINGS_FOR_EVERYONE,
+}
 
-/*
-  Platform model (team decision, 2 December 2026; docs/ISSUES.md): the Super
-  Admin runs the OMIS platform and belongs to no organization, so they see
-  only the platform screens and their profile.
-*/
-const EXPECTED_ACCESS: Record<string, Role[]> = {
-  '/dashboard': MEETING_ROLES,
-  '/meetings': MEETING_ROLES,
-  '/meetings/new': MANAGERS,
-  '/uploads/new': MANAGERS,
-  '/meetings/:meetingId/edit': MANAGERS,
-  '/meetings/:meetingId': MEETING_ROLES,
-  '/meetings/:meetingId/speakers': MANAGERS,
-  '/meetings/:meetingId/join': MEETING_ROLES,
-  '/meetings/:meetingId/live': MEETING_ROLES,
-  '/tasks/review': MANAGERS,
-  '/tasks/mine': MEETING_ROLES,
-  '/search': MEETING_ROLES,
-  '/notifications': MEETING_ROLES,
-  '/admin/users': USER_MANAGERS,
-  '/admin/settings': CEO,
-  '/admin/audit-log': CEO,
-  '/profile': ALL,
-  '/platform/organizations': SUPER_ADMIN,
-  '/platform/audit-log': SUPER_ADMIN,
+/** The same table turned around: route -> roles. */
+const EXPECTED_ACCESS: Record<string, Role[]> = {}
+for (const role of ROLES) {
+  for (const path of EXPECTED_ROUTES[role]) (EXPECTED_ACCESS[path] ??= []).push(role)
 }
 
 /** Screens that show meeting content; never open to the Super Admin (BR-07). */
@@ -83,6 +86,10 @@ beforeEach(() => {
 })
 
 describe('route table matches the SRS permission matrix', () => {
+  it.each([...ROLES])('%s may open exactly its routes', (role) => {
+    expect([...allowedRoutes(role)].sort()).toEqual([...EXPECTED_ROUTES[role]].sort())
+  })
+
   it('lists every screen exactly once', () => {
     const paths = APP_ROUTES.map((route) => route.path)
     expect(new Set(paths).size).toBe(paths.length)
@@ -115,7 +122,7 @@ describe('route table matches the SRS permission matrix', () => {
   })
 
   it('lets only the CEO and HR Manager manage accounts, and only the CEO the settings', () => {
-    expect(EXPECTED_ACCESS['/admin/users']).toEqual(['CEO', 'HR_MANAGER'])
+    expect([...EXPECTED_ACCESS['/admin/users']].sort()).toEqual(['CEO', 'HR_MANAGER'])
     expect(EXPECTED_ACCESS['/admin/settings']).toEqual(['CEO'])
   })
 })

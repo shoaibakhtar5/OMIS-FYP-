@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { confirmPasswordReset } from '../api/auth'
 import { ApiRequestError, isInvalidLink } from '../api/errors'
@@ -14,8 +14,13 @@ import styles from './auth.module.css'
  * reset links and the invitation links of new users (UC-04).
  */
 export default function ResetPasswordPage() {
-  const [params] = useSearchParams()
-  const token = params.get('token') ?? ''
+  const [params, setParams] = useSearchParams()
+  // Kept in memory, then removed from the address bar so the one-time token
+  // does not stay in the browser history or reach another site as a referrer.
+  const [token] = useState(() => params.get('token') ?? '')
+  useEffect(() => {
+    if (params.has('token')) setParams({}, { replace: true })
+  }, [params, setParams])
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({})

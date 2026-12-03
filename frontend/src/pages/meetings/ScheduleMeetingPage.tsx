@@ -31,6 +31,7 @@ import {
 import CancelMeetingDialog from './CancelMeetingDialog'
 import JoinLinkCard from './JoinLinkCard'
 import styles from './meetings.module.css'
+import LoadError from '../LoadError'
 
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180].map((minutes) => ({
   value: String(minutes),
@@ -262,11 +263,10 @@ export default function ScheduleMeetingPage() {
   let body
   if (directory.error || existing.error) {
     body = (
-      <Notice tone="danger">
-        {existing.error instanceof ApiRequestError
-          ? existing.error.message
-          : 'Could not load the form. Try again in a moment.'}
-      </Notice>
+      <LoadError
+        error={existing.error}
+        fallback="Could not load the form. Try again in a moment."
+      />
     )
   } else if (loading && !scheduled) {
     body = (

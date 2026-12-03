@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { login, logout, restoreSession } from '../api/auth'
-import { isRemembered, onSessionEnd } from '../api/tokens'
+import { onSessionEnd } from '../api/tokens'
 import { updateProfile } from '../api/users'
 import { MOCK_USERS } from '../mocks/users'
 import type { Role, UpdateProfileRequest, User } from '../types'
@@ -15,19 +15,20 @@ interface CurrentUserProviderProps {
 /*
   Holds the signed-in user for the whole app.
   - On load it restores a saved session from the refresh token.
-  - It listens for the session ending (logout, or expiry when a refresh
-    fails) so every page reacts and the route guard redirects to /login.
+  - It listens for the session ending (logout, expiry, or a suspended
+    organization) so every page reacts and the route guard redirects to
+    /login, where the reason is shown.
 */
 export default function CurrentUserProvider({ children, initialUser }: CurrentUserProviderProps) {
   const skipRestore = initialUser !== undefined
   const [user, setUser] = useState<User | null>(initialUser ?? null)
   const [checking, setChecking] = useState(!skipRestore)
-  const [sessionExpired, setSessionExpired] = useState(false)
+  const [endReason, setEndReason] = useState<'expired' | 'suspended' | null>(null)
 
   useEffect(() => {
     return onSessionEnd((reason) => {
       setUser(null)
-      setSessionExpired(reason === 'expired')
+      setEndReason(reason === 'logout' ? null : reason)
     })
   }, [])
 
@@ -46,10 +47,10 @@ export default function CurrentUserProvider({ children, initialUser }: CurrentUs
     }
   }, [skipRestore])
 
-  const signIn = useCallback(async (email: string, password: string, remember: boolean) => {
-    const signedIn = await login(email, password, remember)
+  const signIn = useCallback(async (email: string, password: string) => {
+    const signedIn = await login(email, password)
     setUser(signedIn)
-    setSessionExpired(false)
+    setEndReason(null)
     return signedIn
   }, [])
 
@@ -58,7 +59,7 @@ export default function CurrentUserProvider({ children, initialUser }: CurrentUs
     if (changes.newPassword) {
       // The server signs out every session when the password changes (it
       // revokes the refresh tokens), so sign in again to keep this one.
-      const signedIn = await login(saved.email, changes.newPassword, isRemembered())
+      const signedIn = await login(saved.email, changes.newPassword)
       setUser(signedIn)
       return signedIn
     }
@@ -75,14 +76,14 @@ export default function CurrentUserProvider({ children, initialUser }: CurrentUs
   const switchRole = useCallback(
     async (role: Role) => {
       // Mock users accept any password.
-      await signIn(MOCK_USERS[role].email, 'mock-password', isRemembered())
+      await signIn(MOCK_USERS[role].email, 'mock-password')
     },
     [signIn],
   )
 
   const value = useMemo(
-    () => ({ user, checking, sessionExpired, signIn, saveProfile, signOut, switchRole }),
-    [user, checking, sessionExpired, signIn, saveProfile, signOut, switchRole],
+    () => ({ user, checking, endReason, signIn, saveProfile, signOut, switchRole }),
+    [user, checking, endReason, signIn, saveProfile, signOut, switchRole],
   )
 
   return <CurrentUserContext.Provider value={value}>{children}</CurrentUserContext.Provider>
