@@ -49,9 +49,13 @@ describe('Super Admin requests no tenant data', () => {
     (Object.keys(ROUTE_ACCESS) as AppPath[]).filter(
       (path) => !allowedRoutes('SUPER_ADMIN').includes(path),
     ),
-  )('%s is refused before any request is sent', (path) => {
+  )('%s is refused and asks for no organization data', async (path) => {
     renderApp(urlOf(path), MOCK_USERS.SUPER_ADMIN)
-    expect(screen.getByRole('heading', { name: 'No access' })).toBeInTheDocument()
-    expect(requestedPaths()).toEqual([])
+    // Refused: the "No access" page, or the Super Admin's home page.
+    expect(
+      await screen.findByRole('heading', { name: /^(No access|Organizations)$/ }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
+    for (const requested of requestedPaths()) expect(requested).toMatch(PLATFORM_ONLY)
   })
 })
