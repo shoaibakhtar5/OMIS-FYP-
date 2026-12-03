@@ -1,4 +1,5 @@
-# Checks the frontend on every pull request: install, format, lint, test, build.
+# Checks every pull request: the frontend (install, format, lint, test, build), the
+# backend and the worker (lint, migrations, tests against PostgreSQL).
 name: CI
 
 on:
@@ -46,3 +47,98 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # The backend (FastAPI) against a real PostgreSQL, as the tests require.
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: omis
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: omis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U omis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # A throwaway database that exists only during this run; no real secret.
+      TEST_DATABASE_URL: postgresql+psycopg://omis:ci-only-password@localhost:5432/omis_test
+      DATABASE_URL: postgresql+psycopg://omis:ci-only-password@localhost:5432/omis_ci
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check . && ruff format --check .
+
+      - name: Migrations match the models
+        run: |
+          PGPASSWORD=ci-only-password psql -h localhost -U omis -d omis_test -c "CREATE DATABASE omis_ci"
+          alembic upgrade head
+          alembic check
+
+      - name: Test
+        run: pytest -q
+
+  # The AI worker. Its tests use fake models, so the speech libraries are not installed.
+  worker:
+    name: Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: omis
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: omis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U omis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://omis:ci-only-password@localhost:5432/omis_test
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: worker/pyproject.toml
+
+      - name: Install
+        working-directory: worker
+        run: pip install -e ".[dev]"
+
+      # The code is the package "worker", so lint and tests run from the repository root.
+      - name: Lint
+        run: ruff check worker && ruff format --check worker
+
+      - name: Test
+        run: python -m pytest worker -q
