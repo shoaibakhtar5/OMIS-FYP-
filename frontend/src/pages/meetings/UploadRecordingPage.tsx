@@ -193,7 +193,9 @@ function UploadForm({ organizerId, directory, onUploaded }: UploadFormProps) {
       } else if (code === 'FUTURE_DATE') {
         setDetailErrors({ time: message })
         setPhase('choose')
-      } else if (code === 'UNSUPPORTED_FORMAT' || code === 'FILE_TOO_LARGE') {
+      } else if (['UNSUPPORTED_FORMAT', 'FILE_TOO_LARGE', 'TOO_LONG'].includes(code)) {
+        // The server refused the file itself (TOO_LONG comes after the last part,
+        // and the parts are then deleted): the user must pick another file.
         setFileError(message)
         setPhase('choose')
       } else {
