@@ -11,12 +11,13 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from app.core.enums import JobStage, JobState, ProcessingStatus, UserRole
+from app.core.enums import JobStage, JobState, ProcessingStatus, TokenPurpose, UserRole
 from app.core.job_queue import FakeJobQueue, get_job_queue
 from app.core.media import DurationReader, get_duration_reader
-from app.core.security import create_access_token, create_playback_token
+from app.core.security import create_access_token, create_playback_token, ensure_utc
 from app.main import app
 from app.models.meeting import Meeting, ProcessingJob, Recording
+from app.models.tenant import AuthToken
 from app.models.workflow import AuditEvent
 from tests.conftest import _create_org_and_admin, _create_user
 
@@ -142,7 +143,9 @@ def test_upload_creates_an_ended_meeting_and_queues_a_job(
     assert (session["chunkSizeBytes"], session["totalChunks"]) == (4, 3)
     meeting_id, recording_id = session["meetingId"], session["recordingId"]
 
-    # While the upload runs the meeting does not exist for anyone, not even the uploader.
+    # While the upload runs the meeting does not exist: no row, not even for the uploader.
+    assert db.scalars(select(Meeting)).all() == []
+    assert db.scalars(select(Recording)).all() == []
     assert client.get(f"/api/v1/meetings/{meeting_id}", headers=_auth(token)).status_code == 404
     listed = client.get("/api/v1/meetings", headers=_auth(people["CEO"][1])).json()
     assert listed["total"] == 0
@@ -180,7 +183,8 @@ def test_upload_creates_an_ended_meeting_and_queues_a_job(
     db.expire_all()
     m = db.get(Meeting, uuid.UUID(meeting_id))
     assert m.consent_confirmed_by == pm.id  # BR-05: the confirmation is kept
-    assert m.ended_at - m.started_at == timedelta(seconds=60)  # as long as the file
+    # Held, started and ended all at heldAt; the length comes from the file.
+    assert m.scheduled_start == m.started_at == m.ended_at
     # Now the meeting is there for the organizer and the participants, already ENDED.
     for viewer_token in (token, emp_token):
         view = client.get(f"/api/v1/meetings/{meeting_id}", headers=_auth(viewer_token)).json()
@@ -197,7 +201,7 @@ def test_upload_creates_an_ended_meeting_and_queues_a_job(
     assert db.scalars(select(AuditEvent).where(AuditEvent.action == "recording_uploaded")).one()
 
 
-def test_start_rules(client, db, org, queue, durations):
+def test_start_rules(client, db, settings, org, queue, durations):
     _org, people = org
     _, token = people["PROJECT_MANAGER"]
     future = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
@@ -215,6 +219,9 @@ def test_start_rules(client, db, org, queue, durations):
         resp = _start(client, token, **overrides)
         assert (resp.status_code, resp.json()["code"]) == (status_code, code), overrides
     assert db.scalars(select(Meeting)).all() == []  # a refused start leaves nothing
+    assert not Path(settings.recordings_dir).exists() or not any(
+        Path(settings.recordings_dir).iterdir()
+    )
 
     # Participants are optional: the uploader alone is fine.
     assert _start(client, token).status_code == 201
@@ -275,7 +282,8 @@ def test_an_invalid_file_leaves_no_recording_and_no_meeting(
     durations.value = seconds
     session = _start(client, token, [employee.id]).json()
     recording_id = session["recordingId"]
-    folder = Path(settings.recordings_dir) / db.get(Recording, uuid.UUID(recording_id)).file_path
+    folder = Path(settings.recordings_dir) / uuid.UUID(recording_id).hex
+    assert folder.is_dir()
     _send_chunks(client, token, recording_id)
 
     resp = client.post(f"/api/v1/recordings/{recording_id}/complete", headers=_auth(token))
@@ -286,6 +294,17 @@ def test_an_invalid_file_leaves_no_recording_and_no_meeting(
     assert db.get(Meeting, uuid.UUID(session["meetingId"])) is None
     assert not folder.exists()
     assert queue.enqueued == []
+
+
+def test_an_unfinished_upload_never_creates_a_meeting(client, db, org, queue, durations):
+    _org, people = org
+    _, token = people["PROJECT_MANAGER"]
+    session = _start(client, token).json()
+    _send_chunks(client, token, session["recordingId"], data=DATA[:8])  # chunk 2 never sent
+
+    assert db.scalars(select(Meeting)).all() == []
+    assert db.scalars(select(Recording)).all() == []
+    assert client.get("/api/v1/meetings", headers=_auth(token)).json()["total"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -449,3 +468,28 @@ def test_playback_link_cannot_be_forged_reused_or_expired(
     for bad in (expired, other_recording, access_token, "not-a-token"):
         resp = client.get(audio, params={"token": bad})
         assert (resp.status_code, resp.json()["code"]) == (403, "LINK_INVALID")
+
+
+def test_polling_the_status_does_not_count_as_activity(client, db, org, queue, durations):
+    """Step 0 item 6, NFR-SEC-14: an open status page must not keep a session alive."""
+    _org, people = org
+    pm, token = people["PROJECT_MANAGER"]
+    meeting_id, recording_id = _upload(client, token)
+    session_row = db.scalars(
+        select(AuthToken).where(
+            AuthToken.user_id == pm.id, AuthToken.purpose == TokenPurpose.REFRESH
+        )
+    ).one()
+    earlier = datetime.now(UTC) - timedelta(minutes=10)
+    session_row.last_used_at = earlier
+    db.flush()
+
+    resp = client.get(f"/api/v1/recordings/{recording_id}/status", headers=_auth(token))
+    assert resp.status_code == 200
+    db.expire_all()
+    assert ensure_utc(db.get(AuthToken, session_row.id).last_used_at) == earlier
+
+    # Any other request still counts as activity.
+    client.get(f"/api/v1/meetings/{meeting_id}", headers=_auth(token))
+    db.expire_all()
+    assert ensure_utc(db.get(AuthToken, session_row.id).last_used_at) > earlier

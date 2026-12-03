@@ -5,6 +5,7 @@ name. Chunks are written one by one and joined at the end, so a 500 MB upload is
 never held in memory (NFR-PERF-05). The worker reads the same folder (shared volume).
 """
 
+import json
 import secrets
 import shutil
 from collections.abc import AsyncIterator
@@ -13,6 +14,7 @@ from pathlib import Path
 from app.core.exceptions import AppError
 
 _CHUNK_PREFIX = "chunk_"
+_SESSION_FILE = "session.json"
 
 
 class ChunkTooLargeError(AppError):
@@ -38,11 +40,24 @@ class RecordingStorage:
     def absolute(self, relative: str) -> Path:
         return self._path(relative)
 
-    def new_upload_folder(self) -> str:
+    def new_upload_folder(self, name: str | None = None) -> str:
         """Create a folder with a random, unguessable name and return the name."""
-        name = secrets.token_hex(16)
+        name = name or secrets.token_hex(16)
         self._path(name).mkdir(parents=True, exist_ok=False)
         return name
+
+    def write_session(self, folder: str, data: dict) -> None:
+        """Keep the details of an upload in progress next to its chunks."""
+        (self._path(folder) / _SESSION_FILE).write_text(json.dumps(data), encoding="utf-8")
+
+    def read_session(self, folder: str) -> dict | None:
+        path = self._path(folder) / _SESSION_FILE
+        if not path.is_file():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def remove_session(self, folder: str) -> None:
+        (self._path(folder) / _SESSION_FILE).unlink(missing_ok=True)
 
     async def write_chunk(
         self, folder: str, n: int, data: AsyncIterator[bytes], *, max_bytes: int

@@ -7,7 +7,7 @@ NFR-PERF-05, NFR-SEC-08; SRS Figure 3 (status paths).
 import math
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -16,6 +16,7 @@ from app.core.config import Settings
 from app.core.enums import (
     JobStage,
     JobState,
+    MeetingLanguage,
     MeetingStatus,
     ProcessingStatus,
     RecordingSource,
@@ -39,6 +40,12 @@ from app.schemas.recording import (
 from app.services.meeting_service import MeetingService
 
 logger = get_logger(__name__)
+
+
+def _upload_folder(recording_id: uuid.UUID) -> str:
+    """The folder of an upload is named after its reserved (random) recording id."""
+    return recording_id.hex
+
 
 # While these statuses last the worker needs the file, so it cannot be deleted.
 _PROCESSING = {
@@ -107,34 +114,36 @@ class RecordingService:
         rec = self._recording(user, recording_id)
         return rec, self._meetings.find_as_organizer(user, rec.meeting_id)
 
-    def _for_uploader(self, user: User, recording_id: uuid.UUID) -> tuple[Recording, Meeting]:
-        """An upload in progress: its meeting is still hidden from everyone, so
-        only the person who started it finds it (404 for anyone else)."""
-        rec = self._recording(user, recording_id)
-        if not self._upload_in_progress(rec):
-            self._meetings.find_as_organizer(user, rec.meeting_id)  # usual access errors
-            raise BadRequestError("This upload is already complete.", code="INVALID_STATE")
-        meeting = self._db.scalar(
-            select(Meeting).where(
-                Meeting.id == rec.meeting_id, Meeting.organization_id == user.organization_id
+    def _upload_session(self, user: User, recording_id: uuid.UUID) -> dict:
+        """An upload in progress exists only as its folder and session file, so only
+        the person who started it finds it (404 for anyone else)."""
+        rec = self._db.scalar(
+            select(Recording).where(
+                Recording.id == recording_id, Recording.organization_id == user.organization_id
             )
         )
-        if meeting is None or meeting.organizer_id != user.id:
+        if rec is not None:
+            self._meetings.find_as_organizer(user, rec.meeting_id)  # usual access errors
+            raise BadRequestError("This upload is already complete.", code="INVALID_STATE")
+        session = self._storage.read_session(_upload_folder(recording_id))
+        if (
+            session is None
+            or session["organizationId"] != str(user.organization_id)
+            or session["organizerId"] != str(user.id)
+        ):
             raise NotFoundError("This recording does not exist.")
-        return rec, meeting
+        return session
 
-    def _total_chunks(self, rec: Recording) -> int:
-        return max(1, math.ceil((rec.size_bytes or 0) / self._settings.upload_chunk_bytes))
-
-    def _upload_in_progress(self, rec: Recording) -> bool:
-        return rec.source == RecordingSource.UPLOAD and rec.incomplete
+    def _total_chunks(self, size_bytes: int) -> int:
+        return max(1, math.ceil(size_bytes / self._settings.upload_chunk_bytes))
 
     # ---- EP-17 -------------------------------------------------------------------
 
     def create_upload(self, user: User, body: CreateUploadRequest) -> UploadSession:
         """UC-10 (docs/ISSUES.md #23): the recording of a meeting held outside OMIS.
-        The caller becomes the organizer. The meeting row is written now, already
-        ENDED, but stays hidden until EP-19 completes the upload."""
+        The caller becomes the organizer. Nothing is written to the database yet:
+        the meeting and recording ids are reserved and the details are kept in the
+        upload folder. EP-19 creates the meeting, so an unfinished upload never does."""
         if not body.consent_confirmed:
             raise BadRequestError(
                 "Confirm that all participants were told about the recording.",
@@ -154,42 +163,31 @@ class RecordingService:
             user, user.id, body.participant_ids, others_required=False
         )
 
-        meeting = Meeting(
-            organization_id=user.organization_id,
-            organizer_id=user.id,
-            title=body.title,
-            agenda=body.agenda or "",
-            scheduled_start=held_at,
-            expected_minutes=1,  # set from the file's length when the upload completes
-            language=body.language,
-            status=MeetingStatus.ENDED,
-            started_at=held_at,
-            # BR-05: the organizer's confirmation is kept.
-            consent_confirmed_at=self._now(),
-            consent_confirmed_by=user.id,
+        meeting_id, recording_id = uuid.uuid4(), uuid.uuid4()
+        folder = self._storage.new_upload_folder(_upload_folder(recording_id))
+        self._storage.write_session(
+            folder,
+            {
+                "organizationId": str(user.organization_id),
+                "organizerId": str(user.id),
+                "meetingId": str(meeting_id),
+                "title": body.title,
+                "heldAt": held_at.isoformat(),
+                "language": body.language.value,
+                "participantIds": [str(p) for p in participant_ids],
+                "agenda": body.agenda or "",
+                "fileName": body.file_name,
+                "format": file_format,
+                "sizeBytes": body.size_bytes,
+                # BR-05: the organizer's confirmation is kept.
+                "consentConfirmedAt": self._now().isoformat(),
+            },
         )
-        self._db.add(meeting)
-        self._db.flush()
-        self._meeting_repo.set_participants(meeting.id, user.organization_id, participant_ids)
-
-        rec = Recording(
-            organization_id=user.organization_id,
-            meeting_id=meeting.id,
-            source=RecordingSource.UPLOAD,
-            status=ProcessingStatus.UPLOADED,
-            incomplete=True,
-            file_path=self._storage.new_upload_folder(),
-            original_name=body.file_name,
-            format=file_format,
-            size_bytes=body.size_bytes,
-        )
-        self._db.add(rec)
-        self._db.commit()
         return UploadSession(
-            meeting_id=meeting.id,
-            recording_id=rec.id,
+            meeting_id=meeting_id,
+            recording_id=recording_id,
             chunk_size_bytes=self._settings.upload_chunk_bytes,
-            total_chunks=self._total_chunks(rec),
+            total_chunks=self._total_chunks(body.size_bytes),
         )
 
     # ---- EP-18 -------------------------------------------------------------------
@@ -198,21 +196,22 @@ class RecordingService:
         self, user: User, recording_id: uuid.UUID, n: int, data: AsyncIterator[bytes]
     ) -> None:
         """Store one chunk; sending the same chunk again is safe (resume)."""
-        rec, _ = self._for_uploader(user, recording_id)
-        if n >= self._total_chunks(rec):
+        session = self._upload_session(user, recording_id)
+        if n >= self._total_chunks(session["sizeBytes"]):
             raise BadRequestError("Wrong chunk number.", code="INVALID_CHUNK")
         await self._storage.write_chunk(
-            rec.file_path, n, data, max_bytes=self._settings.upload_chunk_bytes
+            _upload_folder(recording_id), n, data, max_bytes=self._settings.upload_chunk_bytes
         )
 
     # ---- EP-19 -------------------------------------------------------------------
 
     def complete_upload(self, user: User, recording_id: uuid.UUID) -> RecordingStatusResponse:
-        """FR-MM-08/09: check the file, then Uploaded -> Queued and put a job on the
-        queue. From now on the meeting is visible, already ENDED."""
-        rec, meeting = self._for_uploader(user, recording_id)
-        total = self._total_chunks(rec)
-        missing = sorted(set(range(total)) - self._storage.received_chunks(rec.file_path))
+        """FR-MM-08/09: check the file, then create the meeting (already ENDED) and its
+        recording (Queued), and put a job on the queue."""
+        session = self._upload_session(user, recording_id)
+        folder = _upload_folder(recording_id)
+        total = self._total_chunks(session["sizeBytes"])
+        missing = sorted(set(range(total)) - self._storage.received_chunks(folder))
         if missing:
             raise AppError(
                 status_code=400,
@@ -220,35 +219,64 @@ class RecordingService:
                 message="The upload is incomplete. Try again.",
                 details={"missingChunks": missing},
             )
-        folder = rec.file_path
-        name, size = self._storage.join_chunks(folder, total, rec.format)
-        if size != rec.size_bytes:
-            self._discard(rec, meeting)
+        name, size = self._storage.join_chunks(folder, total, session["format"])
+        if size != session["sizeBytes"]:
+            self._storage.delete(folder)
             raise BadRequestError(
                 "The uploaded file does not have the announced size. Upload it again.",
                 code="INCOMPLETE_UPLOAD",
             )
         seconds = self._durations.seconds(self._storage.absolute(name))
         if seconds is None:
-            self._discard(rec, meeting)
+            self._storage.delete(folder)
             raise BadRequestError(
                 "This file could not be read as audio. Use an MP3, WAV, M4A, OGG or WebM file.",
                 code="UNSUPPORTED_FORMAT",
             )
         if seconds > self._settings.max_recording_seconds:
-            self._discard(rec, meeting)
+            self._storage.delete(folder)
             raise BadRequestError(
                 "The recording is longer than three hours. Upload a shorter file.",
                 code="TOO_LONG",
             )
 
-        rec.file_path = name
-        rec.duration_seconds = math.ceil(seconds)
-        rec.incomplete = False
-        rec.status = ProcessingStatus.QUEUED
-        # The meeting lasted as long as its recording.
-        meeting.expected_minutes = max(1, math.ceil(seconds / 60))
-        meeting.ended_at = meeting.started_at + timedelta(seconds=seconds)
+        # The meeting is written only now, already ENDED (docs/ISSUES.md #23).
+        held_at = datetime.fromisoformat(session["heldAt"])
+        meeting = Meeting(
+            id=uuid.UUID(session["meetingId"]),
+            organization_id=user.organization_id,
+            organizer_id=user.id,
+            title=session["title"],
+            agenda=session["agenda"],
+            scheduled_start=held_at,
+            expected_minutes=max(1, math.ceil(seconds / 60)),
+            language=MeetingLanguage(session["language"]),
+            status=MeetingStatus.ENDED,
+            started_at=held_at,
+            ended_at=held_at,
+            consent_confirmed_at=datetime.fromisoformat(session["consentConfirmedAt"]),
+            consent_confirmed_by=user.id,
+        )
+        self._db.add(meeting)
+        self._db.flush()
+        self._meeting_repo.set_participants(
+            meeting.id, user.organization_id, [uuid.UUID(p) for p in session["participantIds"]]
+        )
+        rec = Recording(
+            id=recording_id,
+            organization_id=user.organization_id,
+            meeting_id=meeting.id,
+            source=RecordingSource.UPLOAD,
+            status=ProcessingStatus.QUEUED,
+            incomplete=False,
+            file_path=name,
+            original_name=session["fileName"],
+            format=session["format"],
+            size_bytes=size,
+            duration_seconds=math.ceil(seconds),
+        )
+        self._db.add(rec)
+        self._db.flush()
         job = self._new_job(rec, JobStage.TRANSCRIBE_DIARIZE)
         self._audit.append(
             org_id=user.organization_id,
@@ -259,15 +287,9 @@ class RecordingService:
             object_label=meeting.title,
         )
         self._db.commit()
+        self._storage.remove_session(folder)
         self._send(rec, job)
         return self._status(rec)
-
-    def _discard(self, rec: Recording, meeting: Meeting) -> None:
-        """An invalid file does not become a recording (FR-MM-08), and the hidden
-        meeting of the upload goes with it (its recording row is deleted by cascade)."""
-        self._storage.delete(rec.file_path)
-        self._meeting_repo.delete(meeting)
-        self._db.commit()
 
     def _new_job(self, rec: Recording, stage: JobStage) -> ProcessingJob:
         """One processing_jobs row per stage and attempt (SDS Table 47)."""

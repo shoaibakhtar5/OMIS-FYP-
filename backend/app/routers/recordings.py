@@ -93,7 +93,7 @@ def complete_upload(
 )
 def get_recording_status(
     recording_id: uuid.UUID,
-    current_user: User = Depends(require_meeting_access()),
+    current_user: User = Depends(require_meeting_access(touch=False)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> RecordingStatusResponse:
