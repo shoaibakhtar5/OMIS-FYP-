@@ -18,6 +18,7 @@ import { formatTime, relationTo } from '../../lib/meetings'
 import type { Meeting, RoomState, User } from '../../types'
 import styles from './deviceCheck.module.css'
 import LoadError from '../LoadError'
+import RecordingNotice from './RecordingNotice'
 
 const BARS = 12
 const ROOM_REFRESH_MS = 5000
@@ -223,10 +224,7 @@ function DeviceCheck({ meeting, user }: DeviceCheckProps) {
           </>
         ) : (
           <>
-            <Notice tone="warning">
-              <strong>This meeting is recorded.</strong> Your audio is recorded on a track of its
-              own and transcribed after the meeting. Video is not recorded.
-            </Notice>
+            <RecordingNotice />
             <Checkbox
               label="I have read the recording notice"
               checked={acknowledged}

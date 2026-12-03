@@ -132,3 +132,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Frontend**: built against the mock on `feature/platform-owner-and-uploads` (request page, Organizations and platform Audit log screens, new menus and route guards, standalone upload page).
 - **Action for Member B**: agree the contract, then build it (organization status and request columns, the platform endpoints, the role changes on EP-07 to EP-13 and EP-35, the suspension check on login, refresh and every request, `POST /uploads`, a seed or command for the platform Super Admin).
 - **Action for SDS/SRS**: update UC-01, FR-UM-01, Table 15 (roles), Table 17 (no Super Admin dashboard), SC-02, SC-06, SC-11 and SC-12, UC-10 and Appendix F (EP-01, EP-17, EP-43 to EP-48).
+
+## 24. Recording notice text for every participant (BR-05) — Proposed
+
+- **Conflict**: the recording notice that participants read before joining a meeting is the organization's text (`OrgSettings.consentText`, UC-06), but only the CEO may read the settings (EP-12). Employees and managers who join a meeting could not get the text, so the screens showed a fixed sentence.
+- **Proposal**: `GET /users/me` (EP-11, schema `Profile`) also returns `consentText`, the organization's recording notice, the same way it already returns `organizationName`. Null for the platform Super Admin. The frontend shows a standard sentence when the text is empty.
+- **Contract**: proposed in `backend/openapi.yaml` (`Profile.consentText`, optional and nullable).
+- **Frontend**: the device check (SC-15), the live room notice (SC-16) and the upload consent (SC-06) show the text from the profile (`feature/frontend-security`).
+- **Action for Member B**: add `consentText` to `ProfileResponse` from `organizations.consent_text`.

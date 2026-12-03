@@ -19,6 +19,7 @@ import { useLiveRoom } from '../../live/useLiveRoom'
 import type { Meeting, RecordingStatusResponse, User } from '../../types'
 import styles from './live.module.css'
 import LoadError from '../LoadError'
+import RecordingNotice from '../meetings/RecordingNotice'
 
 /** 2_472_000 -> "00:41:12". */
 function formatElapsed(ms: number): string {
@@ -353,10 +354,7 @@ function NoticeGate({ meeting, onEnter }: NoticeGateProps) {
     <div className={styles.message}>
       <p className={styles.eyebrow}>{meeting.title}</p>
       <h1>Before you enter</h1>
-      <Notice tone="warning">
-        <strong>This meeting is recorded.</strong> Your audio is recorded on a track of its own and
-        transcribed after the meeting. Video is not recorded.
-      </Notice>
+      <RecordingNotice />
       <Checkbox
         label="I have read the recording notice"
         checked={acknowledged}

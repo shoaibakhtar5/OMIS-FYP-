@@ -277,9 +277,17 @@ function standInFor(token: string): User | undefined {
   return db.users.find((u) => u.id === claims.sub)
 }
 
-/** EP-11 returns the user with the organization name, for the header (UI-01). */
+/**
+ * EP-11 returns the user with the organization name, for the header (UI-01),
+ * and the organization's recording notice (BR-05). Only the demo
+ * organization has settings in the mock.
+ */
 function profileOf(user: User): User {
-  return { ...user, organizationName: organization(user.orgId)?.name ?? null }
+  return {
+    ...user,
+    organizationName: organization(user.orgId)?.name ?? null,
+    consentText: user.orgId === MOCK_ORG_ID ? db.settings.consentText : null,
+  }
 }
 
 /**
