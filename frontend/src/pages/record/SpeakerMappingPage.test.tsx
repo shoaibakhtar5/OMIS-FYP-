@@ -1,7 +1,12 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
-import { getRecordingStatus, getTranscript } from '../../api/meetings'
+import {
+  getMeeting,
+  getRecordingStatus,
+  getTranscript,
+  saveSpeakerMapping,
+} from '../../api/meetings'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { renderApp } from '../../test/renderApp'
 
@@ -84,5 +89,17 @@ describe('SpeakerMappingPage (SC-08)', () => {
     expect(
       await screen.findByText('Only the organizer of this meeting can match the speakers.'),
     ).toBeInTheDocument()
+  })
+
+  it('says a Ready recording is already matched, as the server refuses a correction (ISSUES #26)', async () => {
+    await login('ceo@omis.test', 'password1')
+    await saveSpeakerMapping('m-2', { mappings: [], skip: true })
+    const meeting = await getMeeting('m-2')
+    await getRecordingStatus(meeting.recording!.id) // the mock moves Analyzing to Ready
+    await logout()
+
+    await openAs('ceo@omis.test', 'm-2')
+    expect(await screen.findByText(/already matched/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm and continue' })).not.toBeInTheDocument()
   })
 })
