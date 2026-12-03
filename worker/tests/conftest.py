@@ -40,7 +40,8 @@ def engine():
 
 @pytest.fixture()
 def conn(engine):
-    """A connection with a temporary processing_jobs table; rolled back afterwards."""
+    """A connection with temporary copies of the tables the worker uses (only the
+    columns it reads or writes); rolled back afterwards."""
     connection = engine.connect()
     transaction = connection.begin()
     # Temporary tables hide any real tables of the same name for this connection.
@@ -49,9 +50,52 @@ def conn(engine):
         text(
             "CREATE TEMPORARY TABLE recordings ("
             " id uuid PRIMARY KEY,"
+            " organization_id uuid,"
+            " meeting_id uuid,"
+            " source text,"
+            " file_path text,"
             " status text NOT NULL,"
             " failed_stage text,"
             " error_message text"
+            ") ON COMMIT DROP"
+        )
+    )
+    connection.execute(
+        text(
+            "CREATE TEMPORARY TABLE meetings ("
+            " id uuid PRIMARY KEY,"
+            " organization_id uuid NOT NULL,"
+            " language text NOT NULL"
+            ") ON COMMIT DROP"
+        )
+    )
+    connection.execute(
+        text(
+            "CREATE TEMPORARY TABLE transcript_segments ("
+            " id bigserial PRIMARY KEY,"
+            " organization_id uuid NOT NULL,"
+            " meeting_id uuid NOT NULL,"
+            " seq int NOT NULL,"
+            " speaker_label text,"
+            " start_ms int NOT NULL,"
+            " end_ms int NOT NULL,"
+            " text text NOT NULL,"
+            " language text,"
+            " confidence float,"
+            " is_overlap boolean NOT NULL,"
+            " UNIQUE (meeting_id, seq)"
+            ") ON COMMIT DROP"
+        )
+    )
+    connection.execute(
+        text(
+            "CREATE TEMPORARY TABLE speaker_mappings ("
+            " meeting_id uuid NOT NULL,"
+            " speaker_label text NOT NULL,"
+            " organization_id uuid NOT NULL,"
+            " user_id uuid,"
+            " confirmed boolean NOT NULL,"
+            " PRIMARY KEY (meeting_id, speaker_label)"
             ") ON COMMIT DROP"
         )
     )
@@ -65,7 +109,9 @@ def conn(engine):
             " attempts int NOT NULL DEFAULT 0,"
             " started_at timestamptz,"
             " finished_at timestamptz,"
-            " error text"
+            " error text,"
+            " model_info jsonb,"
+            " timings jsonb"
             ") ON COMMIT DROP"
         )
     )

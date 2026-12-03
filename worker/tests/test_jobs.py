@@ -140,15 +140,15 @@ def test_a_job_that_keeps_stopping_the_worker_fails_after_three_attempts(conn):
     assert tuple(_recording(conn, job_id)) == ("FAILED", "transcribe", GAVE_UP_MESSAGE)
 
 
-def test_placeholder_task_fails_job_and_recording_not_succeeded(conn):
-    job_id = _add_job(conn, "QUEUED")
+def test_analysis_is_not_built_yet_so_its_job_fails_clearly(conn):
+    job_id = _add_job(conn, "QUEUED", stage="ANALYZE")
 
     result = run_processing_job(_SavepointEngine(conn), str(job_id))
 
     assert result == "failed"
     state, attempts, _ = _job(conn, job_id)
     assert (state, attempts) == ("FAILED", 1)
-    assert tuple(_recording(conn, job_id)) == ("FAILED", "transcribe", NOT_IMPLEMENTED_MESSAGE)
+    assert tuple(_recording(conn, job_id)) == ("FAILED", "analyze", NOT_IMPLEMENTED_MESSAGE)
 
 
 def test_task_skips_a_job_that_is_not_queued(conn):
