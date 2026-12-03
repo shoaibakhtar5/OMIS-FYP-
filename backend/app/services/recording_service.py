@@ -362,11 +362,34 @@ class RecordingService:
                 "The recording file was deleted, so it cannot be processed again.",
                 code="INVALID_STATE",
             )
-        stage = JobStage.ANALYZE if rec.failed_stage == "analyze" else JobStage.TRANSCRIBE_DIARIZE
+        if rec.failed_stage == "analyze":
+            stage = JobStage.ANALYZE
+        elif rec.failed_stage == "transcribe":
+            stage = JobStage.TRANSCRIBE_DIARIZE
+        else:
+            # The queue could not be reached: send again the job that did not start.
+            last_stage = self._db.scalar(
+                select(ProcessingJob.stage)
+                .where(ProcessingJob.recording_id == rec.id)
+                .order_by(ProcessingJob.created_at.desc())
+                .limit(1)
+            )
+            stage = last_stage or JobStage.TRANSCRIBE_DIARIZE
         rec.status = ProcessingStatus.QUEUED
         rec.failed_stage = None
         rec.error_message = None
         job = self._new_job(rec, stage)
+        self._db.commit()
+        self._send(rec, job)
+        return self._status(rec)
+
+    def queue_analysis(self, rec: Recording) -> RecordingStatusResponse:
+        """After the speaker mapping (EP-25): Analyzing, and an ANALYZE job (SRS Figure 3).
+        Commits the caller's changes together with the job."""
+        rec.status = ProcessingStatus.ANALYZING
+        rec.failed_stage = None
+        rec.error_message = None
+        job = self._new_job(rec, JobStage.ANALYZE)
         self._db.commit()
         self._send(rec, job)
         return self._status(rec)
