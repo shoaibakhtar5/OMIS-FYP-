@@ -5,7 +5,7 @@ import type { TokenPair } from '../types'
   - Access token (30 minutes): memory only, so no script can read it from
     storage and it is gone when the tab closes.
   - Refresh token (7 days): sessionStorage, so a page reload keeps the user
-    signed in, and closing the tab signs them out. Never localStorage.
+    signed in, and closing the tab signs them out. Nothing is kept after that.
   Once the backend can set the refresh token as an httpOnly cookie, only the
   access token stays here.
 */
