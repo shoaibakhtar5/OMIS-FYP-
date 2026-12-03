@@ -1,9 +1,10 @@
 # Draft written by Member A. Member B owns changes from week 2; agree changes in a PR.
 #
 # Follows SRS v1.1, Appendix F (EP-01 to EP-42), all paths under /api/v1, plus the
-# platform model (EP-43 to EP-48, docs/ISSUES.md #23), proposed by Member A for
-# Member B to agree. Operations marked `deprecated` are the SRS v1.1 versions the
-# platform model replaces; they stay listed until the backend has moved.
+# platform model (EP-43 to EP-48, docs/ISSUES.md #23), proposed by Member A and
+# agreed by Member B on 2 December 2026. Operations marked `deprecated` are the
+# SRS v1.1 versions the platform model replaces; each is removed once the backend
+# has moved.
 # Kept in sync with frontend/src/types and frontend/src/api/endpoints.ts: a change
 # here needs the same change there. Tags are the Appendix F endpoint ids.
 # x-roles lists the roles allowed to call each operation; the server also limits
@@ -23,7 +24,7 @@ info:
     - All org-scoped child tables carry `organization_id` (DBR-02).
     - Error responses follow `{code, message, details?}` and also include `detail` for client compatibility.
 
-    Platform model (proposed, docs/ISSUES.md #23):
+    Platform model (agreed 2 December 2026, docs/ISSUES.md #23):
     - The Super Admin is the owner of the OMIS platform and belongs to no organization (`User.orgId` is null).
     - An organization asks to join (EP-01, `POST /organization-requests`); nothing else is created.
     - The Super Admin approves the request (EP-44): this activates the organization and creates its first account, a CEO, as INVITED with a one-time password link.
@@ -37,35 +38,6 @@ servers:
 security:
 - bearerAuth: []
 paths:
-  /auth/register-organization:
-    post:
-      tags:
-      - EP-01
-      operationId: registerOrganization
-      summary: Register an organization and its Super Admin
-      description: SRS v1.1 version, replaced by `POST /organization-requests` in the platform
-        model. Creates the organization and its first user with role SUPER_ADMIN.
-      deprecated: true
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterOrganizationRequest'
-      responses:
-        '201':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokenPair'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /organization-requests:
     post:
       tags:
@@ -75,7 +47,7 @@ paths:
       description: Public. Stores the request as a PENDING organization; no account is created
         and nothing is signed in. The Super Admin approves (EP-44) or rejects (EP-45) it.
         409 `EMAIL_TAKEN` when an account uses the contact e-mail address, 409 `REQUEST_PENDING`
-        when a request from it is already waiting.
+        when a request from it is already waiting. Rate-limited per client like login (429).
       security: []
       requestBody:
         required: true
@@ -266,7 +238,7 @@ paths:
       operationId: createUser
       summary: Create a user
       description: The account starts as INVITED with a one-time password link. The role is
-        never SUPER_ADMIN; only the CEO creates CEO accounts (403 `CEO_ONLY`).
+        never SUPER_ADMIN (400 `INVALID_ROLE`); only the CEO creates CEO accounts (403 `CEO_ONLY`).
       x-roles:
       - CEO
       - HR_MANAGER
@@ -301,7 +273,7 @@ paths:
       summary: Change role or status
       description: Only the CEO changes CEO accounts or gives the CEO role (403 `CEO_ONLY`).
         Nobody changes their own role or status (400 `OWN_ACCOUNT`), so an organization always
-        keeps an active CEO. The role is never SUPER_ADMIN.
+        keeps an active CEO. The role is never SUPER_ADMIN (400 `INVALID_ROLE`).
       x-roles:
       - CEO
       - HR_MANAGER
@@ -2337,6 +2309,8 @@ components:
         properties:
           organizationName:
             type: string
+            nullable: true
+            description: Null for the platform Super Admin, who belongs to no organization.
     DirectoryEntry:
       type: object
       required:
@@ -2477,26 +2451,6 @@ components:
           organizationName:
             type: string
             nullable: true
-    RegisterOrganizationRequest:
-      deprecated: true
-      type: object
-      required:
-      - organizationName
-      - name
-      - email
-      - password
-      properties:
-        organizationName:
-          type: string
-        name:
-          type: string
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-          format: password
-          minLength: 8
     RefreshRequest:
       type: object
       required:
@@ -3765,54 +3719,6 @@ components:
               properties:
                 owner:
                   $ref: '#/components/schemas/UserRef'
-    SuperAdminDashboard:
-      deprecated: true
-      description: SRS v1.1 only; the platform Super Admin has no dashboard.
-      type: object
-      description: System status only, no meeting content (BR-07).
-      required:
-      - kind
-      - usersByRole
-      - processingQueue
-      - storageUsedBytes
-      - recentAuditEvents
-      properties:
-        kind:
-          type: string
-          enum:
-          - SUPER_ADMIN
-        usersByRole:
-          type: object
-          required:
-          - SUPER_ADMIN
-          - CEO
-          - PROJECT_MANAGER
-          - EMPLOYEE
-          - HR_MANAGER
-          - MARKETING_MANAGER
-          properties:
-            SUPER_ADMIN:
-              type: integer
-            CEO:
-              type: integer
-            PROJECT_MANAGER:
-              type: integer
-            EMPLOYEE:
-              type: integer
-            HR_MANAGER:
-              type: integer
-            MARKETING_MANAGER:
-              type: integer
-        processingQueue:
-          type: object
-          additionalProperties:
-            type: integer
-        storageUsedBytes:
-          type: integer
-        recentAuditEvents:
-          type: array
-          items:
-            $ref: '#/components/schemas/AuditEvent'
     Dashboard:
       oneOf:
       - $ref: '#/components/schemas/CeoDashboard'

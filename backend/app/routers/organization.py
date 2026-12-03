@@ -1,4 +1,7 @@
-"""Organization settings and audit log router – EP-12, EP-13 (UC-06, FR-UM-15/16)."""
+"""Organization settings and audit log router – EP-12, EP-13 (UC-06, FR-UM-15/16).
+
+The CEO only (docs/ISSUES.md #23).
+"""
 
 import uuid
 from datetime import datetime
@@ -6,9 +9,10 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.authorization import require_super_admin
+from app.core.authorization import require_role
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.enums import UserRole
 from app.models.tenant import Organization, User
 from app.repositories.user_repository import UserRepository
 from app.schemas.common import Paginated
@@ -38,7 +42,7 @@ def _org_to_settings(org: Organization) -> OrgSettings:
     summary="EP-12 – Get organization settings (UC-06, FR-UM-15)",
 )
 def get_settings_ep(
-    current_user: User = Depends(require_super_admin()),
+    current_user: User = Depends(require_role(UserRole.CEO)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> OrgSettings:
@@ -54,7 +58,7 @@ def get_settings_ep(
 )
 def update_settings_ep(
     body: UpdateOrgSettingsRequest,
-    current_user: User = Depends(require_super_admin()),
+    current_user: User = Depends(require_role(UserRole.CEO)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> OrgSettings:
@@ -77,12 +81,12 @@ def update_settings_ep(
 )
 def list_audit_events(
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=200, alias="pageSize"),
+    page_size: int = Query(default=20, ge=1, le=200, alias="pageSize"),
     from_dt: datetime | None = Query(default=None, alias="from"),
     to_dt: datetime | None = Query(default=None, alias="to"),
     actor_id: uuid.UUID | None = Query(default=None, alias="actorId"),
     action: str | None = Query(default=None),
-    current_user: User = Depends(require_super_admin()),
+    current_user: User = Depends(require_role(UserRole.CEO)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> Paginated[AuditEventResponse]:

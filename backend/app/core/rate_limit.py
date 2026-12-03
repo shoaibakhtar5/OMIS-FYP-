@@ -84,3 +84,18 @@ def enforce_login_rate_limit(
         limit=settings.login_rate_limit_requests,
         window_seconds=settings.login_rate_limit_window_seconds,
     )
+
+
+def enforce_access_request_rate_limit(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    limiter: RateLimiter = Depends(get_login_rate_limiter),
+) -> None:
+    """EP-01 is public like login, so it has the same limit per client IP
+    (docs/ISSUES.md #23), counted separately from login attempts."""
+    client_ip = extract_client_ip(request)
+    limiter.check_and_consume(
+        f"access-request:{client_ip}",
+        limit=settings.login_rate_limit_requests,
+        window_seconds=settings.login_rate_limit_window_seconds,
+    )

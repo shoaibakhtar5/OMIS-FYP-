@@ -23,7 +23,13 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.core.enums import MeetingLanguage, TokenPurpose, UserRole, UserStatus
+from app.core.enums import (
+    MeetingLanguage,
+    OrganizationStatus,
+    TokenPurpose,
+    UserRole,
+    UserStatus,
+)
 
 
 def utc_now() -> datetime:
@@ -58,6 +64,17 @@ class Organization(Base):
         DateTime(timezone=True), nullable=False, default=utc_now
     )
     consent_text: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    # Platform model (docs/ISSUES.md #23): an organization starts as an access request.
+    status: Mapped[OrganizationStatus] = mapped_column(
+        SqlEnum(OrganizationStatus, name="organization_status", values_callable=_enum_values),
+        nullable=False,
+        default=OrganizationStatus.PENDING,
+    )
+    contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    contact_email: Mapped[str] = mapped_column(String(254), nullable=False)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     users: Mapped[list["User"]] = relationship(back_populates="organization")
 
@@ -70,11 +87,16 @@ class User(Base):
         UniqueConstraint("id", "organization_id", name="uq_users_id_org"),
         Index("ix_users_email_lower_unique", text("lower(email)"), unique=True),
         Index("ix_users_org_id", "organization_id"),
+        # docs/ISSUES.md #23: only the platform Super Admin belongs to no organization.
+        CheckConstraint(
+            "(role = 'SUPER_ADMIN') = (organization_id IS NULL)",
+            name="super_admin_has_no_organization",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(254), nullable=False)
@@ -97,7 +119,7 @@ class User(Base):
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    organization: Mapped[Organization] = relationship(back_populates="users")
+    organization: Mapped[Organization | None] = relationship(back_populates="users")
 
 
 class AuthToken(Base):
@@ -116,10 +138,14 @@ class AuthToken(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    # Null for the platform Super Admin's tokens (docs/ISSUES.md #23). The pair key
+    # above is then not checked, so user_id also has its own key.
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
     )
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
     purpose: Mapped[TokenPurpose] = mapped_column(
         SqlEnum(TokenPurpose, name="token_purpose", values_callable=_enum_values),
         nullable=False,
