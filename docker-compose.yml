@@ -53,9 +53,16 @@ services:
       MAX_JOB_ATTEMPTS: ${MAX_JOB_ATTEMPTS:-3}
       RECORDINGS_DIR: /data/recordings
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Speech models (Step 3). The models download once into omis_models.
+      WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+      WHISPER_MODEL_DIR: /models/whisper
+      HF_HOME: /models/hf
+      HF_TOKEN: ${HF_TOKEN:-}
     volumes:
       # The same recording files as the API (CMP-07); read by the pipeline (B-02).
       - omis_recordings:/data/recordings
+      - omis_models:/models
 
   api:
     build:
@@ -102,3 +109,4 @@ volumes:
   omis_pgdata:
   omis_redisdata:
   omis_recordings:
+  omis_models:

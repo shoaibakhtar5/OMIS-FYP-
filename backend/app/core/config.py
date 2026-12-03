@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=500 * 1024 * 1024, ge=1)
     max_recording_seconds: int = Field(default=3 * 60 * 60, ge=1)
     playback_link_minutes: int = Field(default=10, ge=1)
+    # A transcript segment scoring below this (0..1) is shown as low confidence (EP-24).
+    low_confidence_below: float = Field(default=0.5, ge=0, le=1)
 
     # Security & Tokens (NFR-SEC-03, NFR-SEC-09, NFR-SEC-14, FR-UM-06, FR-UM-10)
     jwt_secret: str = Field(default=_DEFAULT_DEV_JWT_SECRET, min_length=16)
