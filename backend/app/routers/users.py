@@ -148,7 +148,8 @@ def user_directory(
 
 
 def _profile_response(user: User, db: Session) -> ProfileResponse:
-    """The user plus their own organization's name (UI-01). The organization is
+    """The user plus their own organization's name (UI-01) and recording notice
+    (ISSUES #25). The organization is
     taken from the signed-in user, never from the request (DD-05)."""
     org = (
         OrganizationRepository(db).get_by_id(user.organization_id) if user.organization_id else None
@@ -157,6 +158,7 @@ def _profile_response(user: User, db: Session) -> ProfileResponse:
         {
             **user_to_response(user).model_dump(),
             "organization_name": org.name if org else None,
+            "consent_text": org.consent_text if org else None,
         }
     )
 
