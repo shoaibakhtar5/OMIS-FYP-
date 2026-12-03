@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canOpen, landingPath } from './landing'
+import { canOpenUrl, landingPath } from './landing'
 
 describe('landingPath', () => {
   it('returns to the asked-for page when the role may open it', () => {
@@ -14,7 +14,7 @@ describe('landingPath', () => {
   })
 
   it('matches routes with parameters', () => {
-    expect(canOpen('/meetings/m-2/speakers', 'CEO')).toBe(true)
-    expect(canOpen('/meetings/m-2/speakers', 'EMPLOYEE')).toBe(false)
+    expect(canOpenUrl('/meetings/m-2/speakers', 'CEO')).toBe(true)
+    expect(canOpenUrl('/meetings/m-2/speakers', 'EMPLOYEE')).toBe(false)
   })
 })
