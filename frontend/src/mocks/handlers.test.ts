@@ -3,10 +3,10 @@ import { login, logout } from '../api/auth'
 import { callEndpoint } from '../api/client'
 import { ENDPOINTS } from '../api/endpoints'
 import { updateProfile } from '../api/users'
-import { TASK_STATUS_LABELS, type TaskStatus } from '../types'
+import { DASHBOARD_WIDGETS, TASK_STATUS_LABELS, type TaskStatus } from '../types'
 import { MOCK_MEETINGS, MOCK_RECORDINGS, MOCK_TASKS, MOCK_TRANSCRIPTS } from './data'
 import { mockSettings, resetMockData } from './handlers'
-import { MOCK_ORG_ID, MOCK_WRONG_PASSWORD } from './users'
+import { MOCK_EXTRA_USERS, MOCK_ORG_ID, MOCK_USERS, MOCK_WRONG_PASSWORD } from './users'
 
 beforeEach(async () => {
   mockSettings.delayMs = 0
@@ -453,14 +453,72 @@ describe('mock API: users and administration (UC-04, UC-05, UC-06)', () => {
   })
 })
 
-describe('mock API: dashboards (Table 17)', () => {
-  it('gives HR aggregate participation by department, never individuals (BR-08)', async () => {
+describe('mock API: dashboards (Table 17, FR-DB-05 to FR-DB-07)', () => {
+  /** Every person in the demo organization: name and id. */
+  const people = [...Object.values(MOCK_USERS), ...MOCK_EXTRA_USERS].filter(
+    (u) => u.orgId === MOCK_ORG_ID,
+  )
+
+  it('gives each role exactly its own widgets', async () => {
+    const expected: [string, string[]][] = [
+      ['ceo@omis.test', [...DASHBOARD_WIDGETS.CEO]],
+      ['pm@omis.test', [...DASHBOARD_WIDGETS.PROJECT_MANAGER]],
+      ['employee@omis.test', [...DASHBOARD_WIDGETS.EMPLOYEE]],
+      ['hr@omis.test', [...DASHBOARD_WIDGETS.HR_MANAGER]],
+      ['marketing@omis.test', [...DASHBOARD_WIDGETS.MARKETING_MANAGER]],
+    ]
+    for (const [email, widgets] of expected) {
+      await login(email, 'x')
+      const { kind, ...rest } = await callEndpoint(ENDPOINTS.getDashboard)
+      expect(kind, email).toBeTruthy()
+      expect(Object.keys(rest).sort(), email).toEqual([...widgets].sort())
+      await logout()
+    }
+  })
+
+  it('sends one widget when asked, and refuses a widget of another role', async () => {
+    await login('pm@omis.test', 'x')
+    const part = await callEndpoint(ENDPOINTS.getDashboard, { input: { widget: 'overdueTasks' } })
+    expect(Object.keys(part).sort()).toEqual(['kind', 'overdueTasks'])
+    expect(part.overdueTasks?.every((t) => t.overdue)).toBe(true)
+    await expect(
+      callEndpoint(ENDPOINTS.getDashboard, { input: { widget: 'openRisks' } }),
+    ).rejects.toMatchObject({ code: 'UNKNOWN_WIDGET' })
+  })
+
+  it('gives an employee only their own open tasks, by due date', async () => {
+    await login('employee@omis.test', 'x')
+    const { openTasks = [] } = await callEndpoint(ENDPOINTS.getDashboard, {
+      input: { widget: 'openTasks' },
+    })
+    const dated = openTasks.filter((t) => t.dueDate).map((t) => t.dueDate!)
+    expect(dated).toEqual([...dated].sort())
+    const own = MOCK_TASKS.filter((t) => t.ownerId === 'u-emp').map((t) => t.id)
+    expect(openTasks.every((t) => own.includes(t.id))).toBe(true)
+  })
+
+  it('filters the CEO decisions by meeting date', async () => {
+    await login('ceo@omis.test', 'x')
+    const all = await callEndpoint(ENDPOINTS.getDashboard, {
+      input: { widget: 'decisions', days: 90 },
+    })
+    expect(all.decisions?.length).toBeGreaterThan(0)
+    const none = await callEndpoint(ENDPOINTS.getDashboard, {
+      input: { widget: 'decisions', from: '2030-01-01T00:00:00Z' },
+    })
+    expect(none.decisions).toEqual([])
+  })
+
+  it('gives HR aggregate participation and no individual names or ids (BR-08)', async () => {
     await login('hr@omis.test', 'x')
-    const dashboard = await callEndpoint(ENDPOINTS.getDashboard)
+    const dashboard = await callEndpoint(ENDPOINTS.getDashboard, { input: { days: 90 } })
     expect(dashboard.kind).toBe('HR_MANAGER')
-    if (dashboard.kind !== 'HR_MANAGER') return
-    expect(dashboard.participationByDepartment.length).toBeGreaterThan(0)
-    expect(JSON.stringify(dashboard.participationByDepartment)).not.toMatch(/u-|Hamza|Ayesha/)
+    expect(dashboard.participationByDepartment?.length).toBeGreaterThan(0)
+    const payload = JSON.stringify(dashboard)
+    for (const person of people) {
+      expect(payload, person.name).not.toContain(person.name)
+      expect(payload, person.id).not.toContain(`"${person.id}"`)
+    }
   })
 
   it('has no dashboard for the platform Super Admin', async () => {

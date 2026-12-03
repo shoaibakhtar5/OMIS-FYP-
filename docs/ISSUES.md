@@ -78,11 +78,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Conflict**: `CLAUDE.md` and `README.md` say branches are `feature/<name>`. The agreed agent working rule is `feature/<work-package>-<short-name>` (for example `feature/b01-auth-foundation`). The current branch satisfies both.
 - **Action**: Update `CLAUDE.md` / `README.md` if the work-package prefix becomes the team rule.
 
-## 17. Dashboard widgets "load independently" (SDS 3.6.2 SC-03) vs one EP-35 payload — Open
+## 17. Dashboard widgets "load independently" (SDS 3.6.2 SC-03) vs one EP-35 payload — Proposed
 
-- **Conflict**: Table 52 says the dashboard widgets load independently, each with its own error state. Appendix F has one endpoint, EP-35 `GET /dashboard`, that returns every widget in one payload. One failed call therefore blanks the whole page.
-- **Current decision (Member A)**: Keep the single EP-35 call, because the contract wins. Each widget still has its own empty state.
-- **Action**: Either accept this and note it in Table 52, or split EP-35 into per-widget endpoints.
+- **Conflict**: Table 52 and FR-DB-07 say the dashboard widgets load independently, and a failing widget shows an error and a retry control without stopping the others. Appendix F has one endpoint, EP-35 `GET /dashboard`, that returns every widget in one payload, so one failed call blanked the whole page.
+- **Proposal (Member A, `feature/dashboards-spec`)**: keep EP-35, and add an optional `widget` query parameter. `GET /dashboard?widget=openRisks` returns `{ kind, openRisks }` only; a widget of another role gives 400 `UNKNOWN_WIDGET`. The frontend asks once per widget, so each widget has its own loading, empty and error-with-Retry state. Without `widget` the endpoint still returns every widget of the role. Also `from`/`to` for the CEO decisions date filter, and `overdueTasks` (the list) replaces `overdueCount` for the PM and Employee ("overdue tasks" in Table 17).
+- **Action for Member B**: agree the parameters in `openapi.yaml`, then build each widget as its own query, so one failing query only fails its widget.
 
 ## 18. Organization name in the header (UI-01) — Resolved
 

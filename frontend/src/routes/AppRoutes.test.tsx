@@ -55,7 +55,8 @@ const CASES = ACCESS.flatMap(([path, title, allowed]) =>
 describe('route guard per role', () => {
   it.each(CASES)('$path as $role: allowed=$allowed', ({ path, title, role, allowed }) => {
     renderAt(path, MOCK_USERS[role])
-    const expected = allowed ? title : 'No access'
+    // The Super Admin has no dashboard: /dashboard sends them home to Organizations.
+    const expected = allowed ? title : path === '/dashboard' ? 'Organizations' : 'No access'
     expect(screen.getByRole('heading', { level: 1, name: expected })).toBeInTheDocument()
   })
 })

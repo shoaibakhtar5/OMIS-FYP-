@@ -1,5 +1,6 @@
 import type {
   Dashboard,
+  DashboardQuery,
   Meeting,
   MeetingAnalysis,
   MeetingSummary,
@@ -48,14 +49,27 @@ function taskSummary(t: Task): TaskSummary {
   }
 }
 
+/** Soonest due date first; tasks without a due date last. */
+const byDueDate = (a: Task, b: Task) =>
+  (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31')
+
 function countByStatus(tasks: Task[]): Record<TaskStatus, number> {
   const counts = { SUGGESTED: 0, APPROVED: 0, REJECTED: 0, IN_PROGRESS: 0, COMPLETED: 0 }
   for (const t of tasks) counts[t.status] += 1
   return counts
 }
 
-/** Builds the dashboard of the user's role (SRS Table 17) from the mock data. */
-export function buildDashboard(user: User, data: DashboardData): Dashboard {
+/**
+ * Builds the dashboard of the user's role (SRS Table 17) from the mock data.
+ * Only records the user may see go in (FR-DB-05). `days` limits the
+ * time-based widgets (meeting lists and decisions) to the last 7, 30 or 90
+ * days (FR-DB-11); `from`/`to` filter the CEO's decisions by meeting date.
+ */
+export function buildDashboard(
+  user: User,
+  data: DashboardData,
+  query: DashboardQuery = {},
+): Dashboard {
   const summary = (m: MeetingRecord): MeetingSummary => {
     const view = data.meetingView(m)
     return {
@@ -66,18 +80,17 @@ export function buildDashboard(user: User, data: DashboardData): Dashboard {
       processingStatus: view.recording?.status ?? null,
     }
   }
+  const since = now - (query.days ?? 30) * DAY_MS
+  const inPeriod = (m: MeetingRecord) => time(m.scheduledStart) >= since
   const byDate = (a: MeetingRecord, b: MeetingRecord) =>
     b.scheduledStart.localeCompare(a.scheduledStart)
   const visible = data.meetings.filter(data.canView).sort(byDate)
+  const ended = visible.filter((m) => m.status === 'ENDED' && inPeriod(m))
   const upcoming = visible
     .filter((m) => m.status === 'SCHEDULED' || m.status === 'IN_PROGRESS')
     .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart))
     .map(summary)
-  const recent = visible
-    .filter((m) => m.status === 'ENDED')
-    .slice(0, 5)
-    .map(summary)
-  const ownTasks = data.tasks.filter((t) => t.ownerId === user.id && isOpen(t))
+  const ownTasks = data.tasks.filter((t) => t.ownerId === user.id && isOpen(t)).sort(byDueDate)
   const organized = visible.filter((m) => m.organizerId === user.id)
   const organizedIds = new Set(organized.map((m) => m.id))
   const organizedTasks = data.tasks.filter(
@@ -86,14 +99,19 @@ export function buildDashboard(user: User, data: DashboardData): Dashboard {
 
   switch (user.role) {
     case 'CEO': {
-      const ended = visible.filter((m) => m.status === 'ENDED')
+      const from = query.from ? time(query.from) : since
+      const to = query.to ? time(query.to) : Infinity
+      const decided = visible.filter(
+        (m) =>
+          m.status === 'ENDED' && time(m.scheduledStart) >= from && time(m.scheduledStart) < to,
+      )
       return {
         kind: 'CEO',
         latestMeetings: ended.slice(0, 5).map((m) => ({
           ...summary(m),
           summary: data.analyses[m.id]?.summary ?? null,
         })),
-        decisions: ended.flatMap((m) =>
+        decisions: decided.flatMap((m) =>
           (data.analyses[m.id]?.decisions ?? []).map((d) => ({
             id: d.id,
             statement: d.statement,
@@ -102,15 +120,18 @@ export function buildDashboard(user: User, data: DashboardData): Dashboard {
             date: m.scheduledStart,
           })),
         ),
-        openRisks: ended.flatMap((m) =>
-          (data.analyses[m.id]?.risks ?? []).map((r) => ({
-            id: r.id,
-            description: r.description,
-            raisedBy: r.raisedBy,
-            meetingId: m.id,
-            meetingTitle: m.title,
-          })),
-        ),
+        // Open risks are not limited to the period: a risk stays open until handled.
+        openRisks: visible
+          .filter((m) => m.status === 'ENDED')
+          .flatMap((m) =>
+            (data.analyses[m.id]?.risks ?? []).map((r) => ({
+              id: r.id,
+              description: r.description,
+              raisedBy: r.raisedBy,
+              meetingId: m.id,
+              meetingTitle: m.title,
+            })),
+          ),
         tasksByStatus: countByStatus(data.tasks),
         reviewOverdue: data.tasks.filter(
           (t) => t.status === 'SUGGESTED' && now - time(t.createdAt) > 7 * DAY_MS,
@@ -119,8 +140,11 @@ export function buildDashboard(user: User, data: DashboardData): Dashboard {
     }
 
     case 'PROJECT_MANAGER': {
+      // Tasks of the meetings the PM takes part in (organizer or invited).
       const participated = new Set(visible.map((m) => m.id))
-      const teamOpen = data.tasks.filter((t) => participated.has(t.meetingId) && isOpen(t))
+      const teamOpen = data.tasks
+        .filter((t) => participated.has(t.meetingId) && isOpen(t))
+        .sort(byDueDate)
       const perAssignee = new Map<string, number>()
       for (const t of teamOpen)
         if (t.ownerId) perAssignee.set(t.ownerId, (perAssignee.get(t.ownerId) ?? 0) + 1)
@@ -131,38 +155,49 @@ export function buildDashboard(user: User, data: DashboardData): Dashboard {
           return t.status === 'SUGGESTED' && !!m && data.canReview(m)
         }).length,
         openTasks: teamOpen.map(taskSummary),
-        overdueCount: teamOpen.filter(isOverdue).length,
+        overdueTasks: teamOpen.filter(isOverdue).map(taskSummary),
         openTasksPerAssignee: [...perAssignee.entries()]
           .map(([id, count]) => ({
             user: { id, name: data.users.find((u) => u.id === id)?.name ?? id },
             count,
           }))
           .sort((a, b) => b.count - a.count),
-        recentMeetings: recent,
+        recentMeetings: ended.slice(0, 5).map(summary),
       }
     }
 
-    case 'EMPLOYEE':
+    case 'EMPLOYEE': {
+      // Attended: joined the live room, or took part in an uploaded meeting.
+      const attended = (m: MeetingRecord) => {
+        const live = data.recordings.some((r) => r.meetingId === m.id && r.source === 'LIVE')
+        return live
+          ? data.attendance.some(
+              (a) => a.meetingId === m.id && a.userId === user.id && a.firstJoinedAt,
+            )
+          : m.participantIds.includes(user.id)
+      }
       return {
         kind: 'EMPLOYEE',
         openTasks: ownTasks.map(taskSummary),
-        overdueCount: ownTasks.filter(isOverdue).length,
+        overdueTasks: ownTasks.filter(isOverdue).map(taskSummary),
         upcomingMeetings: upcoming,
-        recentMeetings: recent,
+        recentMeetings: ended.filter(attended).slice(0, 5).map(summary),
       }
+    }
 
     case 'HR_MANAGER': {
       // Aggregate by department, never individuals (BR-08).
       const held = data.meetings.filter(
         (m) =>
           m.status === 'ENDED' &&
+          inPeriod(m) &&
           data.recordings.some((r) => r.meetingId === m.id && r.source === 'LIVE'),
       )
       const departments = [...new Set(data.users.map((u) => u.department ?? 'No department'))]
       return {
         kind: 'HR_MANAGER',
-        ownMeetings: organized.map(summary),
-        ownMeetingTasks: organizedTasks.map(taskSummary),
+        ownMeetings: organized.filter(inPeriod).map(summary),
+        ownMeetingTasks: organizedTasks.sort(byDueDate).map(taskSummary),
         participationByDepartment: departments
           .map((department) => {
             const members = data.users.filter(
@@ -203,10 +238,11 @@ export function buildDashboard(user: User, data: DashboardData): Dashboard {
       )
       return {
         kind: 'MARKETING_MANAGER',
-        ownMeetings: organized.map(summary),
-        ownMeetingTasks: organizedTasks.map(taskSummary),
+        ownMeetings: organized.filter(inPeriod).map(summary),
+        ownMeetingTasks: organizedTasks.sort(byDueDate).map(taskSummary),
         departmentOpenTasks: data.tasks
           .filter((t) => isOpen(t) && t.ownerId && colleagues.has(t.ownerId))
+          .sort(byDueDate)
           .map((t) => ({ ...taskSummary(t), owner: { id: t.ownerId!, name: t.ownerName ?? '' } })),
       }
     }
