@@ -51,7 +51,8 @@ export default function TopBar({
 
       {extra}
 
-      <NotificationBell />
+      {/* Notifications belong to organizations; the platform Super Admin has none. */}
+      {role !== 'SUPER_ADMIN' && <NotificationBell />}
       <button
         type="button"
         className={styles.iconButton}
