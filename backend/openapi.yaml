@@ -2317,7 +2317,7 @@ components:
             nullable: true
             description: >-
               The recording notice from the organization settings (OrgSettings.consentText),
-              shown before joining a meeting and when uploading (BR-05, docs/ISSUES.md #24).
+              shown before joining a meeting and when uploading (BR-05, docs/ISSUES.md #25).
               Null for the platform Super Admin.
     DirectoryEntry:
       type: object

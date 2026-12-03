@@ -140,7 +140,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
   - `ProfileResponse.organizationName` is nullable in the contract, null for the Super Admin, as the frontend mock already returns.
   - EP-35 (dashboard) is not built yet; it will refuse the Super Admin when it is (plan Step 5).
 
-## 24. Recording notice text for every participant (BR-05) — Proposed
+## 25. Recording notice text for every participant (BR-05) — Proposed
 
 - **Conflict**: the recording notice that participants read before joining a meeting is the organization's text (`OrgSettings.consentText`, UC-06), but only the CEO may read the settings (EP-12). Employees and managers who join a meeting could not get the text, so the screens showed a fixed sentence.
 - **Proposal**: `GET /users/me` (EP-11, schema `Profile`) also returns `consentText`, the organization's recording notice, the same way it already returns `organizationName`. Null for the platform Super Admin. The frontend shows a standard sentence when the text is empty.
