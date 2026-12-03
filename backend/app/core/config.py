@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     # Job queue broker (CMP-04, TBC-06 provisional: Celery with Redis)
     redis_url: str = "redis://localhost:6379/0"
 
+    # Recording files (CMP-07, FR-MM-07, NFR-PERF-05, NFR-SEC-08)
+    recordings_dir: str = "./storage/recordings"  # outside any public directory
+    upload_chunk_bytes: int = Field(default=5 * 1024 * 1024, ge=1)
+    max_upload_bytes: int = Field(default=500 * 1024 * 1024, ge=1)
+    max_recording_seconds: int = Field(default=3 * 60 * 60, ge=1)
+    playback_link_minutes: int = Field(default=10, ge=1)
+
     # Security & Tokens (NFR-SEC-03, NFR-SEC-09, NFR-SEC-14, FR-UM-06, FR-UM-10)
     jwt_secret: str = Field(default=_DEFAULT_DEV_JWT_SECRET, min_length=16)
     jwt_algorithm: str = "HS256"

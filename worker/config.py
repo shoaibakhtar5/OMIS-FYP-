@@ -26,6 +26,9 @@ class WorkerSettings(BaseSettings):
     # again. It must be longer than the longest job, or a running job would be
     # handed out a second time. Default 4 hours (NFR-REL-04).
     redis_visibility_timeout_seconds: int = Field(default=14_400, gt=MAX_RECORDING_SECONDS)
+    # A job that was started this many times without finishing (the worker stopped
+    # each time) is marked Failed instead of being requeued again.
+    max_job_attempts: int = Field(default=3, ge=1)
     log_level: str = "INFO"
 
 

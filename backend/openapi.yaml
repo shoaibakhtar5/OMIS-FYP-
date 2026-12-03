@@ -711,49 +711,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-  /meetings/{id}/recordings:
-    post:
-      tags:
-      - EP-17
-      operationId: createUploadSession
-      summary: Create an upload session with the consent flag
-      description: SRS v1.1 version, replaced by `POST /uploads` in the platform model.
-        Organizer only. Consent required; MP3, WAV, M4A, OGG or WebM up to 500 MB.
-      deprecated: true
-      x-roles:
-      - CEO
-      - PROJECT_MANAGER
-      - HR_MANAGER
-      - MARKETING_MANAGER
-      parameters:
-      - $ref: '#/components/parameters/Id'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateUploadSessionRequest'
-      responses:
-        '201':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UploadSession'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '413':
-          $ref: '#/components/responses/TooLarge'
   /uploads:
     post:
       tags:
@@ -799,7 +756,9 @@ paths:
       - EP-18
       operationId: uploadChunk
       summary: Upload a chunk
-      description: Chunks are numbered from 0.
+      description: Chunks are numbered from 0. Sending a chunk again replaces it (safe resume).
+        400 INVALID_CHUNK for a number outside the session; 413 FILE_TOO_LARGE for a chunk
+        larger than chunkSizeBytes.
       x-roles:
       - CEO
       - PROJECT_MANAGER
@@ -837,6 +796,9 @@ paths:
       operationId: completeUpload
       summary: Complete the upload and queue processing
       description: All chunks received; at most three hours long. Status Uploaded, then Queued.
+        400 INCOMPLETE_UPLOAD (details.missingChunks), UNSUPPORTED_FORMAT (not readable as
+        audio) or TOO_LONG (over three hours); an invalid file does not become a recording
+        (FR-MM-08).
       x-roles:
       - CEO
       - PROJECT_MANAGER
@@ -918,7 +880,9 @@ paths:
       - EP-22
       operationId: deleteRecordingFile
       summary: Delete the recording file
-      description: Organizer only. Transcript, analysis and tasks are kept.
+      description: Organizer only. Transcript, analysis and tasks are kept. 400 INVALID_STATE
+        while the recording is Queued, Transcribing, Diarizing or Analyzing (the worker still
+        needs the file).
       x-roles:
       - CEO
       - PROJECT_MANAGER
@@ -958,6 +922,42 @@ paths:
                 $ref: '#/components/schemas/PlaybackUrl'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /recordings/{id}/audio:
+    get:
+      tags:
+      - EP-23
+      operationId: streamRecordingAudio
+      summary: The audio behind a playback link
+      description: >-
+        The url returned by getPlaybackUrl points here. The browser's audio player
+        cannot send the Authorization header, so access is by the signed token in the
+        link: valid 10 minutes, for this recording only (NFR-SEC-08, CMP-07). Supports
+        HTTP Range requests for seeking. 403 LINK_INVALID for an expired or wrong
+        token; 410 FILE_DELETED after EP-22.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: token
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The audio file
+          content:
+            audio/*:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: Part of the audio file (Range request)
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -2898,25 +2898,6 @@ components:
             $ref: '#/components/schemas/Id'
         agenda:
           type: string
-        fileName:
-          type: string
-        sizeBytes:
-          type: integer
-          maximum: 524288000
-        format:
-          $ref: '#/components/schemas/RecordingFormat'
-        consentConfirmed:
-          type: boolean
-          description: Must be true (BR-05)
-    CreateUploadSessionRequest:
-      deprecated: true
-      type: object
-      required:
-      - fileName
-      - sizeBytes
-      - format
-      - consentConfirmed
-      properties:
         fileName:
           type: string
         sizeBytes:

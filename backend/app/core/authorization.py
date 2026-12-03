@@ -73,8 +73,13 @@ def _get_current_user_base(
     request: Request,
     db: Session,
     settings: Settings,
+    *,
+    touch: bool = True,
 ) -> User:
-    """Decode access token, enforce inactivity timeout, touch session. Raises AuthenticationError."""
+    """Decode access token, enforce inactivity timeout, touch session. Raises AuthenticationError.
+
+    touch=False is for polling endpoints (EP-20): they check the timeout but do not
+    count as activity, so an open status page does not keep a session alive."""
     raw_token = _extract_bearer(request)
     if not raw_token:
         raise AuthenticationError("Missing authorization token.")
@@ -112,9 +117,11 @@ def _get_current_user_base(
                     "Your session has expired due to inactivity. Please sign in again.",
                     code="SESSION_EXPIRED",
                 )
-            # Throttled touch
-            token_repo.touch_session(session_id, org_id, settings.inactivity_touch_interval_seconds)
-            db.commit()
+            if touch:  # throttled
+                token_repo.touch_session(
+                    session_id, org_id, settings.inactivity_touch_interval_seconds
+                )
+                db.commit()
 
     return user
 
@@ -152,7 +159,7 @@ def require_role(*roles: UserRole):
     return _dep
 
 
-def require_meeting_access():
+def require_meeting_access(*, touch: bool = True):
     """BR-07: Super Admin must never read meeting content.
 
     Per SRS Table 15, HR_MANAGER may read meetings they participated in;
@@ -164,7 +171,7 @@ def require_meeting_access():
         db: Session = Depends(get_db),
         settings: Settings = Depends(get_settings),
     ) -> User:
-        user = _get_current_user_base(request, db, settings)
+        user = _get_current_user_base(request, db, settings, touch=touch)
         if user.role == UserRole.SUPER_ADMIN:
             raise ForbiddenError(
                 "Super Admins manage the system but cannot read meeting content (BR-07).",

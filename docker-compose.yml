@@ -50,7 +50,12 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-omis}:${POSTGRES_PASSWORD:-omis}@db:5432/${POSTGRES_DB:-omis}
       REDIS_URL: redis://redis:6379/0
       REDIS_VISIBILITY_TIMEOUT_SECONDS: ${REDIS_VISIBILITY_TIMEOUT_SECONDS:-14400}
+      MAX_JOB_ATTEMPTS: ${MAX_JOB_ATTEMPTS:-3}
+      RECORDINGS_DIR: /data/recordings
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      # The same recording files as the API (CMP-07); read by the pipeline (B-02).
+      - omis_recordings:/data/recordings
 
   api:
     build:
@@ -81,6 +86,10 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@omis.local}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      RECORDINGS_DIR: /data/recordings
+    volumes:
+      # Recording files, outside any public directory (CMP-07, NFR-SEC-08).
+      - omis_recordings:/data/recordings
     ports:
       - "8000:8000"
     healthcheck:
@@ -92,3 +101,4 @@ services:
 volumes:
   omis_pgdata:
   omis_redisdata:
+  omis_recordings:
