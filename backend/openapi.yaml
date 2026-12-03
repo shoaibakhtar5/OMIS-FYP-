@@ -47,7 +47,7 @@ paths:
       description: Public. Stores the request as a PENDING organization; no account is created
         and nothing is signed in. The Super Admin approves (EP-44) or rejects (EP-45) it.
         409 `EMAIL_TAKEN` when an account uses the contact e-mail address, 409 `REQUEST_PENDING`
-        when a request from it is already waiting.
+        when a request from it is already waiting. Rate-limited per client like login (429).
       security: []
       requestBody:
         required: true
@@ -238,7 +238,7 @@ paths:
       operationId: createUser
       summary: Create a user
       description: The account starts as INVITED with a one-time password link. The role is
-        never SUPER_ADMIN; only the CEO creates CEO accounts (403 `CEO_ONLY`).
+        never SUPER_ADMIN (400 `INVALID_ROLE`); only the CEO creates CEO accounts (403 `CEO_ONLY`).
       x-roles:
       - CEO
       - HR_MANAGER
@@ -273,7 +273,7 @@ paths:
       summary: Change role or status
       description: Only the CEO changes CEO accounts or gives the CEO role (403 `CEO_ONLY`).
         Nobody changes their own role or status (400 `OWN_ACCOUNT`), so an organization always
-        keeps an active CEO. The role is never SUPER_ADMIN.
+        keeps an active CEO. The role is never SUPER_ADMIN (400 `INVALID_ROLE`).
       x-roles:
       - CEO
       - HR_MANAGER
