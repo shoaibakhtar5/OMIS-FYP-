@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.enums import TokenPurpose
@@ -62,6 +62,19 @@ class AuthTokenRepository:
 
     def revoke(self, token: AuthToken) -> None:
         token.revoked_at = datetime.now(UTC)
+        self._db.flush()
+
+    def revoke_refresh_tokens_of_org(self, org_id: uuid.UUID) -> None:
+        """End every session of an organization (EP-46 suspend, docs/ISSUES.md #23)."""
+        self._db.execute(
+            update(AuthToken)
+            .where(
+                AuthToken.organization_id == org_id,
+                AuthToken.purpose == TokenPurpose.REFRESH,
+                AuthToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC))
+        )
         self._db.flush()
 
     def revoke_all_for_user(

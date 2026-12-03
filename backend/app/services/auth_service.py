@@ -173,6 +173,12 @@ class AuthService:
                 "Refresh token is invalid or has expired.", code="TOKEN_EXPIRED"
             )
 
+        # A suspended organization's users are told so (403 ORGANIZATION_SUSPENDED),
+        # even though suspending revoked their refresh tokens (EP-46).
+        owner = self._users.get_by_id_unscoped(token_row.user_id)
+        if owner is not None:
+            ensure_organization_active(self._db, owner)
+
         # Detect if the token was already used or revoked → revoke entire session as a precaution
         if token_row.revoked_at is not None or token_row.used_at is not None:
             if token_row.session_id:
@@ -197,9 +203,6 @@ class AuthService:
         user = self._users.get_by_id_unscoped(token_row.user_id)
         if user is None or user.status == UserStatus.DEACTIVATED:
             raise AuthenticationError("User account not found or deactivated.")
-        # A suspended organization's refresh tokens stop working (EP-46). Like the
-        # check above, this raises before anything is committed.
-        ensure_organization_active(self._db, user)
 
         # Issue fresh pair with same session_id and preserve last_used_at (NFR-SEC-14:
         # token refresh must NOT reset the inactivity clock; only real requests do).

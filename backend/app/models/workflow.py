@@ -195,10 +195,10 @@ class AuditEvent(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    # The organization the event concerns; null only for the platform Super Admin's
-    # own events, such as their login (docs/ISSUES.md #23).
-    organization_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
+    # The organization the event concerns (NOT NULL, docs/ISSUES.md #2); platform
+    # events use the organization they are about (docs/ISSUES.md #23).
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
     )
     # Not tied to the event's organization: the platform Super Admin acts on
     # organizations they do not belong to (EP-44 to EP-47).

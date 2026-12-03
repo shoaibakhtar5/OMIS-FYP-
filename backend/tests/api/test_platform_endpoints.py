@@ -232,6 +232,9 @@ def test_suspension_refuses_login_refresh_and_every_request_until_reactivated(
     )
     assert (resp.status_code, resp.json()["status"]) == (200, "ACTIVE")
     assert _login(client, ceo.email).status_code == 200
+    # Suspending revoked the old sessions: the old refresh token no longer works.
+    resp = client.post(f"{API}/auth/refresh", json={"refreshToken": signed_in["refreshToken"]})
+    assert resp.status_code == 401
     resp = client.post(
         f"{API}/platform/organizations/{org.id}/reactivate", headers=_auth(admin_token)
     )
@@ -332,10 +335,9 @@ def test_the_platform_admin_signs_in_refreshes_and_signs_out(client, db, setting
         headers=_auth(tokens["accessToken"]),
     )
     assert resp.status_code == 204
-    # Their own events have no organization (EP-48 shows them, EP-13 never does).
-    events = db.scalars(select(AuditEvent).where(AuditEvent.actor_id == admin.id)).all()
-    assert {e.action for e in events} >= {"login_succeeded", "logout"}
-    assert {e.organization_id for e in events} == {None}
+    # audit_events.organization_id stays NOT NULL (ISSUES #2): their own events,
+    # which concern no organization, go to the application log instead.
+    assert db.scalars(select(AuditEvent).where(AuditEvent.actor_id == admin.id)).all() == []
 
 
 def test_the_platform_admin_cannot_read_meetings(client, platform_admin):
@@ -389,3 +391,68 @@ def test_command_creates_the_platform_super_admin(client, db):
         args = {"email": email, "name": "Owner", "password": PASSWORD, **kwargs}
         with pytest.raises(CliError, match=message):
             create_super_admin(db, **args)
+
+
+def test_access_requests_are_rate_limited_like_login(client, settings):
+    for _ in range(settings.login_rate_limit_requests):
+        _request(client)
+    resp = _request(client)
+    assert resp.status_code == 429
+    assert "Retry-After" in resp.headers
+    # Login attempts are counted separately.
+    assert _login(client, "nobody@nowhere.org").status_code == 401
+
+
+def test_a_newly_approved_organization_sees_no_other_organizations_data(
+    client, db, settings, platform_admin
+):
+    from tests.api.test_meetings_endpoints import _add_meeting
+
+    admin, admin_token = platform_admin
+    other, other_ceo, _other_token, _r = _create_org_and_admin(db, settings)
+    other_employee, _ = _create_user(db, settings, other.id, UserRole.EMPLOYEE)
+    other_meeting = _add_meeting(db, other.id, other_ceo.id, [other_employee.id])
+
+    email = f"new-{uuid.uuid4().hex[:6]}@acme.org"
+    org = _pending_org(client, db, contactEmail=email)
+    body = client.post(
+        f"{API}/platform/organizations/{org.id}/approve", headers=_auth(admin_token)
+    ).json()
+    link_token = body["passwordLink"]["link"].split("token=")[1]
+    client.post(
+        f"{API}/auth/password-reset/confirm", json={"token": link_token, "password": PASSWORD}
+    )
+    token = _login(client, email).json()["accessToken"]
+    new_ceo_id = body["firstAccount"]["id"]
+
+    users = client.get(f"{API}/users", headers=_auth(token)).json()
+    assert [u["id"] for u in users["items"]] == [new_ceo_id]
+    directory = client.get(f"{API}/users/directory", headers=_auth(token)).json()
+    assert [u["id"] for u in directory] == [new_ceo_id]
+    assert client.get(f"{API}/meetings", headers=_auth(token)).json()["total"] == 0
+    assert client.get(f"{API}/meetings/{other_meeting.id}", headers=_auth(token)).status_code == 404
+    resp = client.patch(
+        f"{API}/users/{other_employee.id}", json={"department": "X"}, headers=_auth(token)
+    )
+    assert resp.status_code == 404
+    events = client.get(f"{API}/audit-events", headers=_auth(token)).json()["items"]
+    assert {e["actorId"] for e in events} <= {None, new_ceo_id, str(admin.id)}
+
+
+def test_renaming_in_the_settings_renames_the_organization_on_the_platform_list(
+    client, db, settings, platform_admin
+):
+    _admin, admin_token = platform_admin
+    org, _ceo, ceo_token, _r = _create_org_and_admin(db, settings)
+    current = client.get(f"{API}/organization/settings", headers=_auth(ceo_token)).json()
+    resp = client.put(
+        f"{API}/organization/settings",
+        json={**current, "organizationName": "Renamed Corp"},
+        headers=_auth(ceo_token),
+    )
+    assert resp.status_code == 200, resp.text
+
+    items = client.get(
+        f"{API}/platform/organizations", params={"q": "Renamed Corp"}, headers=_auth(admin_token)
+    ).json()["items"]
+    assert [i["id"] for i in items] == [str(org.id)]

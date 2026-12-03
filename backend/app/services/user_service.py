@@ -27,6 +27,16 @@ from app.repositories.organization_repository import OrganizationRepository
 from app.repositories.user_repository import UserRepository
 
 
+def _check_role(role: UserRole | None) -> None:
+    """Accounts of an organization never get the platform role (FR-UM-08,
+    docs/ISSUES.md #23)."""
+    if role == UserRole.SUPER_ADMIN:
+        raise BadRequestError(
+            "Choose one of the organization's roles. The Super Admin role is not available.",
+            code="INVALID_ROLE",
+        )
+
+
 def _require_ceo_for(actor: User, role: UserRole) -> None:
     if role == UserRole.CEO and actor.role != UserRole.CEO:
         raise ForbiddenError("Only the CEO can manage CEO accounts.", code="CEO_ONLY")
@@ -64,6 +74,7 @@ class UserService:
         department: str | None,
     ) -> tuple[User, str, datetime]:
         """Returns (user, raw_invitation_token, token_expires_at)."""
+        _check_role(role)
         _require_ceo_for(actor, role)
         existing = self._users.get_by_email(email)
         if existing:
@@ -112,6 +123,7 @@ class UserService:
         department: str | None,
         status: UserStatus | None,
     ) -> User:
+        _check_role(role)
         target = self._require_user(target_id, actor.organization_id)
         changes_role = role is not None and role != target.role
         changes_status = status is not None and status != target.status

@@ -31,13 +31,7 @@ class CreateUserRequest(CamelModel):
             raise ValueError("Name must not be blank.")
         return c
 
-    @field_validator("role")
-    @classmethod
-    def _not_super_admin(cls, v: UserRole) -> UserRole:
-        """FR-UM-08: Super Admin cannot be created via this endpoint."""
-        if v == UserRole.SUPER_ADMIN:
-            raise ValueError("Cannot create a Super Admin user via this endpoint.")
-        return v
+    # The role is never SUPER_ADMIN: checked in UserService (400 INVALID_ROLE).
 
 
 class CreateUserResponse(CamelModel):
@@ -58,13 +52,7 @@ class UpdateUserRequest(CamelModel):
     department: str | None = Field(default=None, max_length=100)
     status: UserStatus | None = None
 
-    @field_validator("role")
-    @classmethod
-    def _not_super_admin(cls, v: UserRole | None) -> UserRole | None:
-        """Accounts of an organization never get the platform role (docs/ISSUES.md #23)."""
-        if v == UserRole.SUPER_ADMIN:
-            raise ValueError("Choose a role of the organization.")
-        return v
+    # The role is never SUPER_ADMIN: checked in UserService (400 INVALID_ROLE).
 
     @field_validator("status")
     @classmethod

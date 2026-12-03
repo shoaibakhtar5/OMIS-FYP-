@@ -209,12 +209,14 @@ class PlatformService:
     # ---- EP-46: suspend and reactivate -----------------------------------------
 
     def suspend(self, actor: User, org_id: uuid.UUID) -> Organization:
-        """Its users are refused from now on (app/core/authorization.py); no data
-        is deleted."""
+        """Its users are refused from now on (app/core/authorization.py) and their
+        refresh tokens are revoked, so they sign in again after a reactivation. No
+        data is deleted."""
         org = self._organization(
             org_id, OrganizationStatus.ACTIVE, "Only an active organization can be suspended."
         )
         org.status = OrganizationStatus.SUSPENDED
+        self._tokens.revoke_refresh_tokens_of_org(org.id)
         self._log(actor, AuditAction.ORGANIZATION_SUSPENDED, org)
         self._db.commit()
         return org

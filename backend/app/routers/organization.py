@@ -81,7 +81,7 @@ def update_settings_ep(
 )
 def list_audit_events(
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=200, alias="pageSize"),
+    page_size: int = Query(default=20, ge=1, le=200, alias="pageSize"),
     from_dt: datetime | None = Query(default=None, alias="from"),
     to_dt: datetime | None = Query(default=None, alias="to"),
     actor_id: uuid.UUID | None = Query(default=None, alias="actorId"),

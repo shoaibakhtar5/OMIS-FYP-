@@ -110,10 +110,11 @@ def test_other_roles_and_the_platform_admin_cannot_manage_users(client, db, sett
     assert client.post(f"{BASE}/{target.id}/password-link", headers=_auth(token)).status_code == 403
 
 
-def test_create_user_super_admin_role_rejected_422(client, org_and_admin):
+def test_create_user_super_admin_role_rejected_400(client, org_and_admin):
     """Accounts of an organization never get the platform role."""
     _org, _admin, access_token, _rt = org_and_admin
-    assert _invite(client, access_token, role="SUPER_ADMIN").status_code == 422
+    resp = _invite(client, access_token, role="SUPER_ADMIN")
+    assert (resp.status_code, resp.json()["code"]) == (400, "INVALID_ROLE")
 
 
 def test_create_user_duplicate_409(client, org_and_admin):
@@ -199,13 +200,19 @@ def test_the_ceo_manages_another_ceo_account(client, db, settings):
     assert resp.json()["status"] == "DEACTIVATED"
 
 
-def test_update_user_platform_role_rejected_422(client, db, settings):
+def test_update_user_platform_role_rejected_400(client, db, settings):
     org, _ceo, ceo_token, _rt = _create_org_and_admin(db, settings)
     target, _ = _create_user(db, settings, org.id, UserRole.EMPLOYEE)
     resp = client.patch(
         f"{BASE}/{target.id}", json={"role": "SUPER_ADMIN"}, headers=_auth(ceo_token)
     )
-    assert resp.status_code == 422
+    assert (resp.status_code, resp.json()["code"]) == (400, "INVALID_ROLE")
+
+
+def test_lists_default_to_20_per_page(client, org_and_admin):
+    """openapi PageSize: default 20."""
+    _org, _ceo, token, _rt = org_and_admin
+    assert client.get(BASE, headers=_auth(token)).json()["pageSize"] == 20
 
 
 # ---------------------------------------------------------------------------

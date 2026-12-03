@@ -10,6 +10,7 @@ from app.core.authorization import require_super_admin
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.enums import OrganizationStatus
+from app.core.rate_limit import enforce_access_request_rate_limit
 from app.models.tenant import User
 from app.routers.users import build_password_link, user_to_response
 from app.schemas.auth import PasswordLink
@@ -49,6 +50,7 @@ def _password_link(
     response_model=OrganizationAccessRequestResult,
     status_code=status.HTTP_201_CREATED,
     summary="EP-01 – Ask for an organization to join OMIS (public)",
+    dependencies=[Depends(enforce_access_request_rate_limit)],
 )
 def request_organization_access(
     body: OrganizationAccessRequest,
@@ -68,7 +70,7 @@ def list_organizations(
     status_filter: OrganizationStatus | None = Query(default=None, alias="status"),
     q: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=200, alias="pageSize"),
+    page_size: int = Query(default=20, ge=1, le=200, alias="pageSize"),
     _admin: User = Depends(require_super_admin()),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -175,7 +177,7 @@ def list_platform_audit_events(
     actor_id: uuid.UUID | None = Query(default=None, alias="actorId"),
     action: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=200, alias="pageSize"),
+    page_size: int = Query(default=20, ge=1, le=200, alias="pageSize"),
     _admin: User = Depends(require_super_admin()),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),

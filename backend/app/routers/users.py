@@ -69,7 +69,7 @@ def build_password_link(
 )
 def list_users(
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=200, alias="pageSize"),
+    page_size: int = Query(default=20, ge=1, le=200, alias="pageSize"),
     current_user: User = Depends(require_role(*USER_ADMIN_ROLES)),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),

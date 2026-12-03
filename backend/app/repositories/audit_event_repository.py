@@ -6,7 +6,10 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.logging import get_logger
 from app.models.workflow import AuditEvent
+
+logger = get_logger(__name__)
 
 
 class AuditEventRepository:
@@ -16,15 +19,33 @@ class AuditEventRepository:
     def append(
         self,
         *,
-        org_id: uuid.UUID,
+        org_id: uuid.UUID | None,
         action: str,
         object_type: str,
         actor_id: uuid.UUID | None = None,
         object_id: str | None = None,
         object_label: str = "",
         details: dict | None = None,
-    ) -> AuditEvent:
-        """DBR-07: audit rows are only inserted, never updated or deleted."""
+    ) -> AuditEvent | None:
+        """DBR-07: audit rows are only inserted, never updated or deleted.
+
+        audit_events.organization_id is NOT NULL (docs/ISSUES.md #2). The platform
+        Super Admin's own events (sign-in, sign-out, password) concern no organization,
+        so, like failed logins for unknown e-mails, they go to the application log.
+        """
+        if org_id is None:
+            logger.info(
+                "Platform audit event",
+                extra={
+                    "extra_data": {
+                        "action": str(action),
+                        "actor_id": str(actor_id) if actor_id else None,
+                        "object_type": object_type,
+                        "object_id": object_id,
+                    }
+                },
+            )
+            return None
         event = AuditEvent(
             organization_id=org_id,
             actor_id=actor_id,

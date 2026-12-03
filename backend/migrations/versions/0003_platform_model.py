@@ -11,9 +11,9 @@ docs/ISSUES.md #23.
 - auth_tokens.organization_id may be null (the Super Admin's tokens); user_id gets
   its own foreign key, because the (user_id, organization_id) key is not checked
   when organization_id is null.
-- audit_events.organization_id may be null (the Super Admin's own events); the actor
-  key becomes actor_id -> users.id, because the Super Admin acts on organizations
-  they do not belong to.
+- audit_events.organization_id stays NOT NULL (docs/ISSUES.md #2): a platform event
+  belongs to the organization it concerns. The actor key becomes actor_id -> users.id,
+  because the Super Admin acts on organizations they do not belong to.
 
 Revision ID: 0003_platform_model
 Revises: 0002_notification_type_names
@@ -87,9 +87,7 @@ def upgrade() -> None:
         ondelete="CASCADE",
     )
 
-    # 5. Audit events: the platform's own events have no organization, and the
-    #    actor may come from outside the event's organization.
-    op.alter_column("audit_events", "organization_id", nullable=True)
+    # 5. Audit events: the actor may come from outside the event's organization.
     op.drop_constraint("fk_audit_events_actor_org", "audit_events", type_="foreignkey")
     op.create_foreign_key(
         "fk_audit_events_actor_id_users",
@@ -114,7 +112,6 @@ def downgrade() -> None:
         END $$
         """
     )
-    op.execute("DELETE FROM audit_events WHERE organization_id IS NULL")
     op.drop_index("ix_audit_events_created_desc", table_name="audit_events")
     op.drop_constraint("fk_audit_events_actor_id_users", "audit_events", type_="foreignkey")
     # Platform events name a Super Admin who is not in the event's organization.
@@ -134,7 +131,6 @@ def downgrade() -> None:
         ["id", "organization_id"],
         ondelete="SET NULL",
     )
-    op.alter_column("audit_events", "organization_id", nullable=False)
 
     op.drop_constraint("fk_auth_tokens_user_id_users", "auth_tokens", type_="foreignkey")
     op.alter_column("auth_tokens", "organization_id", nullable=False)
