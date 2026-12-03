@@ -1,9 +1,16 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
+import { ApiRequestError } from '../../api/errors'
 import { getMeeting } from '../../api/meetings'
+import * as handlers from '../../mocks/handlers'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { renderApp } from '../../test/renderApp'
+
+vi.mock('../../mocks/handlers', async (importOriginal) => {
+  const original = await importOriginal<typeof handlers>()
+  return { ...original, handleMockRequest: vi.fn(original.handleMockRequest) }
+})
 
 async function openAs(email: string) {
   const user = await login(email, 'password1')
@@ -47,6 +54,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.mocked(handlers.handleMockRequest).mockRestore()
 })
 
 describe('UploadRecordingPage (SC-06, UC-10)', () => {
@@ -130,5 +138,33 @@ describe('UploadRecordingPage (SC-06, UC-10)', () => {
     expect(meeting.title).toBe('Supplier visit debrief')
     expect(meeting.status).toBe('ENDED')
     expect(meeting.recording?.source).toBe('UPLOAD')
+  })
+
+  it('asks for another file when the server finds the recording too long', async () => {
+    // The real server measures the length after the last part (EP-19) and
+    // answers TOO_LONG; the mock cannot measure audio, so it is faked here.
+    const actual = await vi.importActual<typeof handlers>('../../mocks/handlers')
+    vi.mocked(handlers.handleMockRequest).mockImplementation((method, path, ...rest) =>
+      path.endsWith('/complete')
+        ? Promise.reject(
+            new ApiRequestError(
+              400,
+              'TOO_LONG',
+              'The recording is longer than three hours. Upload a shorter file.',
+            ),
+          )
+        : actual.handleMockRequest(method, path, ...rest),
+    )
+    await openAs('pm@omis.test')
+    describeMeeting()
+    consent()
+    chooseFile('all-day-workshop.m4a')
+    upload()
+
+    expect(
+      await screen.findByText('The recording is longer than three hours. Upload a shorter file.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry upload' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeEnabled()
   })
 })

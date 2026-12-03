@@ -1,13 +1,13 @@
 import type { TokenPair } from '../types'
 
 /*
-  Token storage.
-  - Access token (30 minutes): memory only, so page scripts cannot read it
-    from storage and it is gone when the tab closes.
-  - Refresh token (7 days): sessionStorage by default (cleared when the tab
-    closes), localStorage when the user ticks "Remember me".
-  Storing the refresh token in web storage is a stopgap. Once the backend
-  can set it as an httpOnly cookie, only the access token stays here.
+  Token storage (NFR-SEC-03).
+  - Access token (30 minutes): memory only, so no script can read it from
+    storage and it is gone when the tab closes.
+  - Refresh token (7 days): sessionStorage, so a page reload keeps the user
+    signed in, and closing the tab signs them out. Nothing is kept after that.
+  Once the backend can set the refresh token as an httpOnly cookie, only the
+  access token stays here.
 */
 
 const REFRESH_KEY = 'omis-refresh-token'
@@ -15,24 +15,22 @@ const REFRESH_KEY = 'omis-refresh-token'
 let accessToken: string | null = null
 let accessExpiresAt = 0
 
-export type SessionEndReason = 'logout' | 'expired'
+/**
+ * Why a session ended:
+ * - logout: the user signed out
+ * - expired: the refresh failed or the user was inactive for 30 minutes
+ * - suspended: the Super Admin suspended the user's organization
+ */
+export type SessionEndReason = 'logout' | 'expired' | 'suspended'
 type SessionEndListener = (reason: SessionEndReason) => void
 const listeners = new Set<SessionEndListener>()
 
-function readStorage(storage: Storage): string | null {
+function writeRefreshToken(value: string | null) {
   try {
-    return storage.getItem(REFRESH_KEY)
+    if (value) sessionStorage.setItem(REFRESH_KEY, value)
+    else sessionStorage.removeItem(REFRESH_KEY)
   } catch {
-    return null
-  }
-}
-
-function writeStorage(storage: Storage, value: string | null) {
-  try {
-    if (value) storage.setItem(REFRESH_KEY, value)
-    else storage.removeItem(REFRESH_KEY)
-  } catch {
-    // Storage blocked (private mode): the session then lasts until the tab closes.
+    // Storage blocked (private mode): the session then lasts until a reload.
   }
 }
 
@@ -46,30 +44,24 @@ export function getAccessTokenExpiry() {
 }
 
 export function getRefreshToken(): string | null {
-  return readStorage(sessionStorage) ?? readStorage(localStorage)
+  try {
+    return sessionStorage.getItem(REFRESH_KEY)
+  } catch {
+    return null
+  }
 }
 
-/** True when the refresh token is kept across browser restarts. */
-export function isRemembered(): boolean {
-  return readStorage(localStorage) !== null
-}
-
-/**
- * Stores a new token pair. `remember` picks localStorage over sessionStorage;
- * when left out (e.g. after a refresh) the current choice is kept.
- */
-export function setTokens(tokens: TokenPair, remember: boolean = isRemembered()) {
+/** Stores a new token pair from login or refresh. */
+export function setTokens(tokens: TokenPair) {
   accessToken = tokens.accessToken
   accessExpiresAt = Date.now() + tokens.expiresIn * 1000
-  writeStorage(remember ? localStorage : sessionStorage, tokens.refreshToken)
-  writeStorage(remember ? sessionStorage : localStorage, null)
+  writeRefreshToken(tokens.refreshToken)
 }
 
 export function clearTokens() {
   accessToken = null
   accessExpiresAt = 0
-  writeStorage(sessionStorage, null)
-  writeStorage(localStorage, null)
+  writeRefreshToken(null)
 }
 
 /** Clears the tokens and tells listeners (the current-user provider) why. */

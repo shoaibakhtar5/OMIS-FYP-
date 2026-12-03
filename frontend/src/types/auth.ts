@@ -103,6 +103,13 @@ export interface User {
    * the platform Super Admin.
    */
   organizationName?: string | null
+  /**
+   * Only on the own profile: the organization's recording notice (its
+   * settings, UC-06), shown before joining a meeting and when uploading
+   * (BR-05). Other users cannot read the settings, so it comes with the
+   * profile. Null for the Super Admin; optional until the server sends it.
+   */
+  consentText?: string | null
 }
 
 /** One row of GET /users/directory: what pickers need, no e-mail address. */

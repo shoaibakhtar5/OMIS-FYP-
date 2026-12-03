@@ -34,6 +34,21 @@ export const REAL_ENDPOINTS: readonly string[] = [
   'EP-14',
   'EP-15',
   'EP-16',
+  // B-02 (PR #30): upload a recording, its status, retry, file deletion, playback
+  'EP-17',
+  'EP-18',
+  'EP-19',
+  'EP-20',
+  'EP-21',
+  'EP-22',
+  'EP-23',
+  // Platform model (PR #29): access requests are EP-01 above; Super Admin screens
+  'EP-43',
+  'EP-44',
+  'EP-45',
+  'EP-46',
+  'EP-47',
+  'EP-48',
 ]
 
 /**

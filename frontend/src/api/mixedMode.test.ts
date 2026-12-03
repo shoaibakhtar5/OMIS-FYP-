@@ -55,13 +55,39 @@ describe('which endpoints use the real server', () => {
     for (const [method, path] of real) expect(isMocked(method, path, false), path).toBe(false)
   })
 
+  it('sends the upload and recording endpoints of B-02 (EP-17 to EP-23) to the server', () => {
+    const real: [string, string][] = [
+      ['POST', '/uploads'],
+      ['PUT', '/recordings/r-1/chunks/0'],
+      ['POST', '/recordings/r-1/complete'],
+      ['GET', '/recordings/r-1/status'],
+      ['POST', '/recordings/r-1/retry'],
+      ['DELETE', '/recordings/r-1/file'],
+      ['GET', '/recordings/r-1/playback-url'],
+    ]
+    for (const [method, path] of real) expect(isMocked(method, path, false), path).toBe(false)
+  })
+
+  it('sends the access request and the Super Admin platform endpoints (EP-43 to EP-48)', () => {
+    const real: [string, string][] = [
+      ['POST', '/organization-requests'],
+      ['GET', '/platform/organizations?status=PENDING&page=1'],
+      ['POST', '/platform/organizations/o-1/approve'],
+      ['POST', '/platform/organizations/o-1/reject'],
+      ['POST', '/platform/organizations/o-1/suspend'],
+      ['POST', '/platform/organizations/o-1/reactivate'],
+      ['POST', '/platform/organizations/o-1/first-account/password-link'],
+      ['GET', '/platform/audit-events?page=1'],
+    ]
+    for (const [method, path] of real) expect(isMocked(method, path, false), path).toBe(false)
+  })
+
   it('keeps every endpoint the backend has not built on the mock, even under /meetings', () => {
     const mocked: [string, string][] = [
       ['GET', '/meetings/m-1/transcript'],
       ['GET', '/meetings/m-1/analysis'],
       ['POST', '/meetings/m-1/start'],
-      ['POST', '/meetings/m-1/recordings'],
-      ['GET', '/recordings/r-1/status'],
+      ['GET', '/meetings/m-1/speakers'],
       ['GET', '/tasks/mine'],
       ['GET', '/dashboard'],
       ['GET', '/notifications'],

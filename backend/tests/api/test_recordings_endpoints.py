@@ -19,7 +19,7 @@ from app.main import app
 from app.models.meeting import Meeting, ProcessingJob, Recording
 from app.models.tenant import AuthToken
 from app.models.workflow import AuditEvent
-from tests.conftest import _create_org_and_admin, _create_user
+from tests.conftest import _create_org_and_admin, _create_platform_admin, _create_user
 
 DATA = b"0123456789"  # 10 bytes -> 3 chunks of at most 4 bytes
 
@@ -66,9 +66,9 @@ def durations(client):
 
 @pytest.fixture()
 def org(db, settings):
-    organization, admin, admin_token, _ = _create_org_and_admin(db, settings)
-    people = {"SUPER_ADMIN": (admin, admin_token)}
-    for role in (UserRole.CEO, UserRole.PROJECT_MANAGER, UserRole.EMPLOYEE):
+    organization, ceo, ceo_token, _ = _create_org_and_admin(db, settings)
+    people = {"SUPER_ADMIN": _create_platform_admin(db, settings), "CEO": (ceo, ceo_token)}
+    for role in (UserRole.PROJECT_MANAGER, UserRole.EMPLOYEE):
         people[role.value] = _create_user(db, settings, organization.id, role)
     people["EMPLOYEE_2"] = _create_user(db, settings, organization.id, UserRole.EMPLOYEE)
     return organization, people

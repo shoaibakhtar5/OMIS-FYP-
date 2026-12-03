@@ -1,9 +1,9 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { logout } from '../api/auth'
-import { isRemembered } from '../api/tokens'
-import { mockSettings, resetMockData } from '../mocks/handlers'
-import { MOCK_WRONG_PASSWORD } from '../mocks/users'
+import { login, logout } from '../api/auth'
+import { getRefreshToken } from '../api/tokens'
+import { handleMockRequest, mockSettings, resetMockData } from '../mocks/handlers'
+import { MOCK_ORG_ID, MOCK_WRONG_PASSWORD } from '../mocks/users'
 import { renderApp } from '../test/renderApp'
 
 function fillIn(email: string, password: string) {
@@ -101,12 +101,37 @@ describe('LoginPage', () => {
     await waitFor(() => expect(screen.getByLabelText('Password')).toHaveFocus())
   })
 
-  it('remembers the session only when asked', async () => {
+  it('keeps the refresh token for this tab only, never in localStorage', async () => {
     renderApp('/login')
+    expect(screen.queryByLabelText(/Keep me signed in/)).toBeNull()
     fillIn('ceo@omis.test', 'password1')
-    fireEvent.click(screen.getByLabelText('Keep me signed in on this device'))
     submit()
     await screen.findByRole('heading', { name: /^Good \w+, Ayesha$/ })
-    expect(isRemembered()).toBe(true)
+    expect(getRefreshToken()).toBe(sessionStorage.getItem('omis-refresh-token'))
+    expect(localStorage.getItem('omis-refresh-token')).toBeNull()
+  })
+
+  it('tells the user of a suspended organization why they cannot sign in', async () => {
+    renderApp('/login')
+    fillIn('saffron@omis.test', 'password1')
+    submit()
+    expect(await screen.findByText(/access to OMIS is suspended/)).toBeInTheDocument()
+  })
+
+  it('signs a user out with a clear message when their organization is suspended', async () => {
+    const ceo = await login('ceo@omis.test', 'password1')
+    renderApp('/meetings', ceo)
+    await screen.findByRole('heading', { name: 'Meetings' })
+    // The Super Admin suspends the organization while the CEO is signed in.
+    await handleMockRequest(
+      'POST',
+      `/platform/organizations/${MOCK_ORG_ID}/suspend`,
+      undefined,
+      'mock-access-u-admin',
+    )
+    fireEvent.click(screen.getAllByRole('link', { name: 'Dashboard' })[0])
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
+    expect(screen.getByText(/access to OMIS is suspended/)).toBeInTheDocument()
+    expect(getRefreshToken()).toBeNull()
   })
 })

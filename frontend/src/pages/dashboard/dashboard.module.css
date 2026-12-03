@@ -11,32 +11,6 @@
   font-size: var(--text-sm);
 }
 
-.mono {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: var(--space-4);
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.statLabel {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
 .statValue {
   font-family: var(--font-serif);
   font-size: 2rem;
@@ -46,11 +20,6 @@
 
 .alert {
   color: var(--color-danger);
-}
-
-.statNote {
-  color: var(--color-text-subtle);
-  font-size: var(--text-xs);
 }
 
 .grid {
@@ -201,4 +170,31 @@
   .grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* A widget that failed to load: the message and a Retry button (FR-DB-07). */
+.widgetError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
 }

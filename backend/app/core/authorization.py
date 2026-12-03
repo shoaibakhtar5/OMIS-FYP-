@@ -15,11 +15,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.enums import UserRole, UserStatus
+from app.core.enums import OrganizationStatus, UserRole, UserStatus
 from app.core.exceptions import AuthenticationError, ForbiddenError
 from app.core.logging import get_logger
 from app.core.security import decode_access_token, ensure_utc
-from app.models.tenant import User
+from app.models.tenant import Organization, User
 from app.repositories.auth_token_repository import AuthTokenRepository
 from app.repositories.user_repository import UserRepository
 
@@ -45,6 +45,21 @@ MANAGER_ROLES: frozenset[UserRole] = frozenset(
         UserRole.MARKETING_MANAGER,
     }
 )
+
+
+ORGANIZATION_SUSPENDED_MESSAGE = (
+    "Your organization's access to OMIS is suspended. Contact the OMIS administrator."
+)
+
+
+def ensure_organization_active(db: Session, user: User) -> None:
+    """docs/ISSUES.md #23: users of a suspended organization are refused at login,
+    at token refresh and on every request. The platform Super Admin has none."""
+    if user.organization_id is None:
+        return
+    org = db.get(Organization, user.organization_id)
+    if org is None or org.status != OrganizationStatus.ACTIVE:
+        raise ForbiddenError(ORGANIZATION_SUSPENDED_MESSAGE, code="ORGANIZATION_SUSPENDED")
 
 
 def _extract_bearer(request: Request) -> str | None:
@@ -77,7 +92,7 @@ def _get_current_user_base(
         raise AuthenticationError("Invalid access token.") from exc
 
     user_id = uuid.UUID(payload["sub"])
-    org_id = uuid.UUID(payload["org"])
+    org_id = uuid.UUID(payload["org"]) if payload["org"] else None  # None: platform admin
     session_id_str = payload.get("sid")
 
     user_repo = UserRepository(db)
@@ -86,6 +101,7 @@ def _get_current_user_base(
         raise AuthenticationError("User not found.")
     if user.status == UserStatus.DEACTIVATED:
         raise ForbiddenError("Your account has been deactivated.", code="ACCOUNT_INACTIVE")
+    ensure_organization_active(db, user)
 
     # NFR-SEC-14: inactivity timeout via session last_used_at
     if session_id_str:
@@ -167,5 +183,5 @@ def require_meeting_access(*, touch: bool = True):
 
 
 def require_super_admin():
-    """Shorthand dependency for Super Admin only endpoints."""
+    """The platform Super Admin only (EP-43 to EP-48, docs/ISSUES.md #23)."""
     return require_role(UserRole.SUPER_ADMIN)

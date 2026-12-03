@@ -21,6 +21,12 @@
 }
 
 /* ---------- Pages without the app layout (login, errors) ---------- */
+.inlineError {
+  display: grid;
+  place-items: center;
+  padding: var(--space-6) var(--space-4);
+}
+
 .centered {
   display: grid;
   place-items: center;

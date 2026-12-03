@@ -15,7 +15,7 @@ import Textarea from '../../components/Textarea/Textarea'
 import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { Icon } from '../../layouts/icons'
-import { karachiToIso } from '../../lib/meetings'
+import { karachiToIso, recordingNoticeText } from '../../lib/meetings'
 import {
   checkDuration,
   checkRecordingFile,
@@ -63,6 +63,7 @@ interface UploadFormProps {
  * when the upload completes.
  */
 function UploadForm({ organizerId, directory, onUploaded }: UploadFormProps) {
+  const { user } = useCurrentUser()
   const [details, setDetails] = useState<UploadDetailsForm>({
     title: '',
     date: todayKarachi(),
@@ -192,7 +193,9 @@ function UploadForm({ organizerId, directory, onUploaded }: UploadFormProps) {
       } else if (code === 'FUTURE_DATE') {
         setDetailErrors({ time: message })
         setPhase('choose')
-      } else if (code === 'UNSUPPORTED_FORMAT' || code === 'FILE_TOO_LARGE') {
+      } else if (['UNSUPPORTED_FORMAT', 'FILE_TOO_LARGE', 'TOO_LONG'].includes(code)) {
+        // The server refused the file itself (TOO_LONG comes after the last part,
+        // and the parts are then deleted): the user must pick another file.
         setFileError(message)
         setPhase('choose')
       } else {
@@ -285,7 +288,8 @@ function UploadForm({ organizerId, directory, onUploaded }: UploadFormProps) {
             aria-describedby="consent-hint"
           />
           <p id="consent-hint" className={styles.consentHint}>
-            Required. Your confirmation is stored with the recording.
+            Required. Your organization's notice: “{recordingNoticeText(user)}” Your confirmation is
+            stored with the recording.
           </p>
         </div>
         {consentError && (

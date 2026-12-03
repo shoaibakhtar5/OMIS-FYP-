@@ -4,9 +4,9 @@ import { ENDPOINTS } from './endpoints'
 import { endSession, getAccessToken, getRefreshToken } from './tokens'
 
 /** Signs in, stores the tokens, then loads the signed-in user (UC-02). */
-export async function login(email: string, password: string, remember = false): Promise<User> {
+export async function login(email: string, password: string): Promise<User> {
   const tokens = await callEndpoint(ENDPOINTS.login, { input: { email, password } })
-  apiClient.startSession(tokens, remember)
+  apiClient.startSession(tokens)
   return getProfile()
 }
 
@@ -40,7 +40,8 @@ export function confirmPasswordReset(token: string, password: string) {
 export async function restoreSession(): Promise<User | null> {
   if (!getRefreshToken()) return null
   if (!(await apiClient.refresh())) {
-    endSession('expired')
+    // A suspended organization has already ended the session with its reason.
+    if (getRefreshToken()) endSession('expired')
     return null
   }
   return getProfile().catch(() => null)

@@ -1,8 +1,16 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { login, logout } from '../api/auth'
 import { mockSettings, resetMockData } from '../mocks/handlers'
 import { renderApp } from '../test/renderApp'
+import ResetPasswordPage from './ResetPasswordPage'
+
+/** Shows the current address, to check what stays in the address bar. */
+function CurrentAddress() {
+  const location = useLocation()
+  return <output data-testid="address">{location.pathname + location.search}</output>
+}
 
 beforeEach(async () => {
   mockSettings.delayMs = 0
@@ -32,6 +40,26 @@ describe('password reset (UC-03)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set password' }))
     expect(await screen.findByText('Your password is set. You can log in now.')).toBeInTheDocument()
     expect((await login('areeba@omis.test', 'abcdefg1')).status).toBe('ACTIVE')
+  })
+
+  it('removes the one-time token from the address bar but still uses it', () => {
+    render(
+      <MemoryRouter initialEntries={['/reset-password?token=mock-reset-u-emp']}>
+        <Routes>
+          <Route
+            path="/reset-password"
+            element={
+              <>
+                <ResetPasswordPage />
+                <CurrentAddress />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getByTestId('address')).toHaveTextContent(/^\/reset-password$/)
+    expect(screen.getByRole('button', { name: 'Set password' })).toBeInTheDocument()
   })
 
   it('checks the password rules and the repeat before sending', () => {

@@ -1,4 +1,7 @@
-"""Auth router – EP-01 to EP-06 (UC-01 to UC-03, FR-UM-01 to FR-UM-06)."""
+"""Auth router – EP-02 to EP-06 (UC-02, UC-03, FR-UM-02 to FR-UM-06).
+
+EP-01 (access requests) is in routers/platform.py (docs/ISSUES.md #23).
+"""
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import Response
@@ -15,51 +18,12 @@ from app.schemas.auth import (
     PasswordResetConfirmRequest,
     PasswordResetRequest,
     RefreshRequest,
-    RegisterOrganizationRequest,
     TokenPair,
-    UserResponse,
 )
 from app.services.auth_service import AuthService
 from app.services.email_service import EmailService
 
-router = APIRouter(prefix="/auth", tags=["EP-01 to EP-06 – Auth"])
-
-
-def _user_to_response(user: User) -> UserResponse:
-    return UserResponse.model_validate(
-        {
-            "id": user.id,
-            "org_id": user.organization_id,
-            "name": user.name,
-            "email": user.email,
-            "role": user.role,
-            "department": user.department,
-            "status": user.status,
-            "created_at": user.created_at,
-            "last_login_at": user.last_login_at,
-        }
-    )
-
-
-@router.post(
-    "/register-organization",
-    response_model=TokenPair,
-    status_code=status.HTTP_201_CREATED,
-    summary="EP-01 – Register organization and Super Admin (UC-01, FR-UM-01)",
-)
-def register_organization(
-    body: RegisterOrganizationRequest,
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_settings),
-) -> TokenPair:
-    svc = AuthService(db, settings)
-    _user, _org, access_token, refresh_token, expires_in = svc.register_organization(
-        org_name=body.organization_name,
-        admin_name=body.name,
-        admin_email=str(body.email),
-        admin_password=body.password,
-    )
-    return TokenPair(access_token=access_token, refresh_token=refresh_token, expires_in=expires_in)
+router = APIRouter(prefix="/auth", tags=["EP-02 to EP-06 – Auth"])
 
 
 @router.post(

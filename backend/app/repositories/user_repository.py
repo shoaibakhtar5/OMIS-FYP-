@@ -57,21 +57,12 @@ class UserRepository:
         )
         return list(self._db.scalars(stmt).all())
 
-    def count_active_super_admins(self, org_id: uuid.UUID) -> int:
-        """Guard against removing the last Super Admin (FR-UM-09, BR-14)."""
-        stmt = select(func.count()).where(
-            User.organization_id == org_id,
-            User.role == UserRole.SUPER_ADMIN,
-            User.status == UserStatus.ACTIVE,
-        )
-        return self._db.scalar(stmt) or 0
-
     # ---- mutations -------------------------------------------------------
 
     def create(
         self,
         *,
-        org_id: uuid.UUID,
+        org_id: uuid.UUID | None,  # None: the platform Super Admin
         name: str,
         email: str,
         role: UserRole,

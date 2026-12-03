@@ -1,12 +1,16 @@
-import { MANAGER_ROLES, MEETING_ROLES, ROLES, USER_MANAGER_ROLES, type Role } from '../types'
+import { canOpen, type AppPath } from '../routes/access'
+import type { Role } from '../types'
 import type { IconName } from './icons'
 
 export interface NavItem {
   label: string
-  path: string
+  path: AppPath
   icon: IconName
-  /** Roles that see this item in the sidebar. */
-  roles: Role[]
+  /**
+   * Roles that may open the page but do not get a menu link for it. Who may
+   * open it comes from the access table (routes/access.ts).
+   */
+  hiddenFor?: Role[]
 }
 
 export interface NavSection {
@@ -14,11 +18,6 @@ export interface NavSection {
   title?: string
   items: NavItem[]
 }
-
-const SUPER_ADMIN: Role[] = ['SUPER_ADMIN']
-/** Managers who organize meetings, plus employees: everyone with "My tasks". */
-const TASK_OWNERS: Role[] = ['PROJECT_MANAGER', 'EMPLOYEE', 'HR_MANAGER', 'MARKETING_MANAGER']
-const ORGANIZERS: Role[] = ['PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER']
 
 /*
   Sidebar menu, after SDS Table 51 with the platform model (docs/ISSUES.md):
@@ -30,35 +29,26 @@ const ORGANIZERS: Role[] = ['PROJECT_MANAGER', 'HR_MANAGER', 'MARKETING_MANAGER'
     Review queue, My tasks, Search, Notifications, Profile
   - HR: as PM, plus Users
   - Employee: Dashboard, Meetings, My tasks, Search, Notifications, Profile
-  The server enforces access (RBAC); this list only hides links a role
-  cannot use. The CEO schedules from the Meetings page.
+  A role sees an item when the access table lets it open the page. The CEO
+  schedules from the Meetings page and has no tasks of their own, so those
+  two links are hidden for them. The server enforces access (RBAC).
 */
 export const NAV_SECTIONS: NavSection[] = [
   {
     items: [
-      {
-        label: 'Organizations',
-        path: '/platform/organizations',
-        icon: 'building',
-        roles: SUPER_ADMIN,
-      },
-      { label: 'Audit log', path: '/platform/audit-log', icon: 'audit', roles: SUPER_ADMIN },
-      { label: 'Dashboard', path: '/dashboard', icon: 'dashboard', roles: MEETING_ROLES },
-      { label: 'Meetings', path: '/meetings', icon: 'meetings', roles: MEETING_ROLES },
-      { label: 'Schedule meeting', path: '/meetings/new', icon: 'plus', roles: ORGANIZERS },
-      { label: 'Upload recording', path: '/uploads/new', icon: 'upload', roles: MANAGER_ROLES },
-      { label: 'Review queue', path: '/tasks/review', icon: 'review', roles: MANAGER_ROLES },
-      { label: 'My tasks', path: '/tasks/mine', icon: 'tasks', roles: TASK_OWNERS },
-      { label: 'Search', path: '/search', icon: 'search', roles: MEETING_ROLES },
-      { label: 'Users', path: '/admin/users', icon: 'users', roles: USER_MANAGER_ROLES },
-      {
-        label: 'Organization settings',
-        path: '/admin/settings',
-        icon: 'sliders',
-        roles: ['CEO'],
-      },
-      { label: 'Notifications', path: '/notifications', icon: 'bell', roles: MEETING_ROLES },
-      { label: 'Profile', path: '/profile', icon: 'profile', roles: [...ROLES] },
+      { label: 'Organizations', path: '/platform/organizations', icon: 'building' },
+      { label: 'Audit log', path: '/platform/audit-log', icon: 'audit' },
+      { label: 'Dashboard', path: '/dashboard', icon: 'dashboard' },
+      { label: 'Meetings', path: '/meetings', icon: 'meetings' },
+      { label: 'Schedule meeting', path: '/meetings/new', icon: 'plus', hiddenFor: ['CEO'] },
+      { label: 'Upload recording', path: '/uploads/new', icon: 'upload' },
+      { label: 'Review queue', path: '/tasks/review', icon: 'review' },
+      { label: 'My tasks', path: '/tasks/mine', icon: 'tasks', hiddenFor: ['CEO'] },
+      { label: 'Search', path: '/search', icon: 'search' },
+      { label: 'Users', path: '/admin/users', icon: 'users' },
+      { label: 'Organization settings', path: '/admin/settings', icon: 'sliders' },
+      { label: 'Notifications', path: '/notifications', icon: 'bell' },
+      { label: 'Profile', path: '/profile', icon: 'profile' },
     ],
   },
 ]
@@ -67,7 +57,9 @@ export const NAV_SECTIONS: NavSection[] = [
 export function navForRole(role: Role): NavSection[] {
   return NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => item.roles.includes(role)),
+    items: section.items.filter(
+      (item) => canOpen(role, item.path) && !item.hiddenFor?.includes(role),
+    ),
   })).filter((section) => section.items.length > 0)
 }
 

@@ -3,7 +3,6 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { USE_MOCKS } from '../api/config'
 import { ApiRequestError } from '../api/errors'
 import Button from '../components/Button/Button'
-import Checkbox from '../components/Checkbox/Checkbox'
 import Input from '../components/Input/Input'
 import Logo from '../components/Logo/Logo'
 import Notice from '../components/Notice/Notice'
@@ -17,6 +16,9 @@ import {
 } from '../lib/validation'
 import { landingPath } from '../routes/landing'
 import styles from './auth.module.css'
+
+const SUSPENDED_MESSAGE =
+  "Your organization's access to OMIS is suspended. Contact the OMIS administrator."
 
 /** Turns a failed login into a message for the user. */
 function loginErrorMessage(error: unknown): string {
@@ -36,6 +38,9 @@ function loginErrorMessage(error: unknown): string {
           : 15
       return `This account is locked after too many failed attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
     }
+    // docs/ISSUES.md #23: the Super Admin suspended the organization.
+    case 'ORGANIZATION_SUSPENDED':
+      return SUSPENDED_MESSAGE
     // UC-02 2.d
     case 'ACCOUNT_INACTIVE':
       return 'This account is not active. Contact your administrator.'
@@ -48,13 +53,12 @@ function loginErrorMessage(error: unknown): string {
 
 /** SC-01 Login. */
 export default function LoginPage() {
-  const { user, checking, sessionExpired, signIn } = useCurrentUser()
+  const { user, checking, endReason, signIn } = useCurrentUser()
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from
 
   const [form, setForm] = useState<LoginForm>({ email: '', password: '' })
-  const [remember, setRemember] = useState(false)
   const [errors, setErrors] = useState<FormErrors<keyof LoginForm>>({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -82,7 +86,7 @@ export default function LoginPage() {
 
     setSubmitting(true)
     try {
-      const signedIn = await signIn(form.email.trim(), form.password, remember)
+      const signedIn = await signIn(form.email.trim(), form.password)
       navigate(landingPath(signedIn.role, from), { replace: true })
     } catch (error) {
       setSubmitError(loginErrorMessage(error))
@@ -122,8 +126,11 @@ export default function LoginPage() {
           <p className={styles.lead}>Use the account your administrator created.</p>
 
           <form className={styles.form} onSubmit={handleSubmit} noValidate>
-            {sessionExpired && !submitError && (
+            {endReason === 'expired' && !submitError && (
               <Notice tone="warning">Your session expired. Log in again to continue.</Notice>
+            )}
+            {endReason === 'suspended' && !submitError && (
+              <Notice tone="danger">{SUSPENDED_MESSAGE}</Notice>
             )}
             {submitError && <Notice tone="danger">{submitError}</Notice>}
 
@@ -153,12 +160,6 @@ export default function LoginPage() {
                 </Link>
               </div>
             </div>
-
-            <Checkbox
-              label="Keep me signed in on this device"
-              checked={remember}
-              onChange={(event) => setRemember(event.target.checked)}
-            />
 
             <Button type="submit" className={styles.submit} loading={submitting}>
               Log in
