@@ -82,12 +82,20 @@ describe('which endpoints use the real server', () => {
     for (const [method, path] of real) expect(isMocked(method, path, false), path).toBe(false)
   })
 
+  it('sends the transcript and speaker mapping of B-03 (EP-24, EP-25) to the server', () => {
+    const real: [string, string][] = [
+      ['GET', '/meetings/m-1/transcript?page=1&pageSize=200'],
+      ['GET', '/meetings/m-1/speakers'],
+      ['PUT', '/meetings/m-1/speaker-mapping'],
+    ]
+    for (const [method, path] of real) expect(isMocked(method, path, false), path).toBe(false)
+  })
+
   it('keeps every endpoint the backend has not built on the mock, even under /meetings', () => {
     const mocked: [string, string][] = [
-      ['GET', '/meetings/m-1/transcript'],
       ['GET', '/meetings/m-1/analysis'],
       ['POST', '/meetings/m-1/start'],
-      ['GET', '/meetings/m-1/speakers'],
+      ['POST', '/meetings/m-1/analysis/rerun'],
       ['GET', '/tasks/mine'],
       ['GET', '/dashboard'],
       ['GET', '/notifications'],
