@@ -3,14 +3,7 @@ import { mockSettings, resetMockData } from '../mocks/handlers'
 import { login, logout, restoreSession } from './auth'
 import { noteActivity } from './activity'
 import { createApiClient } from './client'
-import {
-  clearTokens,
-  getAccessToken,
-  getRefreshToken,
-  isRemembered,
-  onSessionEnd,
-  setTokens,
-} from './tokens'
+import { clearTokens, getAccessToken, getRefreshToken, onSessionEnd, setTokens } from './tokens'
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status })
@@ -34,20 +27,14 @@ describe('token storage', () => {
     expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain('mock-access')
   })
 
-  it('keeps the refresh token for this tab only by default', async () => {
+  it('keeps the refresh token for this tab only, never in localStorage', async () => {
     await login('ceo@omis.test', 'password1')
     expect(sessionStorage.getItem('omis-refresh-token')).toBe('mock-refresh-u-ceo')
-    expect(isRemembered()).toBe(false)
-  })
-
-  it('keeps the refresh token across restarts with "remember me"', async () => {
-    await login('ceo@omis.test', 'password1', true)
-    expect(localStorage.getItem('omis-refresh-token')).toBe('mock-refresh-u-ceo')
-    expect(sessionStorage.getItem('omis-refresh-token')).toBeNull()
+    expect(localStorage.length).toBe(0)
   })
 
   it('clears both tokens on logout', async () => {
-    await login('ceo@omis.test', 'password1', true)
+    await login('ceo@omis.test', 'password1')
     await logout()
     expect(getAccessToken()).toBeNull()
     expect(getRefreshToken()).toBeNull()
@@ -56,8 +43,8 @@ describe('token storage', () => {
 
 describe('restoring a session', () => {
   it('signs the user back in from the refresh token after a reload', async () => {
-    await login('pm@omis.test', 'password1', true)
-    setTokens({ accessToken: '', refreshToken: 'mock-refresh-u-pm', expiresIn: 0 }, true)
+    await login('pm@omis.test', 'password1')
+    setTokens({ accessToken: '', refreshToken: 'mock-refresh-u-pm', expiresIn: 0 })
     const user = await restoreSession()
     expect(user?.id).toBe('u-pm')
     expect(getAccessToken()).toBe('mock-access-u-pm')
@@ -114,6 +101,68 @@ describe('refresh and expiry (real client)', () => {
     stop()
   })
 
+  it('logs out after one failed refresh and never retries the request again', async () => {
+    const ended = vi.fn()
+    const stop = onSessionEnd(ended)
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(json(401, { code: 'TOKEN_EXPIRED', message: 'Expired' }))
+      .mockResolvedValueOnce(json(401, { code: 'INVALID_TOKEN', message: 'Revoked' }))
+    const { request } = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
+    setTokens({ accessToken: 'old', refreshToken: 'r1', expiresIn: 1800 })
+
+    await expect(request('/meetings')).rejects.toMatchObject({ status: 401 })
+    // The request, one refresh, and nothing after it.
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+    expect(ended).toHaveBeenCalledTimes(1)
+    expect(ended).toHaveBeenCalledWith('expired')
+    expect(getAccessToken()).toBeNull()
+    stop()
+  })
+
+  it('ends the session as suspended when the organization is suspended', async () => {
+    const ended = vi.fn()
+    const stop = onSessionEnd(ended)
+    const suspended = { code: 'ORGANIZATION_SUSPENDED', message: 'Suspended' }
+    const fetchFn = vi.fn().mockResolvedValue(json(403, suspended))
+    const { request } = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
+    setTokens({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 1800 })
+
+    await expect(request('/meetings')).rejects.toMatchObject({ status: 403 })
+    expect(ended).toHaveBeenCalledWith('suspended')
+    expect(getRefreshToken()).toBeNull()
+    stop()
+  })
+
+  it('keeps "suspended" as the reason when the refresh is refused for it', async () => {
+    const ended = vi.fn()
+    const stop = onSessionEnd(ended)
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(json(401, { code: 'TOKEN_EXPIRED', message: 'Expired' }))
+      .mockResolvedValueOnce(json(403, { code: 'ORGANIZATION_SUSPENDED', message: 'Suspended' }))
+    const { request } = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
+    setTokens({ accessToken: 'old', refreshToken: 'r1', expiresIn: 1800 })
+
+    await expect(request('/meetings')).rejects.toMatchObject({ status: 401 })
+    expect(ended.mock.calls).toEqual([['suspended']])
+    stop()
+  })
+
+  it('does not end the session on a 403 that only refuses one action', async () => {
+    const ended = vi.fn()
+    const stop = onSessionEnd(ended)
+    const fetchFn = vi.fn().mockResolvedValue(json(403, { code: 'NO_ACCESS', message: 'No' }))
+    const { request } = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
+    setTokens({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 1800 })
+
+    await expect(request('/meetings/m-9')).rejects.toMatchObject({ status: 403 })
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(ended).not.toHaveBeenCalled()
+    expect(getRefreshToken()).toBe('r1')
+    stop()
+  })
+
   it('does not treat a failed login as an expired session', async () => {
     const ended = vi.fn()
     const stop = onSessionEnd(ended)
@@ -136,7 +185,7 @@ describe('refresh and expiry (real client)', () => {
       .fn()
       .mockResolvedValue(json(200, { accessToken: 'new', refreshToken: 'r2', expiresIn: 1800 }))
     const client = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
-    client.startSession({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 1800 }, false)
+    client.startSession({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 1800 })
 
     await vi.advanceTimersByTimeAsync(1800_000 - 61_000)
     expect(fetchFn).not.toHaveBeenCalled()
@@ -154,7 +203,7 @@ describe('inactivity (NFR-SEC-14)', () => {
     vi.useFakeTimers()
     const fetchFn = vi.fn().mockImplementation(async () => newTokens())
     const client = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
-    client.startSession({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 1800 }, false)
+    client.startSession({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 1800 })
     return fetchFn
   }
 
@@ -194,7 +243,7 @@ describe('inactivity (NFR-SEC-14)', () => {
       )
     const client = createApiClient({ useMocks: false, baseUrl: 'http://api.test', fetchFn })
     // Five-minute tokens, so refreshes come well before the idle limit.
-    client.startSession({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 300 }, false)
+    client.startSession({ accessToken: 'a1', refreshToken: 'r1', expiresIn: 300 })
 
     await vi.advanceTimersByTimeAsync(4 * MINUTE) // signing in counted as activity
     expect(fetchFn).toHaveBeenCalledTimes(1)

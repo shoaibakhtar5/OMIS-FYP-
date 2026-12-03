@@ -136,7 +136,8 @@ describe('MeetingRecordPage (SC-07)', () => {
 
   it('keeps HR out of a meeting they did not take part in', async () => {
     await openAs('hr@omis.test', '/meetings/m-1?tab=transcript')
-    expect(await screen.findByText('You do not have access to this meeting.')).toBeInTheDocument()
+    // The server answers 403: the page says so plainly (no access page).
+    expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
     expect(screen.queryByTestId('segment-m-1-s1')).not.toBeInTheDocument()
   })
 

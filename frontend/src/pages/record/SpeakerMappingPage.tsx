@@ -15,6 +15,7 @@ import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { formatOffset, speakerLabelName, textDirection } from '../../lib/transcript'
 import type { Meeting, SpeakerSummary, TranscriptSegment } from '../../types'
 import styles from './record.module.css'
+import LoadError from '../LoadError'
 
 /** Select value for "this voice is not a participant". */
 const UNKNOWN = '__unknown'
@@ -220,11 +221,7 @@ export default function SpeakerMappingPage() {
   if (meeting.error || voices.error) {
     const error = meeting.error ?? voices.error
     body = (
-      <Notice tone="danger">
-        {error instanceof ApiRequestError
-          ? error.message
-          : 'Could not load the speakers. Try again in a moment.'}
-      </Notice>
+      <LoadError error={error} fallback="Could not load the speakers. Try again in a moment." />
     )
   } else if (!m) {
     body = (

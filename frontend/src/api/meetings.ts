@@ -18,25 +18,6 @@ export function listMeetings(query: MeetingQuery = {}) {
   return callEndpoint(ENDPOINTS.listMeetings, { input: query })
 }
 
-/** Largest page EP-14 accepts (openapi.yaml PageSize, maximum 200). */
-export const MEETING_PAGE_MAX = 200
-
-/**
- * Every meeting matching the filters (use from/to to keep it small), read
- * page by page within the server's page-size limit.
- */
-export async function listAllMeetings(query: Omit<MeetingQuery, 'page' | 'pageSize'> = {}) {
-  const read = (page: number) => listMeetings({ ...query, page, pageSize: MEETING_PAGE_MAX })
-  const first = await read(1)
-  const items = [...first.items]
-  for (let page = 2; items.length < first.total; page++) {
-    const next = await read(page)
-    if (next.items.length === 0) break
-    items.push(...next.items)
-  }
-  return items
-}
-
 /**
  * EP-15. A malformed id (an old link, or a demo id such as "m-1" while the
  * meetings come from the real server) is answered 422 by the server; it is

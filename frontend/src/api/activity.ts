@@ -7,6 +7,9 @@
 /** Same as INACTIVITY_TIMEOUT_MINUTES on the server. */
 export const IDLE_LIMIT_MS = 30 * 60_000
 
+/** The warning appears this long before the sign-out (at 28 minutes). */
+export const IDLE_WARNING_MS = 2 * 60_000
+
 let lastActivityAt = Date.now()
 
 export function noteActivity() {

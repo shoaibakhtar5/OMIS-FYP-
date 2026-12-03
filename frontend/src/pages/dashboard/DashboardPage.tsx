@@ -1,14 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { getDashboard } from '../../api/dashboard'
-import { ApiRequestError } from '../../api/errors'
-import { listAllMeetings } from '../../api/meetings'
-import Notice from '../../components/Notice/Notice'
 import PageHeader from '../../components/PageHeader/PageHeader'
 import SegmentedControl from '../../components/SegmentedControl/SegmentedControl'
-import { useAsync } from '../../hooks/useAsync'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
-import { greeting, meetingsPerWeek, meetingsPerWeekRange } from '../../lib/dashboard'
+import { greeting } from '../../lib/dashboard'
 import { MANAGER_ROLES, ROLE_LABELS, type DashboardQuery } from '../../types'
 import styles from './dashboard.module.css'
 import { CeoView, EmployeeView, HrView, MarketingView, PmView } from './RoleDashboards'
@@ -22,24 +17,17 @@ const dateLine = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Karachi',
 })
 
-/** SC-03 Dashboard: what the user's role needs to see (SRS Table 17). */
+/**
+ * SC-03 Dashboard: the widgets of the user's role (SRS Table 17). Each
+ * widget loads on its own. The platform Super Admin has no dashboard; the
+ * route sends them to Organizations.
+ */
 export default function DashboardPage() {
   const { user } = useCurrentUser()
   const [days, setDays] = useState<Days>('30')
 
-  const load = useCallback(async () => {
-    const query: DashboardQuery = { days: Number(days) as DashboardQuery['days'] }
-    // Meetings per week is counted from the meetings the user may see, only
-    // the weeks the chart shows, read within the server's page limit.
-    const [dashboard, meetings] = await Promise.all([
-      getDashboard(query),
-      listAllMeetings(meetingsPerWeekRange()),
-    ])
-    return { dashboard, weeks: meetingsPerWeek(meetings) }
-  }, [days])
-  const data = useAsync(load)
-
   if (!user) return null
+  const query: DashboardQuery = { days: Number(days) as DashboardQuery['days'] }
   const firstName = user.name.split(' ')[0]
   const title =
     user.role === 'CEO'
@@ -48,40 +36,23 @@ export default function DashboardPage() {
         ? `Your week, ${firstName}`
         : 'Dashboard'
 
-  let body
-  if (data.error) {
-    body = (
-      <Notice tone="danger">
-        {data.error instanceof ApiRequestError
-          ? data.error.message
-          : 'Could not load the dashboard. Try again in a moment.'}
-      </Notice>
-    )
-  } else if (!data.data) {
-    body = (
-      <p className={styles.muted} role="status">
-        Loading…
-      </p>
-    )
-  } else {
-    const { dashboard, weeks } = data.data
-    switch (dashboard.kind) {
-      case 'CEO':
-        body = <CeoView data={dashboard} weeks={weeks} />
-        break
-      case 'PROJECT_MANAGER':
-        body = <PmView data={dashboard} weeks={weeks} />
-        break
-      case 'EMPLOYEE':
-        body = <EmployeeView data={dashboard} weeks={weeks} />
-        break
-      case 'MARKETING_MANAGER':
-        body = <MarketingView data={dashboard} weeks={weeks} />
-        break
-      case 'HR_MANAGER':
-        body = <HrView data={dashboard} weeks={weeks} />
-        break
-    }
+  let body = null
+  switch (user.role) {
+    case 'CEO':
+      body = <CeoView query={query} />
+      break
+    case 'PROJECT_MANAGER':
+      body = <PmView query={query} />
+      break
+    case 'EMPLOYEE':
+      body = <EmployeeView query={query} />
+      break
+    case 'MARKETING_MANAGER':
+      body = <MarketingView query={query} />
+      break
+    case 'HR_MANAGER':
+      body = <HrView query={query} />
+      break
   }
 
   return (
@@ -91,6 +62,7 @@ export default function DashboardPage() {
         title={title}
         actions={
           <>
+            {/* Limits the time-based widgets (FR-DB-11, Extended). */}
             <SegmentedControl
               label="Period"
               options={[

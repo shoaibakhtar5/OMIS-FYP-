@@ -59,6 +59,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     from app.routers import auth as auth_router
     from app.routers import meetings as meetings_router
     from app.routers import organization as org_router
+    from app.routers import platform as platform_router
     from app.routers import recordings as recordings_router
     from app.routers import users as users_router
 
@@ -67,6 +68,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(org_router.router, prefix=settings.api_v1_prefix)
     app.include_router(meetings_router.router, prefix=settings.api_v1_prefix)
     app.include_router(recordings_router.router, prefix=settings.api_v1_prefix)
+    app.include_router(platform_router.router, prefix=settings.api_v1_prefix)
 
     return app
 

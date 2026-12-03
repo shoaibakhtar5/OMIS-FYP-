@@ -23,7 +23,7 @@ from app.core.enums import (
 )
 from app.models.meeting import Meeting, MeetingHistory, MeetingParticipant, Recording
 from app.models.workflow import AuditEvent, Notification, Task
-from tests.conftest import _create_org_and_admin, _create_user
+from tests.conftest import _create_org_and_admin, _create_platform_admin, _create_user
 
 BASE = "/api/v1/meetings"
 MANAGERS = [
@@ -58,8 +58,8 @@ def _body(participant_ids, **overrides) -> dict:
 @pytest.fixture()
 def org(db, settings):
     """One organization with a user of every role (tokens included)."""
-    organization, admin, admin_token, _ = _create_org_and_admin(db, settings)
-    people = {"SUPER_ADMIN": (admin, admin_token)}
+    organization, _ceo, _ceo_token, _ = _create_org_and_admin(db, settings)
+    people = {"SUPER_ADMIN": _create_platform_admin(db, settings)}  # belongs to no organization
     for role in [*MANAGERS, UserRole.EMPLOYEE]:
         people[role.value] = _create_user(db, settings, organization.id, role)
     people["EMPLOYEE_2"] = _create_user(db, settings, organization.id, UserRole.EMPLOYEE)
