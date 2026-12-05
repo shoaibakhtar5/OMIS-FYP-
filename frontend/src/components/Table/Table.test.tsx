@@ -48,4 +48,17 @@ describe('Table', () => {
     expect(name.className).not.toMatch(/wideOnly/)
     expect(screen.getByRole('cell', { name: 'Management' }).className).toMatch(/wideOnly/)
   })
+
+  it('lets keyboard users focus a captioned table to scroll it', () => {
+    render(
+      <Table
+        caption="Users of the organization"
+        columns={[{ key: 'name', header: 'Name' }]}
+        rows={[{ name: 'Ayesha' }]}
+        getRowKey={(row) => row.name}
+      />,
+    )
+    const region = screen.getByRole('region', { name: 'Users of the organization' })
+    expect(region).toHaveAttribute('tabindex', '0')
+  })
 })

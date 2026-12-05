@@ -181,7 +181,7 @@ export default function MyTasksPage() {
   } else {
     body = (
       <div className={`${styles.split} ${styles.splitListFirst}`}>
-        <div className={styles.tableCard}>
+        <div className={styles.tableCard} role="region" aria-label="Your tasks" tabIndex={0}>
           <table className={styles.taskTable}>
             <caption className="visually-hidden">Your tasks</caption>
             <thead>
