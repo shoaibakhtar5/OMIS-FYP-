@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockSettings, resetMockData } from '../mocks/handlers'
 import { login, logout } from './auth'
-import { createApiClient } from './client'
+import { callEndpoint, createApiClient } from './client'
+import { ENDPOINTS } from './endpoints'
 import { ApiRequestError, isInvalidLink, malformedIdAsNotFound } from './errors'
 import {
   createUpload,
   getMeeting,
   getTranscript,
   listMeetings,
+  listMeetingTasks,
   listSpeakers,
   saveSpeakerMapping,
 } from './meetings'
 import { approveOrganization, listOrganizations, listPlatformAuditEvents } from './platform'
+import { approveTask, approveTasks, rejectTask, taskHistory, updateTaskStatus } from './tasks'
 import { clearTokens, setTokens } from './tokens'
 
 /*
@@ -370,6 +373,102 @@ describe('B-03 transcript and speakers: the mock answers like the server', () =>
     await expect(listSpeakers('m-2')).rejects.toMatchObject({
       status: 403,
       code: 'ORGANIZER_ONLY',
+    })
+  })
+})
+
+/** Real B-04 answers (5 December 2026), from the server of PR #38; ids shortened. */
+const REAL_TASK = {
+  id: '34f69118-0000-4000-8000-000000000040',
+  orgId: 'e7ace569-0000-4000-8000-000000000002',
+  meetingId: '1d65f46f-0000-4000-8000-000000000041',
+  meetingTitle: 'Supplier visit debrief (demo)',
+  title: 'Update the delivery plan',
+  description: '',
+  ownerId: '6b6155a6-0000-4000-8000-000000000003',
+  ownerName: 'UI Test PM',
+  suggestedOwnerId: '6b6155a6-0000-4000-8000-000000000003',
+  ownerReason: 'Speaker 1: "we update the delivery plan by Friday"',
+  ownerCandidates: [],
+  ownerNeeded: false,
+  dueDate: null,
+  status: 'SUGGESTED',
+  origin: 'SYSTEM',
+  rejectReason: null,
+  sourceSegmentIds: ['7'],
+  createdAt: '2026-12-05T10:25:56.784301Z',
+  updatedAt: '2026-12-05T10:25:56.784301Z',
+}
+
+const REAL_TASK_HISTORY_ENTRY = {
+  id: '11',
+  taskId: '1a3b3c2e-0000-4000-8000-000000000042',
+  userId: 'dceb3f64-0000-4000-8000-000000000004',
+  userName: 'UI Test Employee',
+  action: 'STATUS_CHANGED',
+  oldValues: { status: 'COMPLETED' },
+  newValues: { status: 'IN_PROGRESS' },
+  at: '2026-12-05T10:25:57.346190Z',
+}
+
+describe('B-04 tasks: the mock answers like the server', () => {
+  beforeEach(async () => {
+    mockSettings.delayMs = 0
+    resetMockData()
+    await logout()
+    await login('pm@omis.test', 'password1')
+  })
+
+  it('a task has the same fields as the real EP-27 answer', async () => {
+    const tasks = await listMeetingTasks('m-1')
+    expect(tasks.length).toBeGreaterThan(0)
+    for (const task of tasks) expect(keysOf(task)).toEqual(keysOf(REAL_TASK))
+  })
+
+  it('a history entry has the same fields as the real EP-34 answer', async () => {
+    await approveTask('t-1')
+    const history = await taskHistory('t-1')
+    expect(history.length).toBeGreaterThan(0)
+    for (const entry of history) expect(keysOf(entry)).toEqual(keysOf(REAL_TASK_HISTORY_ENTRY))
+  })
+
+  it('approves each task once and skips the ones it cannot approve, like the server', async () => {
+    const result = await approveTasks(['t-1', 't-1', 'no-such-task'])
+    expect(result.approved.map((t) => t.id)).toEqual(['t-1'])
+    expect(result.skipped).toEqual([
+      { taskId: 'no-such-task', reason: 'Not a suggested task you can review.' },
+    ])
+  })
+
+  it('trims the rejection reason, and an empty one is null', async () => {
+    const tasks = await listMeetingTasks('m-1')
+    const suggested = tasks.filter((t) => t.status === 'SUGGESTED')
+    expect(suggested.length).toBeGreaterThan(0)
+    expect((await rejectTask(suggested[0].id, '  Duplicate  ')).rejectReason).toBe('Duplicate')
+  })
+
+  it('answers 422 VALIDATION_ERROR for a manual task without a title', async () => {
+    await expect(
+      callEndpoint(ENDPOINTS.addManualTask, {
+        params: { id: 'm-1' },
+        input: { title: '  ', ownerId: 'u-emp' },
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR' })
+  })
+
+  it('uses the server codes for an owner and a transition', async () => {
+    await expect(approveTask('t-1', { ownerId: null })).rejects.toMatchObject({
+      status: 400,
+      code: 'OWNER_REQUIRED',
+    })
+    // t-2 is the PM's own task, t-3 the employee's.
+    await expect(updateTaskStatus('t-2', 'SUGGESTED')).rejects.toMatchObject({
+      status: 400,
+      code: 'INVALID_TRANSITION',
+    })
+    await expect(updateTaskStatus('t-3', 'COMPLETED')).rejects.toMatchObject({
+      status: 403,
+      code: 'NOT_ASSIGNEE',
     })
   })
 })
