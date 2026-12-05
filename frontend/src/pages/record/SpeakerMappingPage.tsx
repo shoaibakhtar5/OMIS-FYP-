@@ -200,13 +200,13 @@ export default function SpeakerMappingPage() {
   const meeting = useAsync(loadMeeting)
   const m = meeting.data
 
-  // Voices and samples only load while the upload waits for its mapping: the
-  // server refuses a correction after that (UC-11 1.a, docs/ISSUES.md #26).
+  // Voices and samples load while the mapping is due, and on a Ready meeting to
+  // correct it; saving then runs the analysis again (UC-11 1.a, ISSUES #26).
   const ready =
     !!m &&
     m.organizer.id === user?.id &&
     m.recording?.source === 'UPLOAD' &&
-    m.recording.status === 'AWAITING_SPEAKER_MAPPING'
+    (m.recording.status === 'AWAITING_SPEAKER_MAPPING' || m.recording.status === 'READY')
   const loadVoices = useCallback(
     async () =>
       ready
@@ -240,13 +240,6 @@ export default function SpeakerMappingPage() {
         Live meetings need no speaker mapping: each person is recorded on their own track, so every
         passage already has the right name.{' '}
         <Link to={`/meetings/${m.id}`}>Open the meeting record</Link>
-      </Notice>
-    )
-  } else if (m.recording.status === 'READY') {
-    body = (
-      <Notice tone="info">
-        The speakers of this recording are already matched. Correcting them after the analysis is
-        not available yet. <Link to={`/meetings/${m.id}`}>Open the meeting record</Link>
       </Notice>
     )
   } else if (!ready) {

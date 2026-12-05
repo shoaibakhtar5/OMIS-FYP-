@@ -161,6 +161,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Frontend for now** (`feature/integrate-transcript-speakers`): follows the server. "Map speakers" shows only while the mapping is due; on a Ready meeting the mapping screen says the speakers are already matched and a correction is not available yet.
 - **Proposal for Member B**: allow EP-25 on a Ready upload. It updates `speaker_mappings` (the segments stay unchanged, BR-13) and leaves the status Ready; the organizer then runs the analysis again with `POST /meetings/{id}/analysis/rerun` (EP-26), which replaces only unreviewed suggested tasks. When this is built, the frontend shows the link again on Ready meetings (one condition in `MeetingRecordPage.tsx` and `SpeakerMappingPage.tsx`).
 - **Decision**: as in the partner backend plan (EP-25: "only while AWAITING_SPEAKER_MAPPING or READY"; "after saving, the status goes to ANALYZING"). Saving a mapping on a Ready upload updates `speaker_mappings` (segments unchanged, BR-13) and starts the analysis again in the same call; no separate re-run is needed. Other states still answer `400 INVALID_STATE` (`fix/b-speaker-mapping-ready`).
+- **Frontend**: "Map speakers" shows again on a Ready uploaded meeting for its organizer, and the mapping screen opens there to correct it (`feature/integrate-tasks`).
 
 ## 27. Mixed English/Urdu recordings get one language per file — Known limitation
 
