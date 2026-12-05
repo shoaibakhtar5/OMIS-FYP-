@@ -32,6 +32,10 @@ from app.services.recording_service import RecordingService
 # How many segments of each speaker EP-25 offers as examples.
 SAMPLE_SEGMENTS = 3
 
+# The mapping is saved while the recording waits for it, or later on a Ready meeting
+# to correct it (UC-11 1.a, docs/ISSUES.md #26). Either way the analysis runs again.
+MAPPABLE = (ProcessingStatus.AWAITING_SPEAKER_MAPPING, ProcessingStatus.READY)
+
 
 class TranscriptService:
     def __init__(self, db: Session, settings: Settings, *, queue: JobQueue | None = None) -> None:
@@ -148,12 +152,14 @@ class TranscriptService:
         self, user: User, meeting_id: uuid.UUID, body: SpeakerMappingRequest
     ) -> RecordingStatusResponse:
         """UC-11: each label -> one participant or Unknown (null); or skip, which
-        leaves every label unconfirmed. Then the analysis is queued."""
+        leaves every label unconfirmed. Then the analysis is queued (on a Ready
+        meeting it runs again; FR-MA-09)."""
         meeting = self._meetings.find_as_organizer(user, meeting_id)
         rec = self._upload_recording(meeting)
-        if rec.status != ProcessingStatus.AWAITING_SPEAKER_MAPPING:
+        if rec.status not in MAPPABLE:
             raise BadRequestError(
-                "The speakers can be mapped only while the recording waits for it.",
+                "The speakers can be mapped only after the transcript is ready and "
+                "while no processing is running.",
                 code="INVALID_STATE",
             )
         if not body.skip:
