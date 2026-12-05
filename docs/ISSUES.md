@@ -155,8 +155,16 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Frontend**: the device check (SC-15), the live room notice (SC-16) and the upload consent (SC-06) show the text from the profile (`feature/frontend-security`).
 - **Backend**: `ProfileResponse.consentText` comes from `organizations.consent_text`; null for the Super Admin (`feature/b-profile-consent`).
 
-## 26. Correcting the speaker mapping of a Ready meeting (UC-11 1.a, FR-MA-09) — Open
+## 26. Correcting the speaker mapping of a Ready meeting (UC-11 1.a, FR-MA-09) — Resolved
 
 - **Conflict**: UC-11 alternative 1.a lets the organizer open the mapping screen for a meeting that is already Ready, to correct a mapping, and then offers to run the analysis again (FR-MA-09). The B-03 server (`PUT /meetings/{id}/speaker-mapping`, PR #34) accepts a mapping only while the recording is Awaiting Speaker Mapping and answers `400 INVALID_STATE` otherwise; `openapi.yaml` says the same.
 - **Frontend for now** (`feature/integrate-transcript-speakers`): follows the server. "Map speakers" shows only while the mapping is due; on a Ready meeting the mapping screen says the speakers are already matched and a correction is not available yet.
 - **Proposal for Member B**: allow EP-25 on a Ready upload. It updates `speaker_mappings` (the segments stay unchanged, BR-13) and leaves the status Ready; the organizer then runs the analysis again with `POST /meetings/{id}/analysis/rerun` (EP-26), which replaces only unreviewed suggested tasks. When this is built, the frontend shows the link again on Ready meetings (one condition in `MeetingRecordPage.tsx` and `SpeakerMappingPage.tsx`).
+- **Decision**: as in the partner backend plan (EP-25: "only while AWAITING_SPEAKER_MAPPING or READY"; "after saving, the status goes to ANALYZING"). Saving a mapping on a Ready upload updates `speaker_mappings` (segments unchanged, BR-13) and starts the analysis again in the same call; no separate re-run is needed. Other states still answer `400 INVALID_STATE` (`fix/b-speaker-mapping-ready`).
+
+## 27. Mixed English/Urdu recordings get one language per file — Known limitation
+
+- **What happens**: for a meeting whose language is "mixed", Whisper detects the language once and transcribes the whole file in it, choosing only between English and Urdu (Hindi counts as Urdu, since Whisper often hears spoken Urdu as Hindi). In a mostly Urdu meeting the English sentences come out in Urdu script, and the other way round. Meetings set to English or Urdu are not affected.
+- **Live meetings** (Step 6) will use the same rule for each participant's track.
+- **Why**: detecting the language per segment means a second Whisper pass for each segment, which is several times slower on the CPU-only server we have.
+- **Later**: per-segment language detection, if time allows; the word error rate of mixed samples is measured in Step 8 (B-06) and reported.

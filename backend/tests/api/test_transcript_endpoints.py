@@ -189,6 +189,29 @@ def test_saving_the_mapping_names_the_speakers_and_queues_the_analysis(
     assert (resp.status_code, resp.json()["code"]) == (400, "INVALID_STATE")
 
 
+def test_a_ready_meeting_can_be_corrected_and_is_analysed_again(client, db, org, queue, uploaded):
+    # UC-11 1.a, ISSUES #26: only Awaiting Speaker Mapping and Ready accept a mapping.
+    _org, people = org
+    pm, token = people["PROJECT_MANAGER"]
+    meeting_id, recording_id = uploaded
+    rec = db.get(Recording, uuid.UUID(recording_id))
+    for status in (ProcessingStatus.TRANSCRIBING, ProcessingStatus.ANALYZING):
+        rec.status = status
+        db.flush()
+        resp = _map(client, token, meeting_id, [], skip=True)
+        assert (resp.status_code, resp.json()["code"]) == (400, "INVALID_STATE"), status
+    rec.status = ProcessingStatus.READY
+    db.flush()
+    queue.enqueued.clear()
+
+    resp = _map(client, token, meeting_id, [{"label": "SPEAKER_01", "userId": str(pm.id)}])
+
+    assert (resp.status_code, resp.json()["status"]) == (200, "ANALYZING")
+    assert len(queue.enqueued) == 1
+    items = _transcript(client, token, meeting_id).json()["items"]
+    assert items[1]["speakerUserId"] == str(pm.id)
+
+
 def test_mapping_rules(client, org, uploaded):
     _org, people = org
     _, token = people["PROJECT_MANAGER"]

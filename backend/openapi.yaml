@@ -1039,8 +1039,9 @@ paths:
       summary: Save or skip the speaker mapping (uploads only)
       description: Organizer only. A label maps to one participant or Unknown; the meeting then moves
         to Analyzing. skip leaves every label unconfirmed. The segments are not changed (BR-13);
-        EP-24 shows the mapped user. 400 INVALID_STATE (not an upload, or not Awaiting Speaker
-        Mapping), INVALID_MAPPING (unknown or repeated label), INVALID_PARTICIPANT (the user is not
+        EP-24 shows the mapped user. Also allowed on a Ready meeting to correct the mapping
+        (UC-11 1.a, docs/ISSUES.md item 26); the analysis then runs again. 400 INVALID_STATE (not an
+        upload, or neither Awaiting Speaker Mapping nor Ready), INVALID_MAPPING (unknown or repeated label), INVALID_PARTICIPANT (the user is not
         a participant of the meeting).
       x-roles:
       - CEO
