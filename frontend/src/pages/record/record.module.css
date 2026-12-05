@@ -228,9 +228,16 @@
 
 /* Urdu needs a Nastaliq font and more line height (UI-06). */
 .text:lang(ur) {
-  font-family: var(--font-urdu, 'Noto Nastaliq Urdu', serif);
+  font-family: var(--font-urdu);
   font-size: 1.05rem;
   line-height: 2.2;
+}
+
+/* Mixed English and Urdu: English letters in the normal font, Urdu letters in
+   the Urdu font. The browser picks the direction from the first strong letter. */
+.text[dir='auto'] {
+  font-family: 'IBM Plex Sans', var(--font-urdu);
+  line-height: 2;
 }
 
 .flags {

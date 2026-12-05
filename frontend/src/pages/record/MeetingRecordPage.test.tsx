@@ -44,6 +44,7 @@ describe('MeetingRecordPage (SC-07)', () => {
     const row = await screen.findByTestId('segment-m-1-s2')
     expect(within(row).getByText('Hamza Raza')).toBeInTheDocument()
     expect(within(row).queryByText('unconfirmed')).not.toBeInTheDocument()
+    expect(within(row).getByText('English')).toBeInTheDocument()
     expect(screen.queryByText(/^Speaker \d/)).not.toBeInTheDocument()
     expect(within(screen.getByTestId('segment-m-1-s7')).getByText('Overlap')).toBeInTheDocument()
     expect(
@@ -58,6 +59,14 @@ describe('MeetingRecordPage (SC-07)', () => {
     expect(within(row).getByText('unconfirmed')).toBeInTheDocument()
     expect(within(row).getByText('Mixed')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Map speakers' })).toBeInTheDocument()
+  })
+
+  it('lets the browser pick the direction of mixed English and Urdu passages', async () => {
+    await openAs('ceo@omis.test', '/meetings/m-2?tab=transcript')
+    const row = await screen.findByTestId('segment-m-2-s1')
+    const text = row.querySelector('p') as HTMLElement
+    expect(text).toHaveAttribute('dir', 'auto')
+    expect(text).not.toHaveAttribute('lang')
   })
 
   it('shows Urdu passages right to left', async () => {
