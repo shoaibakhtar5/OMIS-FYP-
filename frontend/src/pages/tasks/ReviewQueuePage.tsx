@@ -90,7 +90,9 @@ function TaskForm({ task, directory, onDone, onSaved, onNext }: TaskFormProps) {
   return (
     <section className={styles.detail} aria-label="Task details">
       <div className={styles.detailHead}>
-        <span className={styles.eyebrow}>Task details · {task.meetingTitle}</span>
+        <span className={styles.eyebrow}>
+          Task details · <bdi>{task.meetingTitle}</bdi>
+        </span>
         {task.origin === 'SYSTEM' && <MachineTag />}
       </div>
       {submitError && <Notice tone="danger">{submitError}</Notice>}
@@ -313,7 +315,7 @@ export default function ReviewQueuePage() {
                       aria-current={task.id === selected?.id ? 'true' : undefined}
                       onClick={() => setSelectedId(task.id)}
                     >
-                      <span className={styles.rowTitle}>{task.title}</span>
+                      <bdi className={styles.rowTitle}>{task.title}</bdi>
                       <span className={styles.muted}>
                         {task.ownerName ?? 'No owner found'}
                         {task.dueDate && ` · ${formatDue(task.dueDate)}`}

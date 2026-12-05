@@ -26,6 +26,8 @@ export default function Textarea({ label, hint, error, id, className, ...rest }:
           .join(' ')}
         aria-invalid={error ? true : undefined}
         aria-describedby={message ? messageId : undefined}
+        // Urdu typed into the field runs right to left; English stays left to right.
+        dir="auto"
         {...rest}
       />
       {message && (

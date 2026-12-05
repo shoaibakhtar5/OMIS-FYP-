@@ -95,7 +95,7 @@ export default function MeetingCalendar({ meetings, month, onMonthChange }: Meet
                       className={`${styles.event} ${styles[`event_${meeting.status}`]}`}
                     >
                       <span className={styles.eventTime}>{formatTime(meeting.scheduledStart)}</span>{' '}
-                      {meeting.title}
+                      <bdi>{meeting.title}</bdi>
                     </Link>
                   ))}
                 </div>

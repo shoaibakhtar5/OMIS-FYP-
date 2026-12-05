@@ -128,7 +128,7 @@ export default function SearchPage() {
               <div className={styles.resultHead}>
                 <Badge tone="neutral">{TYPE_LABELS[result.type]}</Badge>
                 <Link to={resultLink(result)} className={styles.resultTitle}>
-                  {result.meetingTitle}
+                  <bdi>{result.meetingTitle}</bdi>
                 </Link>
                 <span className={styles.muted}>{formatMeetingDate(result.meetingDate)}</span>
               </div>

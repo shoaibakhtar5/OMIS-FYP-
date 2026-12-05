@@ -86,9 +86,11 @@ function TaskDetail({ task, userId }: { task: Task; userId: string }) {
   return (
     <section className={styles.detail} aria-label="Selected task">
       <span className={styles.eyebrow}>Selected task</span>
-      <h2>{task.title}</h2>
+      <h2 dir="auto">{task.title}</h2>
       <p className={styles.muted}>
-        <Link to={`/meetings/${task.meetingId}?tab=tasks`}>{task.meetingTitle}</Link>
+        <Link to={`/meetings/${task.meetingId}?tab=tasks`}>
+          <bdi>{task.meetingTitle}</bdi>
+        </Link>
         {task.dueDate && ` · due ${formatDue(task.dueDate)}`}
       </p>
       {task.description && <p>{task.description}</p>}
@@ -205,10 +207,12 @@ export default function MyTasksPage() {
                         className={`${styles.rowButton} ${task.status === 'COMPLETED' ? styles.done : ''}`}
                         onClick={() => setSelectedId(task.id)}
                       >
-                        <span className={styles.rowTitle}>{task.title}</span>
+                        <bdi className={styles.rowTitle}>{task.title}</bdi>
                       </button>
                     </td>
-                    <td>{task.meetingTitle}</td>
+                    <td>
+                      <bdi>{task.meetingTitle}</bdi>
+                    </td>
                     <td className={styles.nowrap}>
                       {task.dueDate ? (
                         <span

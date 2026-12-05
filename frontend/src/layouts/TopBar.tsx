@@ -46,7 +46,11 @@ export default function TopBar({
         <Icon name="menu" />
       </button>
 
-      {organizationName && <span className={styles.orgName}>{organizationName}</span>}
+      {organizationName && (
+        <span className={styles.orgName} dir="auto">
+          {organizationName}
+        </span>
+      )}
       <div className={styles.topbarSpacer} />
 
       {extra}
