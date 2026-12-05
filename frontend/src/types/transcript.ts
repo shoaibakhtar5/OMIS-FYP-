@@ -8,6 +8,13 @@ export const LANGUAGE_LABELS: Record<TranscriptLanguage, string> = {
   mixed: 'Mixed',
 }
 
+/** Choices for the language selectors (schedule form and organization settings). */
+export const LANGUAGE_OPTIONS: { value: TranscriptLanguage; label: string; lang?: string }[] = [
+  { value: 'en', label: 'English' },
+  { value: 'ur', label: 'اردو', lang: 'ur' },
+  { value: 'mixed', label: 'Mixed' },
+]
+
 /*
   One passage of the transcript (table transcript_segments).
   - Live meetings: every track belongs to a signed-in user, so

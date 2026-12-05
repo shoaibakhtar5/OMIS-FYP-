@@ -17,15 +17,9 @@ import {
   type FormErrors,
   type SettingsForm,
 } from '../../lib/validation'
-import type { OrgSettings, TranscriptLanguage } from '../../types'
+import { LANGUAGE_OPTIONS, type OrgSettings, type TranscriptLanguage } from '../../types'
 import styles from './admin.module.css'
 import AuditLogCard from './AuditLogCard'
-
-const LANGUAGES = [
-  { value: 'en' as const, label: 'English' },
-  { value: 'ur' as const, label: 'اردو', lang: 'ur' },
-  { value: 'mixed' as const, label: 'Mixed' },
-]
 
 /** Warning shown while the new retention would delete stored recordings. */
 function retentionWarning(saved: number, typed: string): string | null {
@@ -129,7 +123,7 @@ function SettingsFormCard({ saved, onSaved, onCancel }: SettingsFormCardProps) {
       {warning && <Notice tone="warning">{warning}</Notice>}
       <SegmentedControl
         label="Default meeting language"
-        options={LANGUAGES}
+        options={LANGUAGE_OPTIONS}
         value={language}
         onChange={setLanguage}
       />
