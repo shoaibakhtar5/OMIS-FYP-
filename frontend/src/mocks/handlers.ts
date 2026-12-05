@@ -1325,11 +1325,11 @@ export async function handleMockRequest(
       if (rec?.source !== 'UPLOAD') {
         fail(400, 'INVALID_STATE', 'Speaker labels exist only for uploaded recordings.')
       }
-      if (rec.status !== 'AWAITING_SPEAKER_MAPPING') {
+      if (rec.status !== 'AWAITING_SPEAKER_MAPPING' && rec.status !== 'READY') {
         fail(
           400,
           'INVALID_STATE',
-          'The speakers can be mapped only while the recording waits for it.',
+          'The speakers can be mapped only after the transcript is ready and while no processing is running.',
         )
       }
       const input = body as SpeakerMappingRequest
@@ -1433,12 +1433,18 @@ export async function handleMockRequest(
       const { taskIds } = body as { taskIds: string[] }
       const approved: Task[] = []
       const skipped: { taskId: string; reason: string }[] = []
-      for (const taskId of taskIds) {
-        const { t, meeting } = findTask(user, taskId)
-        if (!canReview(user, meeting) || t.status !== 'SUGGESTED') {
+      // Like the server: each id once; a task that cannot be approved is skipped
+      // with the reason, whether it is unknown, not reviewable or has no owner.
+      for (const taskId of [...new Set(taskIds)]) {
+        const t = db.tasks.find((x) => x.id === taskId && x.orgId === user.orgId)
+        const meeting = t && db.meetings.find((m) => m.id === t.meetingId)
+        const owner = t?.ownerId ? db.users.find((u) => u.id === t.ownerId) : undefined
+        if (!t || !meeting || !canReview(user, meeting) || t.status !== 'SUGGESTED') {
           skipped.push({ taskId, reason: 'Not a suggested task you can review.' })
         } else if (!t.ownerId) {
           skipped.push({ taskId, reason: 'No owner selected.' })
+        } else if (owner?.status !== 'ACTIVE') {
+          skipped.push({ taskId, reason: 'The owner is not an active user.' })
         } else {
           t.status = 'APPROVED'
           addHistory(t, user, 'APPROVED', { status: 'SUGGESTED' }, { status: 'APPROVED' })
@@ -1455,7 +1461,7 @@ export async function handleMockRequest(
       if (t.status !== 'SUGGESTED')
         fail(400, 'INVALID_TRANSITION', 'Only suggested tasks can be rejected.')
       t.status = 'REJECTED'
-      t.rejectReason = ((body ?? {}) as { reason?: string }).reason ?? null
+      t.rejectReason = ((body ?? {}) as { reason?: string }).reason?.trim() || null
       addHistory(
         t,
         user,
@@ -1486,7 +1492,7 @@ export async function handleMockRequest(
       const m = findMeeting(user, id)
       requireReviewer(user, m)
       const input = body as CreateTaskRequest
-      if (!input.title?.trim()) fail(400, 'VALIDATION', 'Enter a title.')
+      if (!input.title?.trim()) fail(422, 'VALIDATION_ERROR', 'Enter a title.')
       requireActiveOwner(user, input.ownerId)
       const t: TaskRecord = {
         id: newId('t'),

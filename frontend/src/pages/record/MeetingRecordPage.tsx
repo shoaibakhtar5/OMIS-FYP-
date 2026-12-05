@@ -388,7 +388,12 @@ export default function MeetingRecordPage() {
     )
   }
 
+  const { isOrganizer } = relationTo(m, user.id)
   const status = m.recording ? processingLabel(m) : meetingBadge(m.status)
+  // While mapping is due, the processing status links to it; once Ready the
+  // organizer can still correct it, and the analysis runs again (UC-11 1.a).
+  const canMapSpeakers =
+    isOrganizer && m.recording?.source === 'UPLOAD' && m.recording.status === 'READY'
   const people = [m.organizer, ...m.participants.filter((p) => p.id !== m.organizer.id)]
 
   return (
@@ -409,6 +414,11 @@ export default function MeetingRecordPage() {
         </div>
         <div className={styles.headerActions}>
           <Badge tone={status.tone}>{status.label}</Badge>
+          {canMapSpeakers && (
+            <Link className={styles.secondaryLink} to={`/meetings/${m.id}/speakers`}>
+              Map speakers
+            </Link>
+          )}
         </div>
       </header>
 

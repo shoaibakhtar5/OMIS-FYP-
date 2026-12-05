@@ -45,6 +45,15 @@ export const REAL_ENDPOINTS: readonly string[] = [
   // B-03 (PR #34): transcript, speaker labels and speaker mapping
   'EP-24',
   'EP-25',
+  // B-04 (PR #38): task review and tracking
+  'EP-27',
+  'EP-28',
+  'EP-29',
+  'EP-30',
+  'EP-31',
+  'EP-32',
+  'EP-33',
+  'EP-34',
   // Platform model (PR #29): access requests are EP-01 above; Super Admin screens
   'EP-43',
   'EP-44',

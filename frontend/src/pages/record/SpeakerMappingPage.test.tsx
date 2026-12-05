@@ -91,7 +91,7 @@ describe('SpeakerMappingPage (SC-08)', () => {
     ).toBeInTheDocument()
   })
 
-  it('says a Ready recording is already matched, as the server refuses a correction (ISSUES #26)', async () => {
+  it('lets the organizer correct the speakers of a Ready meeting (UC-11 1.a, ISSUES #26)', async () => {
     await login('ceo@omis.test', 'password1')
     await saveSpeakerMapping('m-2', { mappings: [], skip: true })
     const meeting = await getMeeting('m-2')
@@ -99,7 +99,7 @@ describe('SpeakerMappingPage (SC-08)', () => {
     await logout()
 
     await openAs('ceo@omis.test', 'm-2')
-    expect(await screen.findByText(/already matched/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Confirm and continue' })).not.toBeInTheDocument()
+    expect(await screen.findByLabelText('Who is Speaker 1?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirm and continue' })).toBeInTheDocument()
   })
 })
