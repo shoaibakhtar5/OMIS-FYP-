@@ -15,8 +15,10 @@
   --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
   --font-serif: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
-  /* Urdu text. Nastaliq fonts first when the computer has one; otherwise the
-     Naskh letters in the system fonts that ship with Windows, macOS and Android. */
+  /* Urdu text. Noto Nastaliq Urdu is self-hosted through @fontsource (imported in
+     main.tsx) and loads only when Urdu letters are on the page. The rest are
+     fallbacks while it loads or if it fails: other Nastaliq fonts, then the Naskh
+     letters in the system fonts of Windows, macOS and Android. */
   --font-urdu:
     'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', 'Noto Naskh Arabic',
     'Geeza Pro', 'Segoe UI', Tahoma, serif;
