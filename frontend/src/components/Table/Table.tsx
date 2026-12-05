@@ -35,7 +35,14 @@ export default function Table<Row>({
   caption,
 }: TableProps<Row>) {
   return (
-    <div className={styles.wrapper}>
+    // A wide table scrolls sideways. The wrapper takes keyboard focus so the
+    // arrow keys can scroll it; the caption names it for screen readers.
+    <div
+      className={styles.wrapper}
+      role={caption ? 'region' : undefined}
+      aria-label={caption}
+      tabIndex={caption ? 0 : undefined}
+    >
       <table className={styles.table}>
         {caption && <caption className="visually-hidden">{caption}</caption>}
         <thead>

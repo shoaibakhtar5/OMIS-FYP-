@@ -78,13 +78,17 @@ code {
   box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
-/* Urdu text: right to left, in a Nastaliq font with room for its tall letters. */
-.urdu {
-  direction: rtl;
+/* Anything marked lang="ur" gets the Urdu font, a little larger because Nastaliq
+   letters look small next to English at the same size. Paragraphs and quotes also
+   get room for the tall letters. The direction comes from the dir attribute. */
+[lang='ur'] {
   font-family: var(--font-urdu);
-  font-size: 1rem;
+  font-size: 1.15em;
+}
+
+p:lang(ur),
+q:lang(ur) {
   line-height: 2.1;
-  text-align: right;
 }
 
 /* Text that is read by screen readers but not shown. */

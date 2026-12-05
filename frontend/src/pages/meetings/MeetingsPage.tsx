@@ -180,7 +180,7 @@ export default function MeetingsPage() {
       render: (m) => (
         <div>
           <Link to={meetingLink(m)} className={styles.titleLink}>
-            {m.title}
+            <bdi>{m.title}</bdi>
           </Link>
           {m.recording?.source === 'UPLOAD' && <span className={styles.sourceTag}>Upload</span>}
         </div>

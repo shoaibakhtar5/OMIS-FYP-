@@ -23,6 +23,8 @@ import {
   type MeetingForm,
 } from '../../lib/validation'
 import {
+  LANGUAGE_LABELS,
+  LANGUAGE_OPTIONS,
   ROLE_LABELS,
   type DirectoryEntry,
   type Meeting,
@@ -37,12 +39,6 @@ const LENGTHS = [15, 30, 45, 60, 90, 120, 180].map((minutes) => ({
   value: String(minutes),
   label: minutes < 60 ? `${minutes} minutes` : `${minutes / 60} hour${minutes > 60 ? 's' : ''}`,
 }))
-
-const LANGUAGES = [
-  { value: 'en' as const, label: 'English' },
-  { value: 'ur' as const, label: 'اردو', lang: 'ur' },
-  { value: 'mixed' as const, label: 'Mixed' },
-]
 
 function emptyForm(organizerId: string): MeetingForm {
   return {
@@ -203,13 +199,11 @@ function MeetingFormCard({ meeting, directory, organizerId, onSaved }: MeetingFo
       </div>
       <p className={styles.fieldHint}>Date and time are in Pakistan time.</p>
       {started ? (
-        <p className={styles.muted}>
-          Language of the meeting: {LANGUAGES.find((l) => l.value === language)?.label}
-        </p>
+        <p className={styles.muted}>Language of the meeting: {LANGUAGE_LABELS[language]}</p>
       ) : (
         <SegmentedControl
           label="Language of the meeting"
-          options={LANGUAGES}
+          options={LANGUAGE_OPTIONS}
           value={language}
           onChange={setLanguage}
         />

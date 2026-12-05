@@ -118,7 +118,7 @@ export default function TranscriptPanel({
                   {segment.text}
                 </p>
                 <span className={styles.flags}>
-                  {segment.language && segment.language !== 'en' && (
+                  {segment.language && (
                     <Badge tone="neutral">{LANGUAGE_LABELS[segment.language]}</Badge>
                   )}
                   {segment.isOverlap && <Badge tone="warning">Overlap</Badge>}

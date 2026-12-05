@@ -198,7 +198,7 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
                 <li key={task.id} className={styles.item}>
                   <div className={styles.itemMain}>
                     <span className={styles.itemTitle}>
-                      {task.title}
+                      <bdi>{task.title}</bdi>
                       {task.status === 'SUGGESTED' && task.origin === 'SYSTEM' && (
                         <>
                           {' '}
@@ -320,7 +320,7 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
                 return (
                   <li key={task.id} className={styles.item}>
                     <div className={styles.itemMain}>
-                      <span className={styles.itemTitle}>{task.title}</span>
+                      <bdi className={styles.itemTitle}>{task.title}</bdi>
                       <span className={styles.muted}>{task.ownerName}</span>
                     </div>
                     <Badge tone={badge.tone}>{badge.label}</Badge>
@@ -401,7 +401,9 @@ export default function MeetingRecordPage() {
       <header className={styles.header}>
         <div className={styles.headerMain}>
           <p className={styles.eyebrow}>Meeting record · {formatMeetingDate(m.scheduledStart)}</p>
-          <h1 className={styles.title}>{m.title}</h1>
+          <h1 className={styles.title} dir="auto">
+            {m.title}
+          </h1>
           <div className={styles.meta}>
             <span>Organizer: {m.organizer.name}</span>
             <AvatarStack names={people.map((p) => p.name)} size={26} />

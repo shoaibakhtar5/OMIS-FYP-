@@ -143,7 +143,7 @@ export function CeoView({ query }: ViewProps) {
                     </Link>
                     <span className={styles.muted}>
                       {r.raisedBy ? `Raised by ${r.raisedBy} · ` : ''}
-                      {r.meetingTitle}
+                      <bdi>{r.meetingTitle}</bdi>
                     </span>
                   </span>
                 </li>

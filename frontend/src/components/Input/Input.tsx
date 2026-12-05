@@ -24,6 +24,8 @@ export default function Input({ label, hint, error, id, className, ...rest }: In
         className={[styles.control, error && styles.invalid, className].filter(Boolean).join(' ')}
         aria-invalid={error ? true : undefined}
         aria-describedby={message ? messageId : undefined}
+        // Urdu typed into the field runs right to left; English stays left to right.
+        dir="auto"
         {...rest}
       />
       {message && (

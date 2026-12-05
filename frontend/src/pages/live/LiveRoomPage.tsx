@@ -172,7 +172,9 @@ function Room({ meeting, user, entry }: RoomProps) {
     <div className={styles.room}>
       <header className={styles.header}>
         <div>
-          <h1 className={styles.title}>{meeting.title}</h1>
+          <h1 className={styles.title} dir="auto">
+            {meeting.title}
+          </h1>
           <p className={styles.subtle}>Hosted by {meeting.organizer.name}</p>
         </div>
         <div className={styles.headerRight}>
@@ -352,7 +354,9 @@ function NoticeGate({ meeting, onEnter }: NoticeGateProps) {
 
   return (
     <div className={styles.message}>
-      <p className={styles.eyebrow}>{meeting.title}</p>
+      <p className={styles.eyebrow} dir="auto">
+        {meeting.title}
+      </p>
       <h1>Before you enter</h1>
       <RecordingNotice />
       <Checkbox

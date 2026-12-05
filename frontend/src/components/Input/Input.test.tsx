@@ -16,4 +16,9 @@ describe('Input', () => {
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(input).toHaveAccessibleDescription('Email is required')
   })
+
+  it('lets Urdu typed into it run right to left', () => {
+    render(<Input label="Meeting title" defaultValue="بجٹ کا جائزہ" />)
+    expect(screen.getByLabelText('Meeting title')).toHaveAttribute('dir', 'auto')
+  })
 })

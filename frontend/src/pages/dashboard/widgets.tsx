@@ -66,7 +66,7 @@ export function MeetingRows({ meetings }: { meetings: MeetingSummary[] }) {
           <li key={m.id} className={styles.row}>
             <div className={styles.rowMain}>
               <Link className={styles.rowTitle} to={`/meetings/${m.id}`}>
-                {m.title}
+                <bdi>{m.title}</bdi>
               </Link>
               <span className={styles.muted}>{formatMeetingDate(m.scheduledStart)}</span>
             </div>
@@ -96,10 +96,10 @@ export function TaskRows({ tasks }: { tasks: (TaskSummary & { owner?: { name: st
           <li key={t.id} className={styles.row}>
             <div className={styles.rowMain}>
               <Link className={styles.rowTitle} to={`/meetings/${t.meetingId}?tab=tasks`}>
-                {t.title}
+                <bdi>{t.title}</bdi>
               </Link>
               <span className={styles.muted}>
-                {t.meetingTitle}
+                <bdi>{t.meetingTitle}</bdi>
                 {t.owner && ` · ${t.owner.name}`}
               </span>
             </div>
