@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiRequestError } from '../api/errors'
+import { ApiRequestError, userMessage } from '../api/errors'
 import type { JoinToken } from '../types'
 import { createRoomProvider, roomSettings, type RoomContext } from './index'
 import type { LiveParticipant, RecordingState, RoomProvider } from './RoomProvider'
@@ -161,7 +161,7 @@ export function useLiveRoom({
       setError('Could not enter the room.')
     } catch (err) {
       if (meetingIsOver(err)) return moveTo('ended')
-      setError(err instanceof ApiRequestError ? err.message : 'Could not enter the room.')
+      setError(userMessage(err, 'Could not enter the room.'))
     }
     moveTo('failed')
   }, [joinWith, moveTo])

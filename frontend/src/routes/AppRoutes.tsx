@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router'
-import { USE_MOCKS } from '../api/config'
+import { MOCK_FLAGS } from '../api/config'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import AppLayout from '../layouts/AppLayout'
 import IdleWarning from '../layouts/IdleWarning'
@@ -26,7 +26,7 @@ function SignedInLayout() {
         role={user.role}
         onLogout={signOut}
         // The switcher signs in as the demo users, so it only works on the mock.
-        topBarExtra={USE_MOCKS ? <RoleSwitcher /> : undefined}
+        topBarExtra={MOCK_FLAGS.auth ? <RoleSwitcher /> : undefined}
       />
       <IdleWarning onLogout={() => void signOut()} />
     </>

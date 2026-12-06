@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
-import { ApiRequestError } from '../../api/errors'
-import { completeUpload, createUpload, uploadChunk } from '../../api/meetings'
+import { ApiRequestError, userMessage } from '../../api/errors'
+import { uploadRecording } from '../../api/upload'
 import { userDirectory } from '../../api/users'
 import Button from '../../components/Button/Button'
 import Checkbox from '../../components/Checkbox/Checkbox'
@@ -156,9 +156,9 @@ function UploadForm({ organizerId, directory, onUploaded }: UploadFormProps) {
     setPhase('uploading')
     setUploadError('')
     try {
-      let current = session
-      if (!current) {
-        current = await createUpload({
+      const status = await uploadRecording(
+        file,
+        {
           title: details.title.trim(),
           heldAt: heldIso,
           language,
@@ -168,25 +168,21 @@ function UploadForm({ organizerId, directory, onUploaded }: UploadFormProps) {
           sizeBytes: file.size,
           format: check.format,
           consentConfirmed: consent,
-        })
-        if (!mounted.current) return
-        setSession(current)
-      }
-      for (let n = sent; n < current.totalChunks; n++) {
-        const start = n * current.chunkSizeBytes
-        await uploadChunk(current.recordingId, n, file.slice(start, start + current.chunkSizeBytes))
-        if (!mounted.current) return
-        setSent(n + 1)
-      }
-      const status = await completeUpload(current.recordingId)
-      if (mounted.current) onUploaded(status)
+        },
+        {
+          resume: session ? { session, sentChunks: sent } : undefined,
+          stopped: () => !mounted.current,
+          onProgress: (progress) => {
+            setSession(progress.session)
+            setSent(progress.sentChunks)
+          },
+        },
+      )
+      if (status && mounted.current) onUploaded(status)
     } catch (error) {
       if (!mounted.current) return
       const code = error instanceof ApiRequestError ? error.code : ''
-      const message =
-        error instanceof ApiRequestError
-          ? error.message
-          : 'The upload stopped. Check your connection.'
+      const message = userMessage(error, 'The upload stopped. Check your connection.')
       if (code === 'CONSENT_REQUIRED') {
         setConsentError(message)
         setPhase('choose')

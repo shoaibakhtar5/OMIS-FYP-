@@ -48,7 +48,7 @@ npm run build    # production build into frontend/dist
 
 Copy `.env.example` to `.env` (in the repo root) and adjust values for local use. Never commit `.env`.
 
-The frontend uses mock data by default, so it works without the backend. Set `VITE_USE_MOCKS=false` to call the real API at `VITE_API_BASE_URL`. In mock mode you can log in as admin@, ceo@, pm@, employee@, hr@ or marketing@omis.test with any password of 8 or more characters, and a "Dev" role switcher in the top bar changes role without signing out.
+The frontend uses mock data by default, so it works without the backend. Set the `VITE_MOCK_*` flags (auth, meetings, recordings, tasks, dashboard) to `false` to call the real API at `VITE_API_BASE_URL`, one group at a time; see [docs/integration.md](docs/integration.md). In mock mode you can log in as admin@, ceo@, pm@, employee@, hr@ or marketing@omis.test with any password of 8 or more characters, and a "Dev" role switcher in the top bar changes role without signing out.
 
 ## Branch rules
 

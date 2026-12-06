@@ -3,17 +3,48 @@ import { ENDPOINTS, matchEndpoint } from './endpoints'
 /** Backend base URL including the version, e.g. http://localhost:8000/api/v1 (CI-02). */
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
 
-/**
- * Mock mode is on unless VITE_USE_MOCKS is exactly "false".
- * That way the app works out of the box before the backend exists.
- */
-export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== 'false'
+/** The endpoint groups that can be switched between the mock and the real server. */
+export type EndpointGroup = 'auth' | 'meetings' | 'recordings' | 'tasks' | 'dashboard'
+
+/** For each group, true when it is answered by the mock backend. */
+export type MockFlags = Record<EndpointGroup, boolean>
+
+/** A flag is on unless it is exactly "false", so the app works before the backend exists. */
+function flag(value: string | undefined): boolean {
+  return value !== 'false'
+}
+
+/** The flags from .env: VITE_MOCK_AUTH, VITE_MOCK_MEETINGS and so on. */
+export const MOCK_FLAGS: MockFlags = {
+  auth: flag(import.meta.env.VITE_MOCK_AUTH),
+  meetings: flag(import.meta.env.VITE_MOCK_MEETINGS),
+  recordings: flag(import.meta.env.VITE_MOCK_RECORDINGS),
+  tasks: flag(import.meta.env.VITE_MOCK_TASKS),
+  dashboard: flag(import.meta.env.VITE_MOCK_DASHBOARD),
+}
 
 /**
- * Endpoints the backend already serves, by SDS Appendix F number.
- * With VITE_USE_MOCKS=false only these go to the real server; every other
- * endpoint stays on the mock until Member B builds it. Add the numbers here
- * when a backend work package is merged.
+ * Which group each endpoint belongs to, by SDS Appendix F number.
+ * - auth: sign-in, users, organization settings, audit log and the platform screens
+ * - meetings: schedule and manage meetings, and the live room
+ * - recordings: upload, processing status, playback, transcript, speakers, analysis
+ * - tasks: task review and tracking
+ * - dashboard: dashboard, search and notifications
+ */
+export function groupOf(ep: string): EndpointGroup {
+  const n = Number(ep.slice(3))
+  if (n <= 13 || n >= 43) return 'auth'
+  if (n <= 16 || n >= 38) return 'meetings'
+  if (n <= 26) return 'recordings'
+  if (n <= 34) return 'tasks'
+  return 'dashboard'
+}
+
+/**
+ * Endpoints the backend already serves, by SDS Appendix F number. A group
+ * switched to the real server sends only these; the rest of the group stays
+ * on the mock until Member B builds them. Add the numbers here when a backend
+ * work package is merged.
  */
 export const REAL_ENDPOINTS: readonly string[] = [
   // B-01: auth, users, organization settings and audit log
@@ -66,10 +97,14 @@ export const REAL_ENDPOINTS: readonly string[] = [
 /**
  * True when a request is answered by the mock backend. The request is
  * matched to its contract endpoint, so GET /meetings/{id} (EP-15) can be
- * real while GET /meetings/{id}/transcript (EP-24) is still mocked.
+ * real while GET /meetings/{id}/analysis (EP-26) is still mocked.
+ * While auth is mocked everything is: the real server would refuse the
+ * mock's sign-in tokens.
  */
-export function isMocked(method: string, path: string, useMocks: boolean = USE_MOCKS): boolean {
-  if (useMocks) return true
+export function isMocked(method: string, path: string, flags: MockFlags = MOCK_FLAGS): boolean {
+  if (flags.auth) return true
   const matched = matchEndpoint(method, path.split('?')[0])
-  return !matched || !REAL_ENDPOINTS.includes(ENDPOINTS[matched.name].ep)
+  if (!matched) return true
+  const ep = ENDPOINTS[matched.name].ep
+  return flags[groupOf(ep)] || !REAL_ENDPOINTS.includes(ep)
 }

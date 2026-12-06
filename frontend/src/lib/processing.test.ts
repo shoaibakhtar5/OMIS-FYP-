@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { processingSteps, statusPath, stopsPolling } from './processing'
+import { nextPollDelay, processingSteps, statusPath, stopsPolling } from './processing'
 
 describe('statusPath', () => {
   it('skips Diarizing and Awaiting speaker mapping for a live meeting', () => {
@@ -104,5 +104,18 @@ describe('every status on both paths', () => {
     const waits = (source: 'LIVE' | 'UPLOAD') => statusPath(source).filter(stopsPolling)
     expect(waits('LIVE')).toEqual(['READY'])
     expect(waits('UPLOAD')).toEqual(['AWAITING_SPEAKER_MAPPING', 'READY'])
+  })
+})
+
+describe('nextPollDelay', () => {
+  it('waits half as long again each time nothing changes, up to the maximum', () => {
+    expect(nextPollDelay(5000, false, 5000)).toBe(7500)
+    expect(nextPollDelay(7500, false, 5000)).toBe(11250)
+    expect(nextPollDelay(25000, false, 5000)).toBe(30000)
+    expect(nextPollDelay(30000, false, 5000)).toBe(30000)
+  })
+
+  it('starts again from the first wait when the status changes', () => {
+    expect(nextPollDelay(30000, true, 5000)).toBe(5000)
   })
 })
