@@ -2607,6 +2607,10 @@ components:
       - organization_suspended
       - organization_reactivated
       - recording_uploaded
+      - recording_file_deleted
+      - meeting_deleted
+      - task_approved
+      - task_rejected
     AuditEvent:
       type: object
       required:
