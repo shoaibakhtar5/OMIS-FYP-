@@ -1,28 +1,34 @@
 """Celery task that runs one processing job (FR-SP-12, NFR-REL-04).
 
-TRANSCRIBE_DIARIZE runs the speech stage (pipeline/speech.py). ANALYZE is built in
-Step 4: until then it marks the job and its recording FAILED with a clear message,
-so no recording is ever shown as analysed when it was not, and Retry (EP-21) runs
-it again later. The original recording files are never changed.
+TRANSCRIBE_DIARIZE runs the speech stage (pipeline/speech.py); ANALYZE runs the
+analysis stage (pipeline/analysis.py). A failed stage marks the job and its
+recording FAILED with a message the user can read; Retry (EP-21) runs it again.
+The original recording files are never changed.
 """
 
 import logging
+import time
 import uuid
 from functools import lru_cache
 
 from sqlalchemy import Engine, create_engine, text
 
+from worker.adapters.llm import LanguageModel, make_language_model
 from worker.adapters.speech import FasterWhisperTranscriber, PyannoteDiarizer
 from worker.celery_app import PROCESS_JOB_TASK_NAME, app
 from worker.config import get_worker_settings
 from worker.jobs import GAVE_UP, SKIPPED, fail_job, start_job
+from worker.pipeline.analysis import run_analysis_stage
 from worker.pipeline.speech import SpeechModels, StageError, run_speech_stage
 
 logger = logging.getLogger("omis.worker")
 
-NOT_IMPLEMENTED_ERROR = "Analysis not implemented yet (Step 4)"
-NOT_IMPLEMENTED_MESSAGE = "Automatic analysis is not available yet. Try again later."
-UNEXPECTED_MESSAGE = "Transcription failed unexpectedly. Try again, or ask your administrator."
+UNEXPECTED_MESSAGE = {
+    "TRANSCRIBE_DIARIZE": (
+        "Transcription failed unexpectedly. Try again, or ask your administrator."
+    ),
+    "ANALYZE": "The analysis failed unexpectedly. Try again, or ask your administrator.",
+}
 
 
 @lru_cache
@@ -43,6 +49,11 @@ def get_speech_models() -> SpeechModels:
     )
 
 
+@lru_cache
+def get_language_model() -> LanguageModel:
+    return make_language_model(get_worker_settings())
+
+
 def run_processing_job(
     engine: Engine,
     job_id_text: str,
@@ -50,6 +61,8 @@ def run_processing_job(
     max_attempts: int = 3,
     models: SpeechModels | None = None,
     recordings_dir: str | None = None,
+    language_model: LanguageModel | None = None,
+    sleep=None,
 ) -> str:
     """Run one job. Returns 'invalid', 'skipped', 'gave_up', 'succeeded' or 'failed'."""
     try:
@@ -71,21 +84,22 @@ def run_processing_job(
         return "gave_up"
 
     logger.info("Job %s (%s) started", job_id, stage)
-    if stage != "TRANSCRIBE_DIARIZE":
-        with engine.begin() as conn:
-            fail_job(
-                conn, job_id, error=NOT_IMPLEMENTED_ERROR, user_message=NOT_IMPLEMENTED_MESSAGE
-            )
-        logger.warning("Job %s marked FAILED: %s", job_id, NOT_IMPLEMENTED_ERROR)
-        return "failed"
-
     try:
-        run_speech_stage(
-            engine,
-            job_id,
-            models=models or get_speech_models(),
-            recordings_dir=recordings_dir or get_worker_settings().recordings_dir,
-        )
+        if stage == "ANALYZE":
+            run_analysis_stage(
+                engine,
+                job_id,
+                model=language_model or get_language_model(),
+                max_chars=get_worker_settings().llm_part_chars,
+                sleep=sleep or time.sleep,
+            )
+        else:
+            run_speech_stage(
+                engine,
+                job_id,
+                models=models or get_speech_models(),
+                recordings_dir=recordings_dir or get_worker_settings().recordings_dir,
+            )
     except StageError as exc:
         with engine.begin() as conn:
             fail_job(conn, job_id, error=exc.error, user_message=exc.user_message)
@@ -94,7 +108,7 @@ def run_processing_job(
     except Exception as exc:
         logger.exception("Job %s failed", job_id)
         with engine.begin() as conn:
-            fail_job(conn, job_id, error=repr(exc)[:2000], user_message=UNEXPECTED_MESSAGE)
+            fail_job(conn, job_id, error=repr(exc)[:2000], user_message=UNEXPECTED_MESSAGE[stage])
         return "failed"
     logger.info("Job %s succeeded", job_id)
     return "succeeded"

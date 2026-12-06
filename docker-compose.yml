@@ -59,6 +59,16 @@ services:
       WHISPER_MODEL_DIR: /models/whisper
       HF_HOME: /models/hf
       HF_TOKEN: ${HF_TOKEN:-}
+      # Language model for the analysis (B-04, docs/ISSUES.md item 28).
+      # host.docker.internal reaches an Ollama running on this computer.
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
+      LLM_AUTH_USER: ${LLM_AUTH_USER:-}
+      LLM_AUTH_PASSWORD: ${LLM_AUTH_PASSWORD:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-600}
+      LLM_CONTEXT_TOKENS: ${LLM_CONTEXT_TOKENS:-16384}
+      LLM_PART_CHARS: ${LLM_PART_CHARS:-24000}
     volumes:
       # The same recording files as the API (CMP-07); read by the pipeline (B-02).
       - omis_recordings:/data/recordings

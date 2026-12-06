@@ -169,3 +169,13 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Live meetings** (Step 6) will use the same rule for each participant's track.
 - **Why**: detecting the language per segment means a second Whisper pass for each segment, which is several times slower on the CPU-only server we have.
 - **Later**: per-segment language detection, if time allows; the word error rate of mixed samples is measured in Step 8 (B-06) and reported.
+
+## 28. Temporary language model host: Ollama on Colab via ngrok — Open (until a GPU server)
+
+- **Need**: the analysis (B-04) needs a language model (TBC-02). It must finish a 60-minute transcript within 5 minutes (NFR-PERF-07), which a laptop CPU cannot do with an 8B model, and neither team member has a suitable GPU.
+- **For now**: Qwen3 8B on Ollama in a free Google Colab notebook (T4 GPU), reached through an ngrok tunnel on a fixed domain with a password (`tools/colab/omis_llm_server.ipynb`). The token and password stay in Colab Secrets and `.env`, never in git.
+- **Data**: transcripts with participant names and roles go to the Colab runtime while it analyses (FR-MA-13 limits what is sent). The SRS allows a model outside the organization if the organization is informed and it can be switched to a local model (NFR-SEC-12): pointing `LLM_BASE_URL` at a local Ollama does that, with no code change.
+- **Limits**: free Colab gives no guaranteed GPU time, disconnects when idle, and its terms discourage long-running tunnels, so it is for testing and the demo only. When the runtime is down, the job fails with "The analysis service is not available right now. Try again later." after 3 retries (FR-MA-12) and the organizer retries it (EP-21).
+- **Replacing it**: the worker only knows `LanguageModel` in `worker/adapters/llm.py`. Another Ollama server needs only `.env` changes; another provider needs one new class and one line in `make_language_model()`. Then delete `tools/colab/`.
+- **To decide**: the final host for deployment (Step 9), with the supervisors.
+
