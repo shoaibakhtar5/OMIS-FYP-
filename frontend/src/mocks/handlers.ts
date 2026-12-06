@@ -1192,8 +1192,11 @@ export async function handleMockRequest(
 
     case 'completeUpload': {
       const session = uploadOf(user, id)
-      if (session.received.length !== session.totalChunks) {
-        fail(400, 'INCOMPLETE_UPLOAD', 'The upload is incomplete. Try again.')
+      const missingChunks = Array.from({ length: session.totalChunks }, (_, n) => n).filter(
+        (n) => !session.received.includes(n),
+      )
+      if (missingChunks.length) {
+        fail(400, 'INCOMPLETE_UPLOAD', 'The upload is incomplete. Try again.', { missingChunks })
       }
       // Only now is the meeting created: it took place, so it is already ended.
       const m: MeetingRecord = {
