@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { USE_MOCKS } from '../api/config'
+import { MOCK_FLAGS } from '../api/config'
 import { ApiRequestError } from '../api/errors'
 import Button from '../components/Button/Button'
 import Input from '../components/Input/Input'
@@ -165,7 +165,7 @@ export default function LoginPage() {
               Log in
             </Button>
 
-            {USE_MOCKS && (
+            {MOCK_FLAGS.auth && (
               <Notice tone="info">
                 Mock mode: use admin@, ceo@, pm@, employee@, hr@ or marketing@omis.test with any
                 password of 8 or more characters.
