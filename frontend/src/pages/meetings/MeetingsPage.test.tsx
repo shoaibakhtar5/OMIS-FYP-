@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
 import { endMeeting, getMeeting, scheduleMeeting } from '../../api/meetings'
 import { STATUS_POLL_MS } from '../../hooks/useStatusPolling'
@@ -15,6 +15,10 @@ async function openAs(email: string) {
 function rowOf(title: string) {
   return screen.getByRole('link', { name: title }).closest('tr') as HTMLElement
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 beforeEach(async () => {
   mockSettings.delayMs = 0
@@ -71,9 +75,11 @@ describe('MeetingsPage', () => {
   })
 
   it('updates a processing badge by polling the recording status (SC-04)', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval'] })
     const pm = await login('pm@omis.test', 'password1')
     await endMeeting('m-4')
+    // Fake timers that still move with the clock, so the page loads on its own
+    // and the test can jump ahead to the next polls.
+    vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true })
     renderApp('/meetings', pm)
     const row = () => within(rowOf('Weekly engineering standup'))
     expect(await screen.findByRole('table')).toBeInTheDocument()
@@ -83,7 +89,6 @@ describe('MeetingsPage', () => {
     await act(() => vi.advanceTimersByTimeAsync(STATUS_POLL_MS))
     await act(() => vi.advanceTimersByTimeAsync(STATUS_POLL_MS))
     expect(await row().findByText('Queued')).toBeInTheDocument()
-    vi.useRealTimers()
   })
 
   it('shows 20 meetings per page and moves between pages (UI-11)', async () => {
