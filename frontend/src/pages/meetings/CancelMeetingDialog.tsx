@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiRequestError } from '../../api/errors'
+import { userMessage } from '../../api/errors'
 import { cancelMeeting } from '../../api/meetings'
 import Button from '../../components/Button/Button'
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog'
@@ -50,7 +50,7 @@ export default function CancelMeetingDialog({
       onCancelled(await cancelMeeting(meeting.id))
     } catch (err) {
       // The server has the final word, e.g. if the host just started the meeting.
-      setError(err instanceof ApiRequestError ? err.message : 'Could not cancel the meeting.')
+      setError(userMessage(err, 'Could not cancel the meeting.'))
       setBusy(false)
     }
   }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ApiRequestError } from '../../api/errors'
+import { ApiRequestError, userMessage } from '../../api/errors'
 import Button from '../../components/Button/Button'
 import Input from '../../components/Input/Input'
 import PageHeader from '../../components/PageHeader/PageHeader'
@@ -49,10 +49,7 @@ function DetailsForm({ user }: { user: User }) {
       await saveProfile({ name: form.name.trim(), department: form.department.trim() })
       showToast('Profile saved.', 'success')
     } catch (err) {
-      showToast(
-        err instanceof ApiRequestError ? err.message : 'Could not save your profile.',
-        'danger',
-      )
+      showToast(userMessage(err, 'Could not save your profile.'), 'danger')
     } finally {
       setSaving(false)
     }
@@ -146,10 +143,7 @@ function PasswordForm() {
         const field = formElement.elements.namedItem('currentPassword')
         if (field instanceof HTMLInputElement) field.focus()
       } else {
-        showToast(
-          err instanceof ApiRequestError ? err.message : 'Could not change your password.',
-          'danger',
-        )
+        showToast(userMessage(err, 'Could not change your password.'), 'danger')
       }
     } finally {
       setSaving(false)

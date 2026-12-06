@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { ApiRequestError } from '../../api/errors'
+import { userMessage } from '../../api/errors'
 import { endMeeting, getMeeting, issueJoinToken } from '../../api/meetings'
 import Avatar from '../../components/Avatar/Avatar'
 import Button from '../../components/Button/Button'
@@ -125,9 +125,7 @@ function Room({ meeting, user, entry }: RoomProps) {
       setConfirmEnd(false)
       await room.closeAfterEnd()
     } catch (error) {
-      setEndError(
-        error instanceof ApiRequestError ? error.message : 'Could not end the meeting. Try again.',
-      )
+      setEndError(userMessage(error, 'Could not end the meeting. Try again.'))
     } finally {
       setEnding(false)
     }
@@ -347,7 +345,7 @@ function NoticeGate({ meeting, onEnter }: NoticeGateProps) {
       })
       onEnter({ joinToken, microphoneId: '' })
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : 'Could not enter. Try again.')
+      setError(userMessage(err, 'Could not enter. Try again.'))
       setBusy(null)
     }
   }

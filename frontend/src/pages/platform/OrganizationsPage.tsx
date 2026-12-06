@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ApiRequestError } from '../../api/errors'
+import { userMessage } from '../../api/errors'
 import {
   approveOrganization,
   issueFirstAccountLink,
@@ -79,7 +79,7 @@ export default function OrganizationsPage() {
       showToast(done, 'success')
       orgs.reload()
     } catch (err) {
-      showToast(err instanceof ApiRequestError ? err.message : 'Something went wrong.', 'danger')
+      showToast(userMessage(err, 'Something went wrong.'), 'danger')
     } finally {
       setBusy(false)
     }
@@ -95,7 +95,7 @@ export default function OrganizationsPage() {
       setDialog({ kind: 'link', user: result.firstAccount, link: result.passwordLink, isNew: true })
     } catch (err) {
       setDialog(null)
-      showToast(err instanceof ApiRequestError ? err.message : 'Could not approve.', 'danger')
+      showToast(userMessage(err, 'Could not approve.'), 'danger')
     } finally {
       setBusy(false)
     }
@@ -117,7 +117,7 @@ export default function OrganizationsPage() {
       }
       setDialog({ kind: 'link', user: ceo, link, isNew: false })
     } catch (err) {
-      showToast(err instanceof ApiRequestError ? err.message : 'Could not create a link.', 'danger')
+      showToast(userMessage(err, 'Could not create a link.'), 'danger')
     }
   }
 

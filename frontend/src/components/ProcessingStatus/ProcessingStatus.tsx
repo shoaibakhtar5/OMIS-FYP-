@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiRequestError } from '../../api/errors'
+import { isTemporary, userMessage } from '../../api/errors'
 import { getRecordingStatus, retryRecording } from '../../api/meetings'
 import { processingSteps, stopsPolling, type StepState } from '../../lib/processing'
 import { PROCESSING_STATUS_LABELS, type RecordingStatusResponse } from '../../types'
@@ -63,9 +63,9 @@ export default function ProcessingStatus({
         if (!stopsPolling(next.status)) timer = setTimeout(poll, intervalMs)
       } catch (err) {
         if (!active) return
-        if (err instanceof ApiRequestError && err.status < 500) {
+        if (!isTemporary(err)) {
           // Not found or not allowed: asking again will not help.
-          setError(err.message)
+          setError(userMessage(err, 'Could not load the processing status.'))
         } else {
           setError('Could not refresh the status. Trying again…')
           timer = setTimeout(poll, intervalMs)
@@ -87,7 +87,7 @@ export default function ProcessingStatus({
       setError('')
       setRound((r) => r + 1)
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : 'Could not retry. Try again.')
+      setError(userMessage(err, 'Could not retry. Try again.'))
     } finally {
       setRetrying(false)
     }
