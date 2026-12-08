@@ -12,11 +12,9 @@ To use another provider later, add a class here and one line in
 make_language_model(); nothing else in the worker changes.
 """
 
-import base64
-import json
-import urllib.error
-import urllib.request
 from abc import ABC, abstractmethod
+
+from worker.adapters.remote import RemoteService, RemoteServiceError
 
 
 class LanguageModelError(Exception):
@@ -49,29 +47,20 @@ class OllamaModel(LanguageModel):
         context_tokens: int = 16_384,
     ) -> None:
         self.name = model
-        self._base_url = base_url.rstrip("/")
-        self._timeout = timeout_seconds
+        self._service = RemoteService(
+            base_url,
+            auth_user=auth_user,
+            auth_password=auth_password,
+            timeout_seconds=timeout_seconds,
+        )
         self._context_tokens = context_tokens
-        self._headers = {"Content-Type": "application/json"}
-        if auth_user or auth_password:  # the tunnel's password (HTTP basic auth)
-            token = base64.b64encode(f"{auth_user}:{auth_password}".encode()).decode()
-            self._headers["Authorization"] = f"Basic {token}"
         self._version: str | None = None
 
     def _post(self, path: str, body: dict) -> dict:
-        request = urllib.request.Request(
-            self._base_url + path,
-            data=json.dumps(body).encode(),
-            headers=self._headers,
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(request, timeout=self._timeout) as response:
-                return json.loads(response.read().decode())
-        except urllib.error.HTTPError as exc:
-            raise LanguageModelError(f"Ollama answered HTTP {exc.code} on {path}") from exc
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-            raise LanguageModelError(f"Ollama could not be reached on {path}: {exc}") from exc
+            return self._service.post_json(path, body)
+        except RemoteServiceError as exc:
+            raise LanguageModelError(f"Ollama: {exc}") from exc
 
     def complete_json(self, instructions: str, content: str, schema: dict) -> str:
         answer = self._post(

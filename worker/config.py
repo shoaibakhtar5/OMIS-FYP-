@@ -42,6 +42,12 @@ class WorkerSettings(BaseSettings):
     # Hugging Face token: only to download the pyannote model once (its licence must
     # be accepted on huggingface.co). Audio is never sent anywhere. Keep it in .env.
     hf_token: str = ""
+    # Where the speech models run: "local" (this machine's CPU, the default) or
+    # "remote" (a GPU server; for now the Colab notebook, docs/ISSUES.md #28).
+    # remote uses SPEECH_BASE_URL, or LLM_BASE_URL when empty, with the LLM password.
+    speech_provider: str = "local"
+    speech_base_url: str = ""
+    speech_timeout_seconds: float = Field(default=3600, gt=0)
 
     # Language model for the analysis (Step 4b, worker/adapters/llm.py). For now an
     # Ollama server in a Google Colab notebook behind an ngrok tunnel (tools/colab/,

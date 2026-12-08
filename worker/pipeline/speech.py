@@ -20,9 +20,12 @@ from pathlib import Path
 
 from sqlalchemy import Connection, Engine, text
 
+from worker.adapters.remote import RemoteServiceError
 from worker.adapters.speech import Diarizer, Transcriber
 from worker.pipeline.audio import to_wav
 from worker.pipeline.merge import LabelledSegment, assign_speakers, renumber
+
+SPEECH_SERVICE_DOWN = "The speech service is not available right now. Try again later."
 
 
 class StageError(Exception):
@@ -77,25 +80,10 @@ def run_speech_stage(
         )
 
     timings: dict[str, float] = {}
-    clock = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="omis-") as tmp:
-        wav = Path(tmp) / "audio.wav"
-        convert(Path(recordings_dir) / rec.file_path, wav)
-        timings["convertSeconds"] = round(time.monotonic() - clock, 1)
-
-        clock = time.monotonic()
-        transcript = models.transcriber.transcribe(wav, rec.language)
-        timings["transcribeSeconds"] = round(time.monotonic() - clock, 1)
-        if not transcript.segments:
-            raise StageError("No speech found", "No speech was found in this recording.")
-
-        with engine.begin() as conn:
-            conn.execute(
-                text("UPDATE recordings SET status = 'DIARIZING' WHERE id = :id"), {"id": rec.id}
-            )
-        clock = time.monotonic()
-        turns = renumber(models.diarizer.diarize(wav))
-        timings["diarizeSeconds"] = round(time.monotonic() - clock, 1)
+    try:
+        transcript, turns = _run_models(engine, rec, models, recordings_dir, convert, timings)
+    except RemoteServiceError as exc:  # SPEECH_PROVIDER=remote and the server is down
+        raise StageError(str(exc), SPEECH_SERVICE_DOWN) from exc
 
     labelled = assign_speakers(transcript.segments, turns)
     model_info = {
@@ -117,6 +105,31 @@ def run_speech_stage(
             text("UPDATE recordings SET status = 'AWAITING_SPEAKER_MAPPING' WHERE id = :id"),
             {"id": rec.id},
         )
+
+
+def _run_models(engine, rec, models: SpeechModels, recordings_dir, convert, timings):
+    """Convert, transcribe and diarize in a temporary folder; returns the transcript
+    and the speaker turns. timings gets the seconds of each step."""
+    with tempfile.TemporaryDirectory(prefix="omis-") as tmp:
+        clock = time.monotonic()
+        wav = Path(tmp) / "audio.wav"
+        convert(Path(recordings_dir) / rec.file_path, wav)
+        timings["convertSeconds"] = round(time.monotonic() - clock, 1)
+
+        clock = time.monotonic()
+        transcript = models.transcriber.transcribe(wav, rec.language)
+        timings["transcribeSeconds"] = round(time.monotonic() - clock, 1)
+        if not transcript.segments:
+            raise StageError("No speech found", "No speech was found in this recording.")
+
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE recordings SET status = 'DIARIZING' WHERE id = :id"), {"id": rec.id}
+            )
+        clock = time.monotonic()
+        turns = renumber(models.diarizer.diarize(wav))
+        timings["diarizeSeconds"] = round(time.monotonic() - clock, 1)
+    return transcript, turns
 
 
 def _save(conn: Connection, rec, language: str, labelled: list[LabelledSegment]) -> None:

@@ -1,10 +1,15 @@
 # tools/colab (temporary)
 
-`omis_llm_server.ipynb` runs the language model for the analysis stage (B-04) in a free
-Google Colab notebook: Ollama with Qwen3 8B on a T4 GPU, reached through an ngrok tunnel
-with a password. It is a stopgap until the organization has its own GPU server
-(docs/ISSUES.md item 28).
+`omis_ai_server.ipynb` runs the OMIS models in a free Google Colab notebook on a T4 GPU,
+reached through an ngrok tunnel with a password:
 
-Nothing in the worker depends on Colab. The worker talks to any Ollama server through
-`worker/adapters/llm.py`; to stop using Colab, point `LLM_BASE_URL` at another Ollama
-server (or add another provider class there) and delete this folder.
+- the language model for the analysis (B-04): Qwen3 8B on Ollama;
+- the speech models (B-03), when the worker has `SPEECH_PROVIDER=remote`:
+  faster-whisper large-v3-turbo and pyannote speaker-diarization-3.1.
+
+It is a stopgap until the organization has its own GPU server (docs/ISSUES.md item 28).
+
+Nothing in the worker depends on Colab. It talks to this server through
+`worker/adapters/remote.py` (`/api/...` for Ollama, `/speech/transcribe` and
+`/speech/diarize` for speech). To stop using Colab, point `LLM_BASE_URL` at another
+server, set `SPEECH_PROVIDER=local` or a new `SPEECH_BASE_URL`, and delete this folder.

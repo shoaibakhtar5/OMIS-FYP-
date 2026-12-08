@@ -14,7 +14,13 @@ from functools import lru_cache
 from sqlalchemy import Engine, create_engine, text
 
 from worker.adapters.llm import LanguageModel, make_language_model
-from worker.adapters.speech import FasterWhisperTranscriber, PyannoteDiarizer
+from worker.adapters.remote import RemoteService
+from worker.adapters.speech import (
+    FasterWhisperTranscriber,
+    PyannoteDiarizer,
+    RemoteDiarizer,
+    RemoteTranscriber,
+)
 from worker.celery_app import PROCESS_JOB_TASK_NAME, app
 from worker.config import get_worker_settings
 from worker.jobs import GAVE_UP, SKIPPED, fail_job, start_job
@@ -40,7 +46,21 @@ def get_engine() -> Engine:
 @lru_cache
 def get_speech_models() -> SpeechModels:
     """The models stay loaded between jobs (loading takes longer than a short file)."""
-    settings = get_worker_settings()
+    return make_speech_models(get_worker_settings())
+
+
+def make_speech_models(settings) -> SpeechModels:
+    """The speech models the settings choose (SPEECH_PROVIDER)."""
+    if settings.speech_provider == "remote":
+        service = RemoteService(
+            settings.speech_base_url or settings.llm_base_url,
+            auth_user=settings.llm_auth_user,
+            auth_password=settings.llm_auth_password,
+            timeout_seconds=settings.speech_timeout_seconds,
+        )
+        return SpeechModels(RemoteTranscriber(service), RemoteDiarizer(service))
+    if settings.speech_provider != "local":
+        raise ValueError(f"Unknown SPEECH_PROVIDER: {settings.speech_provider!r}")
     return SpeechModels(
         transcriber=FasterWhisperTranscriber(
             settings.whisper_model, settings.whisper_compute_type, settings.whisper_model_dir
