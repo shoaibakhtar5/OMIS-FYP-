@@ -177,7 +177,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **For now**: one free GPU notebook (Kaggle with two T4s, or Google Colab with one) runs all the models, reached through an ngrok tunnel on a fixed domain with a password (`tools/colab/omis_ai_server.ipynb`):
   - the language model: Qwen3 8B on Ollama;
   - with `SPEECH_PROVIDER=remote`, also the speech models: faster-whisper large-v3-turbo and pyannote 3.1. The default, `local`, keeps them on the worker's CPU.
-  - The tokens and the password stay in Colab Secrets and `.env`, never in git.
+  - The tokens and the password stay in the notebook's Secrets and `.env`, never in git. The `HF_TOKEN` account must accept the terms of pyannote/speaker-diarization-3.1, pyannote/segmentation-3.0 and pyannote/speaker-diarization-community-1.
 - **Data**: while the notebook runs, transcripts with participant names and roles (FR-MA-13 limits what is sent) and, with remote speech, the meeting audio itself are processed in the Colab runtime. Nothing is stored there after the runtime is deleted. The SRS allows a model outside the organization if the organization is informed and it can be switched to a local model (NFR-SEC-12); the recording notice (BR-05) should say so while this host is used. Pointing `LLM_BASE_URL` at a local Ollama and setting `SPEECH_PROVIDER=local` switches back, with no code change.
 - **Limits**:
   - Free Kaggle and Colab give limited GPU time (Kaggle: a weekly quota, sessions up to 12 hours), disconnect when idle, and are not meant for hosting services, so this is for testing and the demo only.
