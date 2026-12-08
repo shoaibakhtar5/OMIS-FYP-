@@ -174,13 +174,13 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 
 - **Need**: the analysis (B-04) needs a language model (TBC-02). It must finish a 60-minute transcript within 5 minutes (NFR-PERF-07), which a laptop CPU cannot do with an 8B model, and neither team member has a suitable GPU.
 - **Speech measured on our laptop** (Intel Core i5-6300U, 2 cores, Docker with 4 threads), a 10-minute English upload: transcription (faster-whisper small, int8) 600 s, diarization (pyannote 3.1) 2,952 s, about 59 minutes in total. A 60-minute meeting would take about 6 hours, so uploads are not usable on this hardware.
-- **For now**: one free Google Colab notebook (T4 GPU) runs all the models, reached through an ngrok tunnel on a fixed domain with a password (`tools/colab/omis_ai_server.ipynb`):
+- **For now**: one free GPU notebook (Kaggle with two T4s, or Google Colab with one) runs all the models, reached through an ngrok tunnel on a fixed domain with a password (`tools/colab/omis_ai_server.ipynb`):
   - the language model: Qwen3 8B on Ollama;
   - with `SPEECH_PROVIDER=remote`, also the speech models: faster-whisper large-v3-turbo and pyannote 3.1. The default, `local`, keeps them on the worker's CPU.
   - The tokens and the password stay in Colab Secrets and `.env`, never in git.
 - **Data**: while the notebook runs, transcripts with participant names and roles (FR-MA-13 limits what is sent) and, with remote speech, the meeting audio itself are processed in the Colab runtime. Nothing is stored there after the runtime is deleted. The SRS allows a model outside the organization if the organization is informed and it can be switched to a local model (NFR-SEC-12); the recording notice (BR-05) should say so while this host is used. Pointing `LLM_BASE_URL` at a local Ollama and setting `SPEECH_PROVIDER=local` switches back, with no code change.
 - **Limits**:
-  - Free Colab gives no guaranteed GPU time, disconnects when idle, and its terms discourage long-running tunnels, so it is for testing and the demo only.
+  - Free Kaggle and Colab give limited GPU time (Kaggle: a weekly quota, sessions up to 12 hours), disconnect when idle, and are not meant for hosting services, so this is for testing and the demo only.
   - The ngrok free plan has a monthly data allowance; each upload sends its 16 kHz WAV (about 2 MB per minute of audio).
   - When the runtime is down, jobs fail with "The analysis service is not available right now. Try again later." (after 3 retries, FR-MA-12) or "The speech service is not available right now. Try again later.", and the organizer retries them (EP-21).
 - **Replacing it**: the worker only knows `LanguageModel` (`worker/adapters/llm.py`) and `Transcriber`/`Diarizer` (`worker/adapters/speech.py`). A GPU server running the same notebook code, or Ollama plus local speech on a stronger machine, needs only `.env` changes. Then delete `tools/colab/`.
