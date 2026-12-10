@@ -77,6 +77,7 @@ def conn(engine):
             " meeting_id uuid NOT NULL,"
             " seq int NOT NULL,"
             " speaker_label text,"
+            " speaker_user_id uuid,"
             " start_ms int NOT NULL,"
             " end_ms int NOT NULL,"
             " text text NOT NULL,"
@@ -115,6 +116,34 @@ def conn(engine):
             ") ON COMMIT DROP"
         )
     )
+    for table in _ANALYSIS_TABLES:
+        connection.execute(text(f"CREATE TEMPORARY TABLE {table} ON COMMIT DROP"))
     yield connection
     transaction.rollback()
     connection.close()
+
+
+# The tables the analysis stage reads and writes (Step 4b), with the columns it uses.
+_ANALYSIS_TABLES = [
+    "users (id uuid PRIMARY KEY, organization_id uuid NOT NULL, name text NOT NULL,"
+    " role text NOT NULL, status text NOT NULL)",
+    "meeting_participants (meeting_id uuid NOT NULL, user_id uuid NOT NULL,"
+    " organization_id uuid NOT NULL)",
+    "analysis_results (id uuid PRIMARY KEY, organization_id uuid NOT NULL,"
+    " meeting_id uuid NOT NULL, run_number int NOT NULL, is_current boolean NOT NULL,"
+    " summary text NOT NULL, language text NOT NULL, model_name text NOT NULL,"
+    " model_version text NOT NULL, prompt_version text NOT NULL, created_at timestamptz)",
+    "decisions (id uuid PRIMARY KEY, organization_id uuid NOT NULL, analysis_id uuid NOT NULL,"
+    " statement text NOT NULL)",
+    "risks (id uuid PRIMARY KEY, organization_id uuid NOT NULL, analysis_id uuid NOT NULL,"
+    " description text NOT NULL, raised_by_label text)",
+    "source_refs (id bigserial PRIMARY KEY, organization_id uuid NOT NULL,"
+    " item_type text NOT NULL, item_id uuid NOT NULL, segment_id bigint NOT NULL)",
+    "tasks (id uuid PRIMARY KEY, organization_id uuid NOT NULL, meeting_id uuid NOT NULL,"
+    " analysis_id uuid, title text NOT NULL, description text, owner_id uuid,"
+    " suggested_owner_id uuid, owner_reason text, owner_candidates jsonb,"
+    " owner_needed boolean NOT NULL, due_date date, status text NOT NULL,"
+    " origin text NOT NULL, created_at timestamptz, updated_at timestamptz)",
+    "task_history (id bigserial PRIMARY KEY, organization_id uuid NOT NULL,"
+    " task_id uuid NOT NULL, action text NOT NULL)",
+]

@@ -1,8 +1,14 @@
 # OMIS AI worker (CMP-05)
 
 Runs processing jobs taken from the job queue, in a separate process from the API (DD-02).
-The pipeline stages are built in B-02. For now the task marks each job `FAILED` with
-"Processing pipeline not implemented yet (B-02)".
+Two kinds of job:
+
+- `TRANSCRIBE_DIARIZE` (B-03): speech to text with faster-whisper, speakers with pyannote,
+  on this machine's CPU or, with `SPEECH_PROVIDER=remote`, on the GPU server in
+  `tools/colab/` (docs/ISSUES.md item 28).
+- `ANALYZE` (B-04): summary, decisions, risks and suggested tasks from the transcript, by
+  a language model behind `adapters/llm.py` (settings `LLM_*` in `.env.example`). For now
+  the model is Qwen3 8B on Ollama in Google Colab (`tools/colab/`).
 
 ## Where it runs
 

@@ -165,7 +165,11 @@ def test_a_model_error_fails_the_stage_and_saves_nothing(conn):
     _, job_id = _upload_job(conn)
     result = _run(conn, job_id, SpeechModels(FakeTranscriber(SEGMENTS), BrokenDiarizer([])))
     assert result == "failed"
-    assert tuple(_recording(conn)) == ("FAILED", "transcribe", UNEXPECTED_MESSAGE)
+    assert tuple(_recording(conn)) == (
+        "FAILED",
+        "transcribe",
+        UNEXPECTED_MESSAGE["TRANSCRIBE_DIARIZE"],
+    )
     assert "out of memory" in conn.execute(text("SELECT error FROM processing_jobs")).scalar()
     assert conn.execute(text("SELECT count(*) FROM transcript_segments")).scalar() == 0  # BR-13
 
