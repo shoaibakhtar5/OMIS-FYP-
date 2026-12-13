@@ -102,7 +102,9 @@ export default function LoginPage() {
           OMIS
         </div>
         <div className={styles.pitch}>
-          <h2>Every meeting leaves something behind.</h2>
+          <h2>
+            Every meeting leaves <span className={styles.gold}>something behind.</span>
+          </h2>
           <p>Decisions, risks and tasks, with the person responsible and the moment it was said.</p>
           <div className={styles.quote} aria-hidden="true">
             <div className={styles.quoteMeta}>
@@ -120,7 +122,8 @@ export default function LoginPage() {
         </div>
       </aside>
 
-      <main className={styles.formSide}>
+      {/* The form side is always the light cream theme, as in the brand artwork. */}
+      <main className={styles.formSide} data-theme="light">
         <div className={styles.formBox}>
           <h1>Log in</h1>
           <p className={styles.lead}>Use the account your administrator created.</p>
