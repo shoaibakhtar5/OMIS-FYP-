@@ -13,13 +13,6 @@ function readSavedTheme(): Theme | null {
   }
 }
 
-function systemTheme(): Theme {
-  const prefersDark =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches
-  return prefersDark ? 'dark' : 'light'
-}
-
 function saveTheme(theme: Theme) {
   try {
     localStorage.setItem(STORAGE_KEY, theme)
@@ -30,12 +23,12 @@ function saveTheme(theme: Theme) {
 
 /**
  * Current color theme and a toggle.
- * Until the user toggles, the operating system setting is used. After a toggle
- * the choice is saved in localStorage. The theme is applied as
+ * Dark green is the OMIS look, so it is used until the user picks light. The
+ * choice is saved in localStorage. The theme is applied as
  * <html data-theme="...">, which switches the CSS variables in tokens.css.
  */
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => readSavedTheme() ?? systemTheme())
+  const [theme, setTheme] = useState<Theme>(() => readSavedTheme() ?? 'dark')
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme

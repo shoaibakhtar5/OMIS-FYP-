@@ -15,6 +15,7 @@
   height: 100vh;
   padding: var(--space-4) var(--space-3);
   background: var(--color-sidebar);
+  background-image: linear-gradient(180deg, transparent 0%, var(--color-primary-soft) 140%);
   border-right: 1px solid var(--color-border);
   color: var(--color-sidebar-text);
   overflow-y: auto;
@@ -35,9 +36,10 @@
 
 .brandText strong {
   color: var(--color-text);
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: 1.375rem;
-  letter-spacing: 0.03em;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
 }
 
 .brandText small {
@@ -76,7 +78,7 @@
   gap: var(--space-3);
   height: 40px;
   padding: 0 var(--space-3);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   color: var(--color-sidebar-text);
   font-weight: var(--weight-medium);
   transition:
@@ -89,10 +91,14 @@
   text-decoration: none;
 }
 
+.navLink:hover:not(.navLinkActive) {
+  background: var(--color-primary-soft);
+}
+
 .navLinkActive {
   color: var(--color-sidebar-text-active);
   background: var(--color-sidebar-item-active);
-  box-shadow: 0 0 0 1px var(--color-border);
+  box-shadow: var(--shadow-glow);
 }
 
 /* ---------- Main area ---------- */
@@ -112,8 +118,8 @@
   gap: var(--space-3);
   height: var(--topbar-height);
   padding: 0 var(--space-6);
-  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--color-glass);
+  backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -121,7 +127,7 @@
 .orgName {
   overflow: hidden;
   color: var(--color-text);
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   text-overflow: ellipsis;
