@@ -184,4 +184,25 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
   - The ngrok free plan has a monthly data allowance; each upload sends its 16 kHz WAV (about 2 MB per minute of audio).
   - When the runtime is down, jobs fail with "The analysis service is not available right now. Try again later." (after 3 retries, FR-MA-12) or "The speech service is not available right now. Try again later.", and the organizer retries them (EP-21).
 - **Replacing it**: the worker only knows `LanguageModel` (`worker/adapters/llm.py`) and `Transcriber`/`Diarizer` (`worker/adapters/speech.py`). A GPU server running the same notebook code, or Ollama plus local speech on a stronger machine, needs only `.env` changes. Then delete `tools/colab/`.
-- **To decide**: the final host for deployment (Step 9), with the supervisors.
+- **Not tested yet**: a long Urdu transcript. Each part sent to the model is at most 24,000 characters (`LLM_PART_CHARS`) with a 16,384-token context, chosen from English tests. Urdu text uses more tokens per character, and Ollama can cut an over-long prompt without an error. To check with one long Urdu meeting when the GPU notebook runs, and lower `LLM_PART_CHARS` if the prompt is cut.
+- **To decide**: the final host for deployment (Step 9), with the supervisors. Until the supervisor agrees to meeting data leaving the server (NFR-SEC-12, BR-05 notice), only test recordings are processed this way.
+
+
+## 29. A re-run deletes the history of the suggestions it replaces (DBR-07, FR-MA-09) — Explained
+
+- **Conflict**: `task_history` is append-only (DBR-07), but running the analysis again (FR-MA-09) deletes the suggested tasks nobody reviewed, and with them their history rows (only the "created" entry), because the history has a foreign key to the task.
+- **Why it is acceptable**: FR-MA-09 says a new run "shall replace ... unreviewed suggested tasks". Those tasks were never seen as decisions of anyone: they are model output that the new run supersedes, like the earlier summary. Everything a person did stays: approved, rejected and edited tasks (an `EDITED` entry counts as reviewed) are kept with their full history.
+- **Later**: if an audit of replaced suggestions is needed, mark them `REPLACED` instead of deleting them (a new task status, SDS change).
+
+## 30. The summary is always written in English — To decide
+
+- **What happens**: the prompt (`analysis-v1`) asks for the summary, decisions, risks and tasks in English, for English, Urdu and mixed meetings, and `analysis_results.language` is saved as `en`.
+- **SRS**: content "may be in English or Urdu, or a mixture" (SRS 6.2, Internationalization and Localization); no requirement says in which language the analysis is written.
+- **Why English for now**: the interface is in English (SRS 6.2), the model's Urdu output is less reliable, and one language makes the task titles searchable together.
+- **To decide** with the supervisor: keep English, or write the analysis in the meeting's language (a prompt change, `analysis-v2`).
+
+## 31. A re-run can suggest a task that was already approved or rejected — Known limitation
+
+- **What happens**: a re-run (FR-MA-09) keeps the approved, rejected and edited tasks and adds new suggestions for the action items it finds, so an item already decided on can be suggested again.
+- **SRS**: FR-MA-09 only says the earlier decisions are not changed; it does not ask to compare old and new items.
+- **For now**: the reviewer rejects the repeated suggestion. A later improvement: skip a new item that cites the same transcript passages as a task that is kept.
