@@ -186,3 +186,120 @@ def test_rerun_needs_a_recording(client, db, org):
     assert (resp.status_code, resp.json()["code"]) == (400, "INVALID_STATE")
     resp = client.post(f"/api/v1/meetings/{uuid.uuid4()}/analysis/rerun", headers=_auth(token))
     assert resp.status_code == 404
+
+
+def _segment(db, meeting, seq, text, *, label=None, user_id=None):
+    segment = TranscriptSegment(
+        organization_id=meeting.organization_id,
+        meeting_id=meeting.id,
+        seq=seq,
+        speaker_label=label,
+        speaker_user_id=user_id,
+        start_ms=seq * 1000,
+        end_ms=seq * 1000 + 900,
+        text=text,
+        language="en",
+        is_overlap=False,
+    )
+    db.add(segment)
+    db.flush()
+    return segment
+
+
+def _cite(db, item_type, item, segment):
+    db.add(
+        SourceRef(
+            organization_id=segment.organization_id,
+            item_type=item_type,
+            item_id=item.id,
+            segment_id=segment.id,
+        )
+    )
+    db.flush()
+
+
+def test_items_come_in_transcript_order(client, db, org, analysed):
+    _org, people = org
+    meeting, _rec, _first = analysed
+    current = db.scalar(select(AnalysisResult).where(AnalysisResult.is_current.is_(True)))
+    later = _segment(db, meeting, 9, "Hire a tester.", label="SPEAKER_01")
+    earlier = _segment(db, meeting, 5, "Freeze the scope.", label="SPEAKER_01")
+    # Added in the wrong order on purpose: ids are random, so only the cited
+    # passage can give the order.
+    for statement, segment in (("Hire a tester.", later), ("Freeze the scope.", earlier)):
+        decision = Decision(
+            organization_id=meeting.organization_id, analysis_id=current.id, statement=statement
+        )
+        db.add(decision)
+        db.flush()
+        _cite(db, SourceItemType.DECISION, decision, segment)
+
+    resp = client.get(
+        f"/api/v1/meetings/{meeting.id}/analysis", headers=_auth(people["EMPLOYEE"][1])
+    )
+
+    assert [d["statement"] for d in resp.json()["decisions"]] == [
+        "Launch on Monday.",  # segment 1
+        "Freeze the scope.",  # segment 5
+        "Hire a tester.",  # segment 9
+    ]
+
+
+def test_a_live_meeting_risk_is_raised_by_the_track_owner(client, db, org):
+    """Live segments carry the user and no label (no diarization): the name comes
+    from the cited segment, not from a speaker mapping."""
+    organization, people = org
+    pm, token = people["PROJECT_MANAGER"]
+    employee, _ = people["EMPLOYEE"]
+    meeting = meetings._add_meeting(
+        db, organization.id, pm.id, [employee.id], status=MeetingStatus.ENDED
+    )
+    segment = _segment(db, meeting, 1, "The vendor may be late.", user_id=employee.id)
+    analysis = AnalysisResult(
+        organization_id=organization.id,
+        meeting_id=meeting.id,
+        run_number=1,
+        is_current=True,
+        summary="Vendor talk.",
+        language=AnalysisLanguage.EN,
+        model_name="qwen3:8b",
+        model_version="test",
+        prompt_version="v1",
+    )
+    db.add(analysis)
+    db.flush()
+    risk = Risk(
+        organization_id=organization.id,
+        analysis_id=analysis.id,
+        description="The vendor may be late.",
+        raised_by_label=None,
+    )
+    db.add(risk)
+    db.flush()
+    _cite(db, SourceItemType.RISK, risk, segment)
+
+    resp = client.get(f"/api/v1/meetings/{meeting.id}/analysis", headers=_auth(token))
+
+    assert [r["raisedBy"] for r in resp.json()["risks"]] == [employee.name]
+
+
+def test_a_failed_analysis_can_be_retried_after_the_file_was_deleted(
+    client, db, org, queue, analysed
+):
+    """Only transcription needs the audio: a meeting whose file was deleted and whose
+    re-run failed must not be stuck as Failed (re-run needs Ready, retry needs a file)."""
+    _org, people = org
+    _meeting, rec, _segment = analysed
+    rec.file_path = None
+    rec.file_deleted_at = rec.created_at
+    rec.status = ProcessingStatus.FAILED
+    rec.failed_stage = "analyze"
+    db.flush()
+
+    resp = client.post(
+        f"/api/v1/recordings/{rec.id}/retry", headers=_auth(people["PROJECT_MANAGER"][1])
+    )
+
+    assert resp.status_code == 200, resp.text
+    job = db.scalar(select(ProcessingJob).where(ProcessingJob.recording_id == rec.id))
+    assert job.stage == JobStage.ANALYZE and queue.enqueued == [job.id]

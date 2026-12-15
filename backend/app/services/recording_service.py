@@ -357,11 +357,6 @@ class RecordingService:
         rec, _ = self._for_organizer(user, recording_id)
         if rec.status != ProcessingStatus.FAILED:
             raise BadRequestError("Only a failed recording can be retried.", code="INVALID_STATE")
-        if rec.file_deleted_at is not None:
-            raise BadRequestError(
-                "The recording file was deleted, so it cannot be processed again.",
-                code="INVALID_STATE",
-            )
         if rec.failed_stage == "analyze":
             stage = JobStage.ANALYZE
         elif rec.failed_stage == "transcribe":
@@ -375,6 +370,13 @@ class RecordingService:
                 .limit(1)
             )
             stage = last_stage or JobStage.TRANSCRIBE_DIARIZE
+        # Only transcription needs the audio; the analysis reads the stored transcript,
+        # so a meeting whose file was deleted can still have its analysis retried.
+        if stage == JobStage.TRANSCRIBE_DIARIZE and rec.file_deleted_at is not None:
+            raise BadRequestError(
+                "The recording file was deleted, so it cannot be processed again.",
+                code="INVALID_STATE",
+            )
         rec.status = ProcessingStatus.QUEUED
         rec.failed_stage = None
         rec.error_message = None
