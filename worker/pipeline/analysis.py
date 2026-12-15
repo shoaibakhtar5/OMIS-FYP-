@@ -265,7 +265,9 @@ def _save(conn: Connection, meeting: MeetingInput, result: AnalysisOutput, model
     speaker_users |= {s.label: s.user_id for s in meeting.segments if s.label and s.user_id}
 
     # FR-MA-09: the earlier run stays stored but is no longer the current one, and the
-    # suggested tasks nobody reviewed are replaced. Approved and rejected tasks stay.
+    # suggested tasks nobody reviewed are replaced. Approved and rejected tasks stay,
+    # and so do suggestions a reviewer already edited (EP-29): their wording is the
+    # reviewer's, not the model's.
     run = conn.execute(
         text(
             "SELECT coalesce(max(run_number), 0) + 1 FROM analysis_results "
@@ -280,24 +282,34 @@ def _save(conn: Connection, meeting: MeetingInput, result: AnalysisOutput, model
         ),
         where,
     )
-    unreviewed = (
-        "SELECT id FROM tasks WHERE meeting_id = :m AND organization_id = :org "
-        "AND status = 'SUGGESTED' AND origin = 'SYSTEM'"
+    # Lock the rows first, so a reviewer cannot approve or edit one of them between
+    # this check and the delete; then delete exactly these ids.
+    unreviewed = list(
+        conn.execute(
+            text(
+                "SELECT id FROM tasks t WHERE t.meeting_id = :m AND t.organization_id = :org "
+                "AND t.status = 'SUGGESTED' AND t.origin = 'SYSTEM' "
+                "AND NOT EXISTS (SELECT 1 FROM task_history h WHERE h.task_id = t.id "
+                "AND h.organization_id = t.organization_id AND h.action = 'EDITED') "
+                "FOR UPDATE"
+            ),
+            where,
+        ).scalars()
     )
-    conn.execute(
-        text(
-            f"DELETE FROM source_refs WHERE item_type = 'TASK' AND organization_id = :org "
-            f"AND item_id IN ({unreviewed})"
-        ),
-        where,
-    )
-    conn.execute(
-        text(
-            f"DELETE FROM task_history WHERE organization_id = :org AND task_id IN ({unreviewed})"
-        ),
-        where,
-    )
-    conn.execute(text(f"DELETE FROM tasks WHERE id IN ({unreviewed})"), where)
+    if unreviewed:
+        ids = {"org": org, "ids": unreviewed}
+        conn.execute(
+            text(
+                "DELETE FROM source_refs WHERE item_type = 'TASK' AND organization_id = :org "
+                "AND item_id = ANY(:ids)"
+            ),
+            ids,
+        )
+        conn.execute(
+            text("DELETE FROM task_history WHERE organization_id = :org AND task_id = ANY(:ids)"),
+            ids,
+        )
+        conn.execute(text("DELETE FROM tasks WHERE organization_id = :org AND id = ANY(:ids)"), ids)
 
     analysis_id = uuid.uuid4()
     conn.execute(

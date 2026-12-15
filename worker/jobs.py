@@ -81,11 +81,28 @@ def start_job(conn: Connection, job_id: uuid.UUID, *, max_attempts: int) -> str:
     return STARTED
 
 
+def _has_analysis(conn: Connection, recording_id: uuid.UUID) -> bool:
+    """True when the recording's meeting already has a current analysis."""
+    return conn.execute(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM analysis_results a JOIN recordings r "
+            "ON a.meeting_id = r.meeting_id AND a.organization_id = r.organization_id "
+            "WHERE r.id = :recording_id AND a.is_current)"
+        ),
+        {"recording_id": recording_id},
+    ).scalar_one()
+
+
 def fail_job(conn: Connection, job_id: uuid.UUID, *, error: str, user_message: str) -> None:
     """Mark a job and its recording FAILED.
 
     error is the technical reason, kept on the job for the developers;
     user_message is shown to the user with the recording (UI-02).
+
+    Exception: a re-run of the analysis (FR-MA-09) that fails leaves the meeting
+    Ready. Its earlier analysis is still the current one, and marking the meeting
+    Failed would hide it. The error stays on the job; the organizer can run the
+    analysis again later.
     """
     job = conn.execute(
         text(
@@ -97,6 +114,15 @@ def fail_job(conn: Connection, job_id: uuid.UUID, *, error: str, user_message: s
         {"job_id": job_id, "error": error},
     ).first()
     if job is None:
+        return
+    if job.stage == "ANALYZE" and _has_analysis(conn, job.recording_id):
+        conn.execute(
+            text(
+                "UPDATE recordings SET status = 'READY', failed_stage = NULL, "
+                "error_message = NULL WHERE id = :recording_id"
+            ),
+            {"recording_id": job.recording_id},
+        )
         return
     conn.execute(
         text(

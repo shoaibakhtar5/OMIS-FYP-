@@ -260,6 +260,69 @@ def test_a_new_run_replaces_only_the_unreviewed_suggestions(conn):
     assert [s.item_id for s in task_sources] == [approved]
 
 
+def _rerun_job(conn, job):
+    rerun = uuid.uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO processing_jobs (id, recording_id, stage, state) "
+            "SELECT :j, recording_id, 'ANALYZE', 'QUEUED' FROM processing_jobs WHERE id = :old"
+        ),
+        {"j": rerun, "old": job},
+    )
+    return rerun
+
+
+def test_a_new_run_keeps_a_suggestion_the_reviewer_edited(conn):
+    """EP-29: an edited suggestion carries the reviewer's wording; a re-run must not
+    throw it away and bring back the model's text."""
+    meeting, _rec, job = _meeting(conn)
+    assert _run(conn, job, FakeModel([_answer()])) == "succeeded"
+    edited = _one(conn, "SELECT id FROM tasks WHERE title = 'Update the release notes'").id
+    conn.execute(
+        text("UPDATE tasks SET title = 'Update the release notes for 2.0' WHERE id = :id"),
+        {"id": edited},
+    )
+    conn.execute(
+        text(
+            "INSERT INTO task_history (organization_id, task_id, action) "
+            "VALUES (:org, :id, 'EDITED')"
+        ),
+        {"org": ORG, "id": edited},
+    )
+
+    rerun = _rerun_job(conn, job)
+    assert _run(conn, rerun, FakeModel([_answer(action_items=[])])) == "succeeded"
+
+    titles = _all(conn, "SELECT title FROM tasks WHERE meeting_id = :m", m=meeting)
+    assert titles == [("Update the release notes for 2.0",)]  # the unedited one was replaced
+    assert _all(conn, "SELECT action FROM task_history WHERE task_id = :id", id=edited) == [
+        ("EDITED",)
+    ]
+
+
+def test_a_failed_rerun_keeps_the_meeting_ready_with_its_analysis(conn):
+    """FR-MA-09: when the model is down during a re-run, the earlier analysis stays
+    visible; the error is kept on the job, not shown as a failed meeting."""
+    _meeting_id, recording, job = _meeting(conn)
+    assert _run(conn, job, FakeModel([_answer()])) == "succeeded"
+    rerun = _rerun_job(conn, job)
+    down = LanguageModelError("connection refused")
+
+    assert _run(conn, rerun, FakeModel([down] * 4)) == "failed"
+
+    rec = _one(
+        conn,
+        "SELECT status, failed_stage, error_message FROM recordings WHERE id = :r",
+        r=recording,
+    )
+    assert tuple(rec) == ("READY", None, None)
+    assert _one(conn, "SELECT state FROM processing_jobs WHERE id = :j", j=rerun).state == (
+        "FAILED"
+    )
+    current = _all(conn, "SELECT run_number FROM analysis_results WHERE is_current")
+    assert current == [(1,)]
+
+
 def test_a_long_transcript_is_analysed_in_parts_and_combined(conn, monkeypatch):
     lines = [("SPEAKER_00", f"Point number {i} about the launch plan.") for i in range(1, 21)]
     _meeting_id, _rec, job = _meeting(conn, lines=lines)
@@ -297,6 +360,8 @@ PARTICIPANTS = [Participant(uid, name, role) for uid, name, role in PEOPLE]
         ("sara", [SARA]),
         ("Ali", [ALI, ALI_RAZA]),
         ("Ali Khan", [ALI]),  # the exact full name wins over the shared first name
+        ("Bilal Khan", []),  # sharing only "Khan" with Ali Khan is not a match
+        ("Ali Ahmed", []),  # every word must be in one participant's name
         ("Bilal", []),
         ("", []),
     ],
@@ -337,3 +402,40 @@ def test_nobody_found_means_owner_needed_without_candidates():
         passage="Someone should check.",
     )
     assert (found.owner_id, found.owner_needed, found.candidates) == (None, True, [])
+
+
+def test_a_named_person_who_is_not_in_the_meeting_is_not_replaced_by_the_speaker():
+    """Said by Ali: "Bilal should send the report": Bilal is not a participant,
+    so the owner stays empty; Ali never took the task on."""
+    found = suggest_owner(
+        named_person="Bilal",
+        speaker="SPEAKER_00",
+        speaker_users={"SPEAKER_00": ALI},
+        participants=PARTICIPANTS,
+        passage="Bilal should send the report.",
+    )
+    assert (found.owner_id, found.owner_needed, found.candidates) == (None, True, [])
+    assert found.reason.startswith('"Bilal" is not a participant')
+
+
+def test_a_partial_name_does_not_pick_someone_else():
+    found = suggest_owner(
+        named_person="Ahmed Khan",  # not in the meeting; Ali Khan only shares "Khan"
+        speaker="SPEAKER_01",
+        speaker_users={"SPEAKER_01": SARA},
+        participants=PARTICIPANTS,
+        passage="Ahmed Khan will review it.",
+    )
+    assert found.owner_needed and found.owner_id is None
+
+
+@pytest.mark.parametrize("pronoun", ["I", "me", "We"])
+def test_a_pronoun_is_not_a_name_so_the_speaker_owns_it(pronoun):
+    found = suggest_owner(
+        named_person=pronoun,
+        speaker="SPEAKER_00",
+        speaker_users={"SPEAKER_00": ALI},
+        participants=PARTICIPANTS,
+        passage="I will do it.",
+    )
+    assert found.owner_id == ALI
