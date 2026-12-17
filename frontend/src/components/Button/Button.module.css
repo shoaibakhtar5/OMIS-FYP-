@@ -5,13 +5,19 @@
   gap: var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
   cursor: pointer;
   transition:
     background var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-normal) var(--ease-out),
+    transform var(--duration-normal) var(--ease-out);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .button:disabled {
@@ -33,23 +39,39 @@
 
 .primary {
   background: var(--color-primary);
+  background-image: var(--gradient-primary);
   color: var(--color-primary-contrast);
   box-shadow: var(--shadow-xs);
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
+  box-shadow: var(--shadow-glow);
+  transform: translateY(-1px);
+}
+
+/* Gold call to action, as in the brand artwork. */
+.accent {
+  background: var(--color-accent);
+  background-image: var(--gradient-gold);
+  color: var(--color-accent-contrast);
+  box-shadow: var(--shadow-xs);
+}
+
+.accent:hover:not(:disabled) {
+  box-shadow: var(--shadow-gold);
+  transform: translateY(-1px);
 }
 
 .secondary {
-  background: var(--color-surface);
+  background: var(--color-surface-muted);
   border-color: var(--color-border-strong);
   color: var(--color-text);
   box-shadow: var(--shadow-xs);
 }
 
 .secondary:hover:not(:disabled) {
-  background: var(--color-surface-muted);
+  background: var(--color-surface-raised);
+  border-color: var(--color-primary);
 }
 
 .ghost {
@@ -64,7 +86,7 @@
 
 .danger {
   background: var(--color-danger);
-  color: #ffffff;
+  color: var(--color-primary-contrast);
 }
 
 .danger:hover:not(:disabled) {

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ApiRequestError } from '../../api/errors'
+import { ApiRequestError, userMessage } from '../../api/errors'
 import { inviteUser, updateUser } from '../../api/users'
 import Button from '../../components/Button/Button'
 import Input from '../../components/Input/Input'
@@ -95,9 +95,7 @@ export default function UserFormModal({
       if (error instanceof ApiRequestError && error.status === 409) {
         setErrors({ email: 'A user with this e-mail address already exists.' })
       } else {
-        setSubmitError(
-          error instanceof ApiRequestError ? error.message : 'Could not save. Try again.',
-        )
+        setSubmitError(userMessage(error, 'Could not save. Try again.'))
       }
       setSaving(false)
     }

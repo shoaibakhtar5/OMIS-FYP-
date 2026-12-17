@@ -56,9 +56,9 @@ import type { MeetingRecord, TaskRecord } from './records'
 import { MOCK_EXTRA_USERS, MOCK_ORG_ID, MOCK_USERS, MOCK_WRONG_PASSWORD } from './users'
 
 /*
-  Fake backend. With VITE_USE_MOCKS not "false" it answers everything; with
-  "false" it answers only the endpoints the real server does not serve yet
-  (REAL_ENDPOINTS in api/config.ts). It answers every endpoint of SRS Appendix F and copies the rules the real
+  Fake backend. It answers the endpoint groups whose VITE_MOCK_* flag is not
+  "false", and the endpoints the real server does not serve yet (isMocked and
+  REAL_ENDPOINTS in api/config.ts). It answers every endpoint of SRS Appendix F and copies the rules the real
   server must enforce: tokens, organization filtering, the role-permission
   matrix (Table 15), meeting states, consent, task transitions (Table 16).
   Data lives in memory and resets on page reload.
@@ -1192,8 +1192,11 @@ export async function handleMockRequest(
 
     case 'completeUpload': {
       const session = uploadOf(user, id)
-      if (session.received.length !== session.totalChunks) {
-        fail(400, 'INCOMPLETE_UPLOAD', 'The upload is incomplete. Try again.')
+      const missingChunks = Array.from({ length: session.totalChunks }, (_, n) => n).filter(
+        (n) => !session.received.includes(n),
+      )
+      if (missingChunks.length) {
+        fail(400, 'INCOMPLETE_UPLOAD', 'The upload is incomplete. Try again.', { missingChunks })
       }
       // Only now is the meeting created: it took place, so it is already ended.
       const m: MeetingRecord = {

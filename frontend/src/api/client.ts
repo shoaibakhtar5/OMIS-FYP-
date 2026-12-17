@@ -11,7 +11,7 @@ import {
   type RequestOf,
   type ResponseOf,
 } from './endpoints'
-import { ApiRequestError, isSuspended } from './errors'
+import { ApiRequestError, isSuspended, NETWORK_ERROR_STATUS } from './errors'
 import {
   endSession,
   getAccessToken,
@@ -70,11 +70,22 @@ export function createApiClient({
     }
     if (token) headers.Authorization = `Bearer ${token}`
 
-    const response = await fetchFn(`${baseUrl}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : isBinary ? body : JSON.stringify(body),
-    })
+    let response: Response
+    try {
+      response = await fetchFn(`${baseUrl}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : isBinary ? body : JSON.stringify(body),
+      })
+    } catch {
+      // fetch fails without a response when there is no connection, the server
+      // is down, or CORS blocks it. userMessage (errors.ts) explains it.
+      throw new ApiRequestError(
+        NETWORK_ERROR_STATUS,
+        'NETWORK_ERROR',
+        'Could not reach the server.',
+      )
+    }
 
     if (!response.ok) {
       const data = await response.json().catch(() => null)

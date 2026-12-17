@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiRequestError } from '../../api/errors'
+import { ApiRequestError, userMessage } from '../../api/errors'
 import { getMeeting } from '../../api/meetings'
 import { myTasks, taskHistory, updateTaskStatus } from '../../api/tasks'
 import Badge from '../../components/Badge/Badge'
@@ -148,7 +148,7 @@ export default function MyTasksPage() {
       const verb = label === 'Start' ? 'started' : label === 'Reopen' ? 'reopened' : 'completed'
       showToast(`“${task.title}” ${verb}.`, 'success')
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : 'Could not change the status.')
+      setError(userMessage(err, 'Could not change the status.'))
     } finally {
       setBusyId(null)
     }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { getSettings, saveSettings } from '../../api/admin'
-import { ApiRequestError } from '../../api/errors'
+import { userMessage } from '../../api/errors'
 import Button from '../../components/Button/Button'
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog'
 import Input from '../../components/Input/Input'
@@ -86,10 +86,7 @@ function SettingsFormCard({ saved, onSaved, onCancel }: SettingsFormCardProps) {
       showToast('Settings saved.', 'success')
       onSaved(result)
     } catch (err) {
-      showToast(
-        err instanceof ApiRequestError ? err.message : 'Could not save the settings.',
-        'danger',
-      )
+      showToast(userMessage(err, 'Could not save the settings.'), 'danger')
       setSaving(false)
     }
   }

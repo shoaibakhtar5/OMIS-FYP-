@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ApiRequestError } from '../../api/errors'
+import { ApiRequestError, userMessage } from '../../api/errors'
 import { approveTask, approveTasks, editTask, rejectTask, reviewQueue } from '../../api/tasks'
 import { userDirectory } from '../../api/users'
 import Badge from '../../components/Badge/Badge'
@@ -79,9 +79,7 @@ function TaskForm({ task, directory, onDone, onSaved, onNext }: TaskFormProps) {
         setBusy(null)
       }
     } catch (error) {
-      setSubmitError(
-        error instanceof ApiRequestError ? error.message : 'Could not save. Try again.',
-      )
+      setSubmitError(userMessage(error, 'Could not save. Try again.'))
       setRejecting(false)
       setBusy(null)
     }
@@ -249,7 +247,7 @@ export default function ReviewQueuePage() {
         ),
       )
     } catch (error) {
-      setSkipped([error instanceof ApiRequestError ? error.message : 'Could not approve.'])
+      setSkipped([userMessage(error, 'Could not approve.')])
     } finally {
       setBatchBusy(false)
     }

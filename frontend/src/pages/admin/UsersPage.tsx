@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ApiRequestError } from '../../api/errors'
+import { userMessage } from '../../api/errors'
 import { issuePasswordLink, listAllUsers, updateUser } from '../../api/users'
 import Avatar from '../../components/Avatar/Avatar'
 import Badge, { type BadgeTone } from '../../components/Badge/Badge'
@@ -87,10 +87,7 @@ export default function UsersPage() {
       )
       setDialog(null)
     } catch (err) {
-      showToast(
-        err instanceof ApiRequestError ? err.message : 'Could not change the user.',
-        'danger',
-      )
+      showToast(userMessage(err, 'Could not change the user.'), 'danger')
     } finally {
       setBusy(false)
     }
@@ -102,7 +99,7 @@ export default function UsersPage() {
       const link = await issuePasswordLink(target.id)
       setDialog({ kind: 'link', user: target, link, isNew: false })
     } catch (err) {
-      showToast(err instanceof ApiRequestError ? err.message : 'Could not create a link.', 'danger')
+      showToast(userMessage(err, 'Could not create a link.'), 'danger')
     }
   }
 

@@ -1,5 +1,6 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
-import { USE_MOCKS } from '../api/config'
+import { MOCK_FLAGS } from '../api/config'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import AppLayout from '../layouts/AppLayout'
 import IdleWarning from '../layouts/IdleWarning'
@@ -26,18 +27,27 @@ function SignedInLayout() {
         role={user.role}
         onLogout={signOut}
         // The switcher signs in as the demo users, so it only works on the mock.
-        topBarExtra={USE_MOCKS ? <RoleSwitcher /> : undefined}
+        topBarExtra={MOCK_FLAGS.auth ? <RoleSwitcher /> : undefined}
       />
       <IdleWarning onLogout={() => void signOut()} />
     </>
   )
 }
 
-/** "/" sends signed-in users to their role's home page, others to login. */
+// The landing page and its animation library load only when a visitor opens it,
+// so signed-in users never download them.
+const LandingPage = lazy(() => import('../pages/landing/LandingPage'))
+
+/** "/" sends signed-in users to their role's home page; visitors see the landing page. */
 function HomeRedirect() {
   const { user, checking } = useCurrentUser()
   if (checking) return null
-  return <Navigate to={user ? homePathForRole(user.role) : '/login'} replace />
+  if (user) return <Navigate to={homePathForRole(user.role)} replace />
+  return (
+    <Suspense fallback={null}>
+      <LandingPage />
+    </Suspense>
+  )
 }
 
 export default function AppRoutes() {
