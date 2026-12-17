@@ -65,6 +65,7 @@ def conn(engine):
             "CREATE TEMPORARY TABLE meetings ("
             " id uuid PRIMARY KEY,"
             " organization_id uuid NOT NULL,"
+            " organizer_id uuid,"
             " language text NOT NULL"
             ") ON COMMIT DROP"
         )
@@ -125,6 +126,9 @@ def conn(engine):
 
 # The tables the analysis stage reads and writes (Step 4b), with the columns it uses.
 _ANALYSIS_TABLES = [
+    "notifications (id uuid PRIMARY KEY, organization_id uuid NOT NULL,"
+    " user_id uuid NOT NULL, type text NOT NULL, message text NOT NULL, meeting_id uuid,"
+    " created_at timestamptz NOT NULL)",
     "users (id uuid PRIMARY KEY, organization_id uuid NOT NULL, name text NOT NULL,"
     " role text NOT NULL, status text NOT NULL)",
     "meeting_participants (meeting_id uuid NOT NULL, user_id uuid NOT NULL,"
