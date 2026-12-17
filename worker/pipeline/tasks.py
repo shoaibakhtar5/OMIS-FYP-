@@ -21,11 +21,12 @@ from worker.adapters.speech import (
     RemoteDiarizer,
     RemoteTranscriber,
 )
-from worker.celery_app import PROCESS_JOB_TASK_NAME, app
+from worker.celery_app import PROCESS_JOB_TASK_NAME, RETENTION_TASK_NAME, app
 from worker.config import get_worker_settings
 from worker.jobs import GAVE_UP, SKIPPED, fail_job, start_job
 from worker.pipeline.analysis import run_analysis_stage
 from worker.pipeline.speech import SpeechModels, StageError, run_speech_stage
+from worker.retention import expire_recordings, remove_files
 
 logger = logging.getLogger("omis.worker")
 
@@ -138,3 +139,14 @@ def run_processing_job(
 def process_job(job_id: str) -> None:
     """Entry point for messages on the processing queue."""
     run_processing_job(get_engine(), job_id, max_attempts=get_worker_settings().max_job_attempts)
+
+
+@app.task(name=RETENTION_TASK_NAME)
+def delete_expired_recording_files() -> int:
+    """BR-16: delete the files of recordings past their retention period."""
+    with get_engine().begin() as conn:
+        paths = expire_recordings(conn)
+    remove_files(get_worker_settings().recordings_dir, paths)  # after the commit
+    if paths:
+        logger.info("Retention deleted %d recording file(s)", len(paths))
+    return len(paths)

@@ -447,7 +447,12 @@ def run_analysis_stage(
             },
         )
         conn.execute(
-            text("UPDATE recordings SET status = 'READY' WHERE id = :id"),
+            # processed_at: the first successful processing starts the retention
+            # period (BR-16); a re-run does not restart it.
+            text(
+                "UPDATE recordings SET status = 'READY', "
+                "processed_at = COALESCE(processed_at, now()) WHERE id = :id"
+            ),
             {"id": meeting.recording_id},
         )
         notify.notify_organizer(conn, meeting.recording_id, "PROCESSING_FINISHED", notify.FINISHED)
