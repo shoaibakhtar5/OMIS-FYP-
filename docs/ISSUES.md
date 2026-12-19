@@ -170,7 +170,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Why**: detecting the language per segment means a second Whisper pass for each segment, which is several times slower on the CPU-only server we have.
 - **Later**: per-segment language detection, if time allows; the word error rate of mixed samples is measured in Step 8 (B-06) and reported.
 
-## 28. Temporary model host: Ollama and the speech models on Colab via ngrok — Open (until a GPU server)
+## 28. Temporary model host: Ollama and the speech models on Colab via ngrok — Decided (until a GPU server)
 
 - **Need**: the analysis (B-04) needs a language model (TBC-02). It must finish a 60-minute transcript within 5 minutes (NFR-PERF-07), which a laptop CPU cannot do with an 8B model, and neither team member has a suitable GPU.
 - **Speech measured on our laptop** (Intel Core i5-6300U, 2 cores, Docker with 4 threads), a 10-minute English upload: transcription (faster-whisper small, int8) 600 s, diarization (pyannote 3.1) 2,952 s, about 59 minutes in total. A 60-minute meeting would take about 6 hours, so uploads are not usable on this hardware.
@@ -185,7 +185,8 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
   - When the runtime is down, jobs fail with "The analysis service is not available right now. Try again later." (after 3 retries, FR-MA-12) or "The speech service is not available right now. Try again later.", and the organizer retries them (EP-21).
 - **Replacing it**: the worker only knows `LanguageModel` (`worker/adapters/llm.py`) and `Transcriber`/`Diarizer` (`worker/adapters/speech.py`). A GPU server running the same notebook code, or Ollama plus local speech on a stronger machine, needs only `.env` changes. Then delete `tools/colab/`.
 - **Not tested yet**: a long Urdu transcript. Each part sent to the model is at most 24,000 characters (`LLM_PART_CHARS`) with a 16,384-token context, chosen from English tests. Urdu text uses more tokens per character, and Ollama can cut an over-long prompt without an error. To check with one long Urdu meeting when the GPU notebook runs, and lower `LLM_PART_CHARS` if the prompt is cut.
-- **To decide**: the final host for deployment (Step 9), with the supervisors. Until the supervisor agrees to meeting data leaving the server (NFR-SEC-12, BR-05 notice), only test recordings are processed this way.
+- **Decision** (December 2026): the supervisor (Engr. Amir Sohail) agreed that meeting data may be processed on this host, and that the recording notice (BR-05) tells participants so (NFR-SEC-12). The notice is each organization's own text (`consentText`, item 25), so the organization's notice, and the frontend's standard sentence used when it is empty, must mention it.
+- **Still to decide**: the final host for deployment (Step 9).
 
 
 ## 29. A re-run deletes the history of the suggestions it replaces (DBR-07, FR-MA-09) — Explained
