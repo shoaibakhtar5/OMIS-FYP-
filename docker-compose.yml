@@ -177,6 +177,12 @@ services:
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@omis.local}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
       RECORDINGS_DIR: /data/recordings
+      # Live meetings (B-03): browsers use LIVEKIT_URL; the API calls LiveKit inside Docker.
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://localhost:7880}
+      LIVEKIT_API_URL: http://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-omis-dev}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-change-me-dev-livekit-secret-at-least-32-chars}
+      LIVEKIT_RECORDINGS_DIR: /data/recordings
     volumes:
       # Recording files, outside any public directory (CMP-07, NFR-SEC-08).
       - omis_recordings:/data/recordings

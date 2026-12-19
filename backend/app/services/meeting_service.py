@@ -268,6 +268,11 @@ class MeetingService:
                 p for p in people if p[0] != m.organizer_id
             ]
             rec = recordings.get(m.id)
+            if m.status == MeetingStatus.IN_PROGRESS:
+                # A live meeting's recording exists from the start (its tracks are
+                # written into it) but is shown once the meeting has ended: Recorded,
+                # then Queued (FR-MM-09); while held, the meeting is In Progress.
+                rec = None
             views.append(
                 MeetingResponse(
                     id=m.id,
