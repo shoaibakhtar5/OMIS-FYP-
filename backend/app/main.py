@@ -57,6 +57,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(health.router, prefix=settings.api_v1_prefix)
 
     from app.routers import auth as auth_router
+    from app.routers import live as live_router
     from app.routers import meetings as meetings_router
     from app.routers import notifications as notifications_router
     from app.routers import organization as org_router
@@ -76,6 +77,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(tasks_router.meeting_tasks_router, prefix=settings.api_v1_prefix)
     app.include_router(tasks_router.router, prefix=settings.api_v1_prefix)
     app.include_router(notifications_router.router, prefix=settings.api_v1_prefix)
+    app.include_router(live_router.router, prefix=settings.api_v1_prefix)
 
     return app
 

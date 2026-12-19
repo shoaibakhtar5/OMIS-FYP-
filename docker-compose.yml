@@ -16,6 +16,23 @@ services:
       timeout: 5s
       retries: 10
 
+  # Runs once before the API on every start: the recording files belong to group 1000,
+  # shared by the API (root), the worker (user 1000) and the LiveKit recorder (user
+  # 1001, group_add 1000), so the recorder can write live tracks and the worker can
+  # delete files when the retention period ends (BR-16). setgid: new folders and
+  # files keep group 1000. See docs/ISSUES.md item 32.
+  storage-init:
+    image: alpine:3.20
+    volumes:
+      - omis_recordings:/data/recordings
+    command:
+      - sh
+      - -c
+      - >-
+        chgrp -R 1000 /data/recordings &&
+        chmod -R g+w /data/recordings &&
+        find /data/recordings -type d -exec chmod g+s {} +
+
   # Job queue broker (CMP-04; TBC-06 provisional: Celery with Redis, docs/ISSUES.md item 21).
   # Append-only persistence keeps queued jobs if Redis restarts (NFR-REL-04).
   redis:
@@ -31,6 +48,70 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Live meetings (B-03, CMP-06): LiveKit media server, self-hosted. Browsers connect
+  # to it directly with a join token from the API (EP-38, EP-39); it refuses anyone
+  # without a valid token (FR-MM-17). Keys come from .env (LIVEKIT_API_KEY and
+  # LIVEKIT_API_SECRET); the defaults below are for local development only.
+  # Ports: 7880 signalling (WebSocket), 7881 media over TCP, 7882 media over UDP.
+  # LIVEKIT_NODE_IP is the address browsers reach this machine at: 127.0.0.1 for
+  # this PC only, the LAN address for other PCs on the same network. Other networks
+  # need a public address, a domain with HTTPS and TURN (later step, docs/ISSUES.md).
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          node_ip: ${LIVEKIT_NODE_IP:-127.0.0.1}
+          use_external_ip: false
+        redis:
+          address: redis:6379
+          db: 1
+        keys:
+          ${LIVEKIT_API_KEY:-omis-dev}: ${LIVEKIT_API_SECRET:-change-me-dev-livekit-secret-at-least-32-chars}
+        room:
+          max_participants: 10   # FR-MM-24
+          empty_timeout: 300     # FR-MM-18: closes 5 minutes after the last person left
+          departure_timeout: 300
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:-omis-dev}
+          urls:
+            - http://api:8000/api/v1/rtc/events   # EP-42
+        logging:
+          level: info
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+
+  # Records each participant's microphone as its own audio file (FR-MM-21,
+  # FR-MM-22: audio only) into the same volume the API and the worker use.
+  livekit-egress:
+    image: livekit/egress:v1.15.0
+    restart: unless-stopped
+    depends_on:
+      - livekit
+    group_add:
+      - "1000"   # the recordings group (storage-init)
+    environment:
+      EGRESS_CONFIG_BODY: |
+        api_key: ${LIVEKIT_API_KEY:-omis-dev}
+        api_secret: ${LIVEKIT_API_SECRET:-change-me-dev-livekit-secret-at-least-32-chars}
+        ws_url: ws://livekit:7880
+        redis:
+          address: redis:6379
+          db: 1
+        health_port: 8080
+        log_level: info
+    volumes:
+      - omis_recordings:/data/recordings
 
   # AI worker (CMP-05, DD-02). Celery does not support native Windows: run it here
   # (Docker) or in WSL. It needs only the database, the queue and (later) the file
@@ -87,6 +168,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-omis}:${POSTGRES_PASSWORD:-omis}@db:5432/${POSTGRES_DB:-omis}
       REDIS_URL: redis://redis:6379/0
@@ -107,6 +190,12 @@ services:
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@omis.local}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
       RECORDINGS_DIR: /data/recordings
+      # Live meetings (B-03): browsers use LIVEKIT_URL; the API calls LiveKit inside Docker.
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://localhost:7880}
+      LIVEKIT_API_URL: http://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-omis-dev}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-change-me-dev-livekit-secret-at-least-32-chars}
+      LIVEKIT_RECORDINGS_DIR: /data/recordings
     volumes:
       # Recording files, outside any public directory (CMP-07, NFR-SEC-08).
       - omis_recordings:/data/recordings

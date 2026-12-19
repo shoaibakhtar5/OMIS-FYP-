@@ -206,3 +206,18 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **What happens**: a re-run (FR-MA-09) keeps the approved, rejected and edited tasks and adds new suggestions for the action items it finds, so an item already decided on can be suggested again.
 - **SRS**: FR-MA-09 only says the earlier decisions are not changed; it does not ask to compare old and new items.
 - **For now**: the reviewer rejects the repeated suggestion. A later improvement: skip a new item that cites the same transcript passages as a task that is kept.
+
+## 32. Recording files are shared by three containers — Explained
+
+- **What happens**: the API (root) saves uploads, the LiveKit recorder (Egress, user 1001) writes the live tracks, and the worker (user 1000) reads them and deletes them when the retention period ends (BR-16). Without a shared owner, Egress could not write its tracks and the worker could not delete any file.
+- **Resolution**: the recording files belong to group 1000. `storage-init` in `docker-compose.yml` sets this on every start, Egress joins the group (`group_add`), and the backend creates group-writable folders (`app/core/storage.py`).
+- **Trade-off**: Egress and the worker can write to and delete any recording, not only their own. That the original recordings are never changed (only deleted by the organizer or the retention rule) is enforced by our code, not by the operating system.
+- **Later (Step 9, security)**: run the API as a non-root user in the same group.
+
+## 33. Live meetings (B-03): points to know — Explained
+
+- **EP-42 receives LiveKit's own webhook**: the RTC server decides the format and the signature, so the API reads LiveKit's events and maps them to the `RtcEvent` kinds of the contract (participant joined or left, track recorded). Only the server calls this endpoint; the browser never does, so the frontend is not affected.
+- **Start time**: the API lets the organizer start at or after the scheduled time (FR-MM-16). The frontend mock allows 10 minutes early; the frontend should follow the API (TOO_EARLY) or the SRS should be changed.
+- **Speaking**: `RoomParticipant.speaking` is always false from the API. The active speaker changes many times a second; the browser gets it from LiveKit directly (FR-MM-19).
+- **Known limitation**: processing starts when the meeting has ended and LiveKit has reported every track file as finished. If one of those reports never arrives (for example the API was down at that moment), the recording stays Recorded. Later: a periodic check that queues such recordings after a few minutes.
+- **Other networks**: the setup works on this PC and on the LAN. Other networks need a public server, a domain with HTTPS and TURN (to be decided).
