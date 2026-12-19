@@ -177,3 +177,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Resolution**: the recording files belong to user and group 1000. `storage-init` in `docker-compose.yml` sets this on every start (also for files saved when the API still ran as root), Egress joins the group (`group_add`), and the backend creates group-writable folders (`app/core/storage.py`).
 - **Trade-off**: Egress and the worker can write to and delete any recording, not only their own. That the original recordings are never changed (only deleted by the organizer or the retention rule) is enforced by our code, not by the operating system.
 - **Done (Step 9, security)**: the API runs as the non-root user 1000, the same user as the worker (`backend/Dockerfile`).
+
+## 34. Known security advisories in the worker's speech packages (pip-audit) — Accepted for now
+
+- **Check (Step 9, 20 December 2026)**: `pip-audit` on the packages installed in the API and worker images. API: no known advisories. Worker: `filelock` 4.2.4, `setuptools` 78.1.0 and `torch` 2.5.1.
+- **Fixed**: `filelock` 4.3.0 and `setuptools` 84.1.0 are now the minimum versions in the `speech` extras (`worker/pyproject.toml`).
+- **Accepted**: `torch` stays at 2.5.1, because the pyannote 3.x model files do not load with torch 2.6 or later. Its advisories need a crafted model file (or a crafted model run through the compiler); the worker loads only the fixed Whisper and pyannote models from Hugging Face, never a file from a user (uploads are audio, converted by FFmpeg).
+- **Also accepted**: `pytest` 8.4.2 in the development tools (shared `/tmp` folder on a multi-user Unix machine; fixed in pytest 9, a major version). It is used only for the tests and is not in the images.
+- **Later**: update torch when the worker moves to pyannote 4. Run `pip-audit` again before the final release.
