@@ -26,7 +26,7 @@ from worker.config import get_worker_settings
 from worker.jobs import GAVE_UP, SKIPPED, fail_job, start_job
 from worker.pipeline.analysis import run_analysis_stage
 from worker.pipeline.speech import SpeechModels, StageError, run_speech_stage
-from worker.retention import expire_recordings, remove_files
+from worker.retention import delete_expired_recordings
 
 logger = logging.getLogger("omis.worker")
 
@@ -145,8 +145,7 @@ def process_job(job_id: str) -> None:
 def delete_expired_recording_files() -> int:
     """BR-16: delete the files of recordings past their retention period."""
     with get_engine().begin() as conn:
-        paths = expire_recordings(conn)
-    remove_files(get_worker_settings().recordings_dir, paths)  # after the commit
-    if paths:
-        logger.info("Retention deleted %d recording file(s)", len(paths))
-    return len(paths)
+        deleted = delete_expired_recordings(conn, get_worker_settings().recordings_dir)
+    if deleted:
+        logger.info("Retention deleted the files of %d recording(s)", deleted)
+    return deleted

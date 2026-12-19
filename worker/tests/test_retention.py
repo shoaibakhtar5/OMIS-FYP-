@@ -1,15 +1,17 @@
 """Retention of recording files (BR-16, FR-MM-14).
 
 Which recordings expire (only Ready ones, after the organization's period), what is
-changed in the database (paths cleared, deletion time, audit event) and which files
-are removed (only inside the recordings folder).
+changed in the database (paths cleared, deletion time, audit event), which files are
+removed (only inside the recordings folder), and that a recording whose files cannot
+be removed is not shown as deleted.
 """
 
 import uuid
 
 from sqlalchemy import text
 
-from worker.retention import expire_recordings, remove_files
+from worker import retention
+from worker.retention import delete_expired_recordings, remove_files
 
 
 def _org(conn, days):
@@ -63,13 +65,21 @@ def _state(conn, recording):
     ).one()
 
 
-def test_an_expired_recording_loses_its_files_and_keeps_a_record(conn):
+def _files(root, *paths):
+    for relative in paths:
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        (root / relative).write_bytes(b"audio")
+
+
+def test_an_expired_recording_loses_its_files_and_keeps_a_record(conn, tmp_path):
     org = _org(conn, 30)
     rec = _recording(conn, org, path="up-1/audio.mp3", tracks=["live-1/a.ogg", "live-1/b.ogg"])
+    _files(tmp_path, "up-1/audio.mp3", "live-1/a.ogg", "live-1/b.ogg", "other/audio.mp3")
 
-    paths = expire_recordings(conn)
+    assert delete_expired_recordings(conn, tmp_path) == 1
 
-    assert sorted(paths) == ["live-1/a.ogg", "live-1/b.ogg", "up-1/audio.mp3"]
+    assert not (tmp_path / "up-1").exists() and not (tmp_path / "live-1").exists()
+    assert (tmp_path / "other").exists()  # another recording
     path, deleted_at = _state(conn, rec)
     assert path is None and deleted_at is not None
     tracks = conn.execute(text("SELECT file_path FROM recording_tracks")).scalars().all()
@@ -82,42 +92,63 @@ def test_an_expired_recording_loses_its_files_and_keeps_a_record(conn):
         "Q4",
     )
     assert event.details == {"reason": "retention", "retentionDays": 30}
-    assert expire_recordings(conn) == []  # already deleted: nothing more to do
+    assert delete_expired_recordings(conn, tmp_path) == 0  # already deleted
 
 
-def test_only_ready_recordings_past_their_period_expire(conn):
+def test_only_ready_recordings_past_their_period_expire(conn, tmp_path):
     org = _org(conn, 30)
     young = _recording(conn, org, processed_days_ago=5)
     failed = _recording(conn, org, status="FAILED", processed_days_ago=None)
     waiting = _recording(conn, org, status="AWAITING_SPEAKER_MAPPING", processed_days_ago=None)
     expired = _recording(conn, org, processed_days_ago=31)
 
-    paths = expire_recordings(conn)
+    assert delete_expired_recordings(conn, tmp_path) == 1
 
-    assert paths == [f"{expired}/audio.mp3"]
+    assert _state(conn, expired).file_deleted_at is not None
     for kept in (young, failed, waiting):
         assert _state(conn, kept).file_deleted_at is None
 
 
-def test_zero_days_deletes_right_after_processing_and_each_org_has_its_own_period(conn):
+def test_zero_days_deletes_right_after_processing_and_each_org_has_its_own_period(conn, tmp_path):
     now_org = _org(conn, 0)
     long_org = _org(conn, 365)
     at_once = _recording(conn, now_org, processed_days_ago=0)
     kept = _recording(conn, long_org, processed_days_ago=100)
 
-    assert expire_recordings(conn) == [f"{at_once}/audio.mp3"]
+    assert delete_expired_recordings(conn, tmp_path) == 1
+    assert _state(conn, at_once).file_deleted_at is not None
     assert _state(conn, kept).file_deleted_at is None
+
+
+def test_a_recording_whose_files_cannot_be_removed_is_not_marked_deleted(
+    conn, tmp_path, monkeypatch
+):
+    org = _org(conn, 30)
+    stuck = _recording(conn, org, path="stuck/audio.mp3")
+    _files(tmp_path, "stuck/audio.mp3")
+
+    def refuse(_folder):
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr(retention.shutil, "rmtree", refuse)
+
+    assert delete_expired_recordings(conn, tmp_path) == 0
+
+    assert tuple(_state(conn, stuck)) == ("stuck/audio.mp3", None)  # tried again next hour
+    assert (tmp_path / "stuck" / "audio.mp3").exists()
+    assert conn.execute(text("SELECT count(*) FROM audit_events")).scalar() == 0
 
 
 def test_files_are_removed_only_inside_the_recordings_folder(tmp_path):
     root = tmp_path / "recordings"
-    (root / "up-1").mkdir(parents=True)
-    (root / "up-1" / "audio.mp3").write_bytes(b"x")
+    _files(root, "up-1/audio.mp3")
     (root / "up-2").mkdir()
     outside = tmp_path / "keep"
     outside.mkdir()
 
-    remove_files(root, ["up-1/audio.mp3", "../keep/file", "", "missing/audio.mp3"])
+    assert remove_files(root, ["up-1/audio.mp3", "missing/audio.mp3"])  # missing: gone
+    assert not remove_files(root, ["../keep/file"])
+    assert not remove_files(root, [""])  # the folder itself is never removed
 
     assert not (root / "up-1").exists()
     assert (root / "up-2").exists()  # another recording
