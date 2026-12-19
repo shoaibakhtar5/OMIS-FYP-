@@ -76,6 +76,8 @@ export const REAL_ENDPOINTS: readonly string[] = [
   // B-03 (PR #34): transcript, speaker labels and speaker mapping
   'EP-24',
   'EP-25',
+  // B-04 (PRs #42, #43): summary, decisions and risks; run the analysis again
+  'EP-26',
   // B-04 (PR #38): task review and tracking
   'EP-27',
   'EP-28',
@@ -97,7 +99,7 @@ export const REAL_ENDPOINTS: readonly string[] = [
 /**
  * True when a request is answered by the mock backend. The request is
  * matched to its contract endpoint, so GET /meetings/{id} (EP-15) can be
- * real while GET /meetings/{id}/analysis (EP-26) is still mocked.
+ * real while POST /meetings/{id}/start (EP-38) is still mocked.
  * While auth is mocked everything is: the real server would refuse the
  * mock's sign-in tokens.
  */
