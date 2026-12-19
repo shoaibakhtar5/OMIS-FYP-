@@ -7,6 +7,10 @@ only when first used: the tests and the API never need them.
 Choice (Step 3, agreed 3 December 2026): faster-whisper for the text and
 pyannote.audio for the speaker turns. WhisperX is built on the same two pieces and
 adds a word-alignment model, which is too heavy for a CPU-only laptop.
+
+SPEECH_PROVIDER chooses where they run: "local" (the classes below the "real models"
+line, on this machine's CPU) or "remote" (RemoteTranscriber and RemoteDiarizer: the
+same models on a GPU elsewhere, for now the Colab notebook, docs/ISSUES.md #28).
 """
 
 import math
@@ -14,6 +18,8 @@ import wave
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
+
+from worker.adapters.remote import RemoteService, RemoteServiceError
 
 
 @dataclass(frozen=True)
@@ -150,3 +156,67 @@ class PyannoteDiarizer(Diarizer):
             SpeakerTurn(start=turn.start, end=turn.end, label=label)
             for turn, _, label in annotation.itertracks(yield_label=True)
         ]
+
+
+# ---- the same models on another machine (SPEECH_PROVIDER=remote) ----------------
+
+
+def _send_wav(service: RemoteService, path: str, wav_path: Path, query: dict | None = None):
+    """POST the converted 16 kHz mono WAV and return the JSON answer."""
+    return service.post(path, wav_path.read_bytes(), "audio/wav", query)
+
+
+class RemoteTranscriber(Transcriber):
+    """Whisper on a GPU server: POST /speech/transcribe?language=en|ur|mixed with the
+    WAV; the answer is {"model", "language", "segments": [{start, end, text,
+    confidence}]}, the same fields as Transcript."""
+
+    def __init__(self, service: RemoteService) -> None:
+        self._service = service
+        self._model = "whisper"
+
+    def describe(self) -> str:
+        return f"{self._model} (remote)"
+
+    def transcribe(self, wav_path: Path, language: str) -> Transcript:
+        answer = _send_wav(self._service, "/speech/transcribe", wav_path, {"language": language})
+        try:
+            self._model = str(answer.get("model") or self._model)
+            return Transcript(
+                language=answer["language"],
+                segments=[
+                    TextSegment(
+                        start=float(s["start"]),
+                        end=float(s["end"]),
+                        text=str(s["text"]).strip(),
+                        confidence=s.get("confidence"),
+                    )
+                    for s in answer["segments"]
+                    if str(s["text"]).strip()
+                ],
+            )
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise RemoteServiceError(f"Unexpected answer from /speech/transcribe: {exc!r}") from exc
+
+
+class RemoteDiarizer(Diarizer):
+    """pyannote on a GPU server: POST /speech/diarize with the WAV; the answer is
+    {"model", "turns": [{start, end, label}]}."""
+
+    def __init__(self, service: RemoteService) -> None:
+        self._service = service
+        self._model = "pyannote"
+
+    def describe(self) -> str:
+        return f"{self._model} (remote)"
+
+    def diarize(self, wav_path: Path) -> list[SpeakerTurn]:
+        answer = _send_wav(self._service, "/speech/diarize", wav_path)
+        try:
+            self._model = str(answer.get("model") or self._model)
+            return [
+                SpeakerTurn(start=float(t["start"]), end=float(t["end"]), label=str(t["label"]))
+                for t in answer["turns"]
+            ]
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise RemoteServiceError(f"Unexpected answer from /speech/diarize: {exc!r}") from exc
