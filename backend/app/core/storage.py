@@ -6,6 +6,7 @@ never held in memory (NFR-PERF-05). The worker reads the same folder (shared vol
 """
 
 import json
+import os
 import secrets
 import shutil
 from collections.abc import AsyncIterator
@@ -26,6 +27,18 @@ class ChunkTooLargeError(AppError):
         )
 
 
+# Folders are shared with the worker (deletes files, BR-16) and the LiveKit recorder
+# (writes live tracks): group-writable, and new files keep the folder's group (the
+# setgid bit). docker-compose's storage-init gives the root folder to that group.
+# Windows has no such permissions, so this applies on Linux (Docker, CI) only.
+SHARED_FOLDER_MODE = 0o2775
+
+
+def share_folder(path: Path) -> None:
+    if os.name == "posix":
+        path.chmod(SHARED_FOLDER_MODE)
+
+
 class RecordingStorage:
     def __init__(self, root: str | Path) -> None:
         self._root = Path(root).resolve()
@@ -43,7 +56,9 @@ class RecordingStorage:
     def new_upload_folder(self, name: str | None = None) -> str:
         """Create a folder with a random, unguessable name and return the name."""
         name = name or secrets.token_hex(16)
-        self._path(name).mkdir(parents=True, exist_ok=False)
+        folder = self._path(name)
+        folder.mkdir(parents=True, exist_ok=False)
+        share_folder(folder)
         return name
 
     def write_session(self, folder: str, data: dict) -> None:
