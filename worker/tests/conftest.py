@@ -108,6 +108,7 @@ def conn(engine):
         text(
             "CREATE TEMPORARY TABLE processing_jobs ("
             " id uuid PRIMARY KEY,"
+            " organization_id uuid,"
             " recording_id uuid NOT NULL,"
             " stage text NOT NULL,"
             " state text NOT NULL,"
@@ -116,7 +117,8 @@ def conn(engine):
             " finished_at timestamptz,"
             " error text,"
             " model_info jsonb,"
-            " timings jsonb"
+            " timings jsonb,"
+            " created_at timestamptz"
             ") ON COMMIT DROP"
         )
     )
@@ -131,7 +133,8 @@ def conn(engine):
 _ANALYSIS_TABLES = [
     "organizations (id uuid PRIMARY KEY, retention_days int NOT NULL)",
     "recording_tracks (id uuid PRIMARY KEY, organization_id uuid NOT NULL,"
-    " recording_id uuid NOT NULL, file_path text)",
+    " recording_id uuid NOT NULL, user_id uuid, file_path text, offset_ms int NOT NULL DEFAULT 0,"
+    " complete boolean NOT NULL DEFAULT true)",
     "audit_events (id bigserial PRIMARY KEY, organization_id uuid NOT NULL, actor_id uuid,"
     " action text NOT NULL, object_type text NOT NULL, object_id text,"
     " object_label text NOT NULL, details jsonb, created_at timestamptz NOT NULL)",

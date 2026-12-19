@@ -21,10 +21,16 @@ from worker.adapters.speech import (
     RemoteDiarizer,
     RemoteTranscriber,
 )
-from worker.celery_app import PROCESS_JOB_TASK_NAME, RETENTION_TASK_NAME, app
+from worker.celery_app import (
+    PROCESS_JOB_TASK_NAME,
+    PROCESSING_QUEUE_NAME,
+    RETENTION_TASK_NAME,
+    app,
+)
 from worker.config import get_worker_settings
 from worker.jobs import GAVE_UP, SKIPPED, fail_job, start_job
 from worker.pipeline.analysis import run_analysis_stage
+from worker.pipeline.live import run_live_stage
 from worker.pipeline.speech import SpeechModels, StageError, run_speech_stage
 from worker.retention import delete_expired_recordings
 
@@ -84,6 +90,7 @@ def run_processing_job(
     recordings_dir: str | None = None,
     language_model: LanguageModel | None = None,
     sleep=None,
+    send_job=None,
 ) -> str:
     """Run one job. Returns 'invalid', 'skipped', 'gave_up', 'succeeded' or 'failed'."""
     try:
@@ -94,9 +101,13 @@ def run_processing_job(
 
     with engine.begin() as conn:
         outcome = start_job(conn, job_id, max_attempts=max_attempts)
-        stage = conn.execute(
-            text("SELECT stage FROM processing_jobs WHERE id = :id"), {"id": job_id}
-        ).scalar()
+        stage, source = conn.execute(
+            text(
+                "SELECT j.stage, r.source FROM processing_jobs j "
+                "JOIN recordings r ON r.id = j.recording_id WHERE j.id = :id"
+            ),
+            {"id": job_id},
+        ).one_or_none() or (None, None)
     if outcome == SKIPPED:
         logger.info("Job %s is not queued (unknown, running or finished); skipped", job_id)
         return "skipped"
@@ -113,6 +124,14 @@ def run_processing_job(
                 model=language_model or get_language_model(),
                 max_chars=get_worker_settings().llm_part_chars,
                 sleep=sleep or time.sleep,
+            )
+        elif source == "LIVE":  # one track per participant (FR-SP-16)
+            run_live_stage(
+                engine,
+                job_id,
+                transcriber=(models or get_speech_models()).transcriber,
+                recordings_dir=recordings_dir or get_worker_settings().recordings_dir,
+                send_job=send_job or queue_job,
             )
         else:
             run_speech_stage(
@@ -133,6 +152,12 @@ def run_processing_job(
         return "failed"
     logger.info("Job %s succeeded", job_id)
     return "succeeded"
+
+
+def queue_job(job_id: uuid.UUID) -> None:
+    """Put a job the worker created itself (the analysis after a live meeting's
+    transcript) on the processing queue."""
+    app.send_task(PROCESS_JOB_TASK_NAME, args=[str(job_id)], queue=PROCESSING_QUEUE_NAME)
 
 
 @app.task(name=PROCESS_JOB_TASK_NAME)
