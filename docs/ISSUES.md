@@ -140,12 +140,13 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
   - `ProfileResponse.organizationName` is nullable in the contract, null for the Super Admin, as the frontend mock already returns.
   - EP-35 (dashboard) is not built yet; it will refuse the Super Admin when it is (plan Step 5).
 
-## 24. Rate limiter trusts the `X-Forwarded-For` header — Open (plan Step 9)
+## 24. Rate limiter trusts the `X-Forwarded-For` header — Resolved
 
 - **Found by**: Member A, review of PR #29 (3 December 2026).
 - **Problem**: `client_ip()` in `backend/app/core/rate_limit.py` takes the first address of `X-Forwarded-For` when the header is present. A client can send any value there, so it can get around the login and EP-01 limits by changing it on every request.
 - **Fix (with the deployment, Step 9)**: trust `X-Forwarded-For` only when the request comes from our own reverse proxy (a configured list of proxy addresses), and otherwise use the socket address. Add a test that a forged header from an untrusted address does not change the key.
 - Not blocking: the limiter is still in-memory and single-process until the Redis limiter of Step 9.
+- **Resolution (Step 9)**: `extract_client_ip()` reads only the address of the connection. uvicorn replaces it with the forwarded address only for requests from a proxy listed in `FORWARDED_ALLOW_IPS` (`.env.example`; by default nothing outside the container). Test: `test_rate_limit_login_ignores_a_forwarded_address_sent_by_the_client`.
 
 ## 25. Recording notice text for every participant (BR-05) — Resolved
 

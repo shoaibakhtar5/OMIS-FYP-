@@ -230,3 +230,23 @@ def test_rate_limit_login_429(client, settings):
     resp = client.post(f"{BASE}/login", json=_login_payload(email, "Wrong1!"))
     assert resp.status_code == 429
     assert "Retry-After" in resp.headers
+
+
+def test_rate_limit_login_ignores_a_forwarded_address_sent_by_the_client(client, settings):
+    """A client cannot escape the limit by naming a new address in X-Forwarded-For
+    on every attempt: only a trusted proxy may set it (uvicorn, FORWARDED_ALLOW_IPS)."""
+    email = "ratelimit-forwarded@testcorp.com"
+    limit = settings.login_rate_limit_requests
+    for n in range(limit):
+        client.post(
+            f"{BASE}/login",
+            json=_login_payload(email, "Wrong1!"),
+            headers={"X-Forwarded-For": f"203.0.113.{n}"},
+        )
+
+    resp = client.post(
+        f"{BASE}/login",
+        json=_login_payload(email, "Wrong1!"),
+        headers={"X-Forwarded-For": "203.0.113.200"},
+    )
+    assert resp.status_code == 429

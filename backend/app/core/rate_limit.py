@@ -61,12 +61,12 @@ def get_login_rate_limiter() -> RateLimiter:
 
 
 def extract_client_ip(request: Request) -> str:
-    """Resolve client IP address from forwarded header or socket peer."""
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first
+    """The address of the client that connected.
+
+    The X-Forwarded-For header is not read here: anyone can send it, so a client
+    could name a new address on every attempt and never reach the limit. Behind a
+    reverse proxy, uvicorn replaces the address with the forwarded one, but only for
+    requests from a proxy listed in FORWARDED_ALLOW_IPS (.env.example)."""
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
