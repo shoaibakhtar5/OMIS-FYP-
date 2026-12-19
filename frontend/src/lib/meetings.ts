@@ -175,9 +175,14 @@ export function cancelRule(
   return { allowed: true }
 }
 
-/** Shown when the organization has not written its own recording notice. */
+/**
+ * Shown when the organization has not written its own recording notice. It says
+ * where the meeting data is processed while the temporary model host is used
+ * (docs/ISSUES.md #28, NFR-SEC-12).
+ */
 export const DEFAULT_RECORDING_NOTICE =
-  'Your audio is recorded on a track of its own and transcribed after the meeting. Video is not recorded.'
+  'Your audio is recorded on a track of its own and transcribed after the meeting. Video is not recorded. ' +
+  'For now, the audio and the transcript are processed on an external cloud computing service.'
 
 /** The recording notice from the organization settings (BR-05, UC-06). */
 export function recordingNoticeText(user: { consentText?: string | null } | null): string {
