@@ -196,10 +196,10 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 
 ## 30. The summary is always written in English — Decided
 
-- **What happens**: the prompt (`analysis-v1`) asks for the summary, decisions, risks and tasks in English, for English, Urdu and mixed meetings, and `analysis_results.language` is saved as `en`.
+- **What happens**: the prompt (`analysis-v1`, now `analysis-v2`) asks for the summary, decisions, risks and tasks in English, for English, Urdu and mixed meetings, and `analysis_results.language` is saved as `en`.
 - **SRS**: content "may be in English or Urdu, or a mixture" (SRS 6.2, Internationalization and Localization); no requirement says in which language the analysis is written.
 - **Why English for now**: the interface is in English (SRS 6.2), the model's Urdu output is less reliable, and one language makes the task titles searchable together.
-- **Decision** (Member B, December 2026): the summary, decisions, risks and tasks stay in English for every meeting language. The transcript itself stays in the language spoken. Writing the analysis in the meeting's language would need a new prompt version (`analysis-v2`).
+- **Decision** (Member B, December 2026): the summary, decisions, risks and tasks stay in English for every meeting language. The transcript itself stays in the language spoken. Writing the analysis in the meeting's language would need a new prompt version.
 
 ## 31. A re-run can suggest a task that was already approved or rejected — Known limitation
 

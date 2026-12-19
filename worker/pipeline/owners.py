@@ -6,6 +6,8 @@ participants. One match is suggested, with the reason; several matches leave the
 owner empty and list the candidates; no match leaves the owner empty ("Owner needed").
 """
 
+import re
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 
@@ -31,14 +33,33 @@ class OwnerSuggestion:
 # Words the model may give as the "named person" that name nobody: the speaker
 # ("I will do it") or no one in particular. They count as no name.
 NOT_A_NAME = {"i", "me", "myself", "we", "us", "you", "he", "she", "they", "him", "her", "them"}
+# What the model may write instead of null.
+NO_NAME = {"null", "none", "unknown", "n/a", "nobody", "no one"}
+# Titles and forms of address said with a name ("Mr. Ali", "Ali bhai", "Engr. Aamir").
+TITLES = {
+    "mr", "mrs", "ms", "miss", "dr", "prof", "engr", "sir", "madam", "janab",
+    "sahib", "sahab", "saab", "bhai", "baji", "ji",
+}  # fmt: skip
+_IN_BRACKETS = re.compile(r"\([^)]*\)|\[[^\]]*\]")
+
+
+def _plain_words(text: str) -> list[str]:
+    """Lower-case words without a role in brackets or punctuation:
+    "Ali Khan (Project Manager)" -> ["ali", "khan"], as names are shown to the model."""
+    text = _IN_BRACKETS.sub(" ", text.casefold())
+    text = "".join(" " if unicodedata.category(c).startswith("P") else c for c in text)
+    return text.split()
 
 
 def _words(text: str) -> list[str]:
-    return text.casefold().replace(".", " ").split()
+    """The words that name someone: _plain_words without titles."""
+    return [w for w in _plain_words(text) if w not in TITLES]
 
 
 def _is_a_name(spoken: str | None) -> bool:
-    words = _words(spoken or "")
+    if (spoken or "").strip().casefold() in NO_NAME:
+        return False
+    words = _plain_words(spoken or "")
     return bool(words) and not set(words) <= NOT_A_NAME
 
 
@@ -47,7 +68,8 @@ def match_name(name: str | None, participants: list[Participant]) -> list[Partic
 
     The exact full name wins. Otherwise every word of the spoken name must be in the
     participant's name: "Ali" matches "Ali Khan" and "Ali Raza", but "Ali Khan" does
-    not match "Ahmed Khan" just because both are called Khan.
+    not match "Ahmed Khan" just because both are called Khan. A role in brackets,
+    punctuation and titles are ignored: "Mr. Khan" and "Ali bhai" are "Khan" and "Ali".
     """
     words = _words(name or "")
     if not words:
