@@ -29,7 +29,7 @@ services:
       - sh
       - -c
       - >-
-        chgrp -R 1000 /data/recordings &&
+        chown -R 1000:1000 /data/recordings &&
         chmod -R g+w /data/recordings &&
         find /data/recordings -type d -exec chmod g+s {} +
 
