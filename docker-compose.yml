@@ -185,6 +185,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # uvicorn trusts X-Forwarded-For only from these proxies (docs/ISSUES.md #24).
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      # Login limit counts shared through Redis (docs/ISSUES.md #12).
+      LOGIN_RATE_LIMIT_BACKEND: redis
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}

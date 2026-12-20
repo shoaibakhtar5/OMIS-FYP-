@@ -1,7 +1,7 @@
 """Application configuration loaded from environment variables (NFR-MNT-04, NFR-SEC-09)."""
 
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     login_lockout_minutes: int = Field(default=15, ge=1)
     login_rate_limit_requests: int = Field(default=10, ge=1)
     login_rate_limit_window_seconds: int = Field(default=60, ge=1)
+    # "redis" shares the counts between API processes (NFR-SCL-01, docs/ISSUES.md #12);
+    # "memory" keeps them in this process (development and tests).
+    login_rate_limit_backend: Literal["memory", "redis"] = "memory"
 
     # CORS & Frontend (CI-08)
     cors_origins: Annotated[list[str], NoDecode] = Field(
