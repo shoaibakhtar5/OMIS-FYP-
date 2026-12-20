@@ -213,3 +213,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Resolution**: the recording files belong to group 1000. `storage-init` in `docker-compose.yml` sets this on every start, Egress joins the group (`group_add`), and the backend creates group-writable folders (`app/core/storage.py`).
 - **Trade-off**: Egress and the worker can write to and delete any recording, not only their own. That the original recordings are never changed (only deleted by the organizer or the retention rule) is enforced by our code, not by the operating system.
 - **Later (Step 9, security)**: run the API as a non-root user in the same group.
+
+## 35. HR participation and very small departments (BR-08) — Decided
+
+- **Found by**: Member A, remaining-work review (20 December 2026).
+- **Problem**: BR-08 says participation shown to the HR Manager never identifies an individual. The figures of a department with one or two members point to those people.
+- **Decision (Member B, 20 December 2026)**: departments with fewer than 3 members (`MIN_DEPARTMENT_SIZE` in `backend/app/services/dashboard_service.py`) are shown together as one row, "Other departments". If those departments have fewer than 3 members in all, that row is left out too. "No department" follows the same rule.
+- **Frontend**: the row is an ordinary `DepartmentParticipation` entry whose `department` is "Other departments"; no change to the API shape.
+

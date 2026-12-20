@@ -126,15 +126,16 @@ def _get_current_user_base(
     return user
 
 
-def require_auth():
-    """FastAPI dependency: authenticated user of any role."""
+def require_auth(*, touch: bool = True):
+    """FastAPI dependency: authenticated user of any role. touch=False for polling
+    (the notification bell), which must not keep an idle session alive."""
 
     def _dep(
         request: Request,
         db: Session = Depends(get_db),
         settings: Settings = Depends(get_settings),
     ) -> User:
-        return _get_current_user_base(request, db, settings)
+        return _get_current_user_base(request, db, settings, touch=touch)
 
     return _dep
 

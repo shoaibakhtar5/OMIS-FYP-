@@ -21,6 +21,8 @@ import uuid
 
 from sqlalchemy import Connection, text
 
+from worker import notify
+
 # Recording status while a job of this stage runs (SRS Figure 3).
 RUNNING_STATUS = {"TRANSCRIBE_DIARIZE": "TRANSCRIBING", "ANALYZE": "ANALYZING"}
 # failed_stage shown to the user when a job of this stage fails (EP-20).
@@ -123,6 +125,7 @@ def fail_job(conn: Connection, job_id: uuid.UUID, *, error: str, user_message: s
             ),
             {"recording_id": job.recording_id},
         )
+        notify.notify_organizer(conn, job.recording_id, "PROCESSING_FINISHED", notify.FAILED)
         return
     conn.execute(
         text(
@@ -136,6 +139,7 @@ def fail_job(conn: Connection, job_id: uuid.UUID, *, error: str, user_message: s
             "recording_id": job.recording_id,
         },
     )
+    notify.notify_organizer(conn, job.recording_id, "PROCESSING_FINISHED", notify.FAILED)
 
 
 def requeue_interrupted_jobs(conn: Connection) -> list[uuid.UUID]:

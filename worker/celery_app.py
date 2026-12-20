@@ -3,7 +3,10 @@
 TBC-06 is provisionally Celery with Redis (docs/ISSUES.md item 21).
 
 Start it (inside Docker or WSL, not on native Windows):
-    celery -A worker.celery_app worker --queues=processing --concurrency=1
+    celery -A worker.celery_app worker --queues=processing --concurrency=1 -B
+
+-B also runs Celery beat, which sends the hourly retention task (BR-16). Run only
+one worker with -B, or the task is sent more than once.
 """
 
 import logging
@@ -18,6 +21,9 @@ from worker.jobs import requeue_interrupted_jobs
 # Must match backend/app/core/job_queue.py.
 PROCESS_JOB_TASK_NAME = "omis.run_processing_job"
 PROCESSING_QUEUE_NAME = "processing"
+# BR-16: delete recording files whose retention period has passed (worker/retention.py).
+RETENTION_TASK_NAME = "omis.delete_expired_recording_files"
+RETENTION_EVERY_SECONDS = 3600
 
 logger = logging.getLogger("omis.worker")
 
@@ -38,6 +44,13 @@ app.conf.update(
     broker_connection_retry_on_startup=True,
     # Results are kept in processing_jobs, not in Celery.
     task_ignore_result=True,
+    # Celery beat (started with -B) sends the retention task every hour.
+    beat_schedule={
+        "delete-expired-recording-files": {
+            "task": RETENTION_TASK_NAME,
+            "schedule": RETENTION_EVERY_SECONDS,
+        }
+    },
 )
 
 
