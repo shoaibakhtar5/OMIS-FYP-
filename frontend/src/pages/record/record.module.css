@@ -112,6 +112,14 @@
   line-height: 1.65;
 }
 
+.summaryFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .footnote {
   margin: 0;
   color: var(--color-text-subtle);

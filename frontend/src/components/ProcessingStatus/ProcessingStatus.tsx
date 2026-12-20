@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { userMessage } from '../../api/errors'
 import { retryRecording } from '../../api/meetings'
@@ -17,6 +17,8 @@ interface ProcessingStatusProps {
   initial?: RecordingStatusResponse
   /** First wait between two polls, in milliseconds; it grows while nothing changes. */
   intervalMs?: number
+  /** Called once the recording is Ready, e.g. to load the new analysis. */
+  onReady?: () => void
 }
 
 const STATE_TEXT: Record<StepState, string> = {
@@ -45,6 +47,7 @@ export default function ProcessingStatus({
   canManage,
   initial,
   intervalMs = 5000,
+  onReady,
 }: ProcessingStatusProps) {
   const { status, setStatus, error, setError, restart } = useRecordingStatus(
     recordingId,
@@ -52,6 +55,11 @@ export default function ProcessingStatus({
     intervalMs,
   )
   const [retrying, setRetrying] = useState(false)
+
+  const ready = status?.status === 'READY'
+  useEffect(() => {
+    if (ready) onReady?.()
+  }, [ready, onReady])
 
   async function retry() {
     setRetrying(true)
