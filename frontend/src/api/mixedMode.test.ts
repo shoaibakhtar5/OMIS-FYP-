@@ -134,6 +134,14 @@ describe('which endpoints use the real server', () => {
     for (const [method, path] of real) expect(isMocked(method, path, ALL_REAL), path).toBe(false)
   })
 
+  it('sends the meeting analysis of B-04 (EP-26) to the server', () => {
+    const real: [string, string][] = [
+      ['GET', '/meetings/m-1/analysis'],
+      ['POST', '/meetings/m-1/analysis/rerun'],
+    ]
+    for (const [method, path] of real) expect(isMocked(method, path, ALL_REAL), path).toBe(false)
+  })
+
   it('sends the task review and tracking of B-04 (EP-27 to EP-34) to the server', () => {
     const real: [string, string][] = [
       ['GET', '/meetings/m-1/tasks'],
@@ -153,9 +161,7 @@ describe('which endpoints use the real server', () => {
 
   it('keeps every endpoint the backend has not built on the mock, even under /meetings', () => {
     const mocked: [string, string][] = [
-      ['GET', '/meetings/m-1/analysis'],
       ['POST', '/meetings/m-1/start'],
-      ['POST', '/meetings/m-1/analysis/rerun'],
       ['GET', '/search?q=budget'],
       ['GET', '/dashboard'],
       ['GET', '/notifications'],
