@@ -6,11 +6,13 @@ import { ENDPOINTS } from './endpoints'
 import { ApiRequestError, isInvalidLink, malformedIdAsNotFound } from './errors'
 import {
   createUpload,
+  getAnalysis,
   getMeeting,
   getTranscript,
   listMeetings,
   listMeetingTasks,
   listSpeakers,
+  rerunAnalysis,
   saveSpeakerMapping,
 } from './meetings'
 import { approveOrganization, listOrganizations, listPlatformAuditEvents } from './platform'
@@ -469,6 +471,81 @@ describe('B-04 tasks: the mock answers like the server', () => {
     await expect(updateTaskStatus('t-3', 'COMPLETED')).rejects.toMatchObject({
       status: 403,
       code: 'NOT_ASSIGNEE',
+    })
+  })
+})
+
+/** Real EP-26 answers (20 December 2026), from the server of PRs #42 and #43; ids shortened. */
+const REAL_ANALYSIS = {
+  meetingId: 'b565ea3b-0000-4000-8000-000000000051',
+  runNumber: 2,
+  summary: 'Summary of run 2.',
+  language: 'en',
+  decisions: [
+    {
+      id: '80701c28-0000-4000-8000-000000000052',
+      statement: 'Launch on Monday.',
+      sourceSegmentIds: ['1'],
+    },
+  ],
+  risks: [
+    {
+      id: 'fb60329e-0000-4000-8000-000000000053',
+      description: 'The server may not be ready.',
+      raisedBy: 'Test EMPLOYEE',
+      sourceSegmentIds: ['1'],
+    },
+  ],
+  modelName: 'qwen3:8b',
+  modelVersion: 'test',
+  promptVersion: 'v1',
+  createdAt: '2026-12-19T22:21:11.535198Z',
+}
+
+const REAL_RERUN_STATUS = {
+  recordingId: 'f51fc9cb-0000-4000-8000-000000000054',
+  meetingId: 'b565ea3b-0000-4000-8000-000000000051',
+  source: 'UPLOAD',
+  status: 'ANALYZING',
+  failedStage: null,
+  errorMessage: null,
+  updatedAt: '2026-12-19T22:21:11.701315Z',
+}
+
+describe('B-04 analysis (EP-26): the mock answers like the server', () => {
+  beforeEach(async () => {
+    mockSettings.delayMs = 0
+    resetMockData()
+    await logout()
+    await login('pm@omis.test', 'password1')
+  })
+
+  it('an analysis has the same fields as the real EP-26 answer', async () => {
+    const analysis = await getAnalysis('m-1')
+    expect(keysOf(analysis)).toEqual(keysOf(REAL_ANALYSIS))
+    for (const decision of analysis.decisions)
+      expect(keysOf(decision)).toEqual(keysOf(REAL_ANALYSIS.decisions[0]))
+    for (const risk of analysis.risks) expect(keysOf(risk)).toEqual(keysOf(REAL_ANALYSIS.risks[0]))
+  })
+
+  it('running it again answers the processing status, like the server', async () => {
+    const status = await rerunAnalysis('m-1')
+    expect(keysOf(status)).toEqual(keysOf(REAL_RERUN_STATUS))
+    expect(status.status).toBe('ANALYZING')
+    // Not Ready while it runs: a second click is refused.
+    await expect(rerunAnalysis('m-1')).rejects.toMatchObject({
+      status: 400,
+      code: 'INVALID_STATE',
+    })
+  })
+
+  it('uses the server codes before the analysis exists and for someone else', async () => {
+    await expect(getAnalysis('m-5')).rejects.toMatchObject({ status: 404, code: 'NOT_READY' })
+    await logout()
+    await login('ceo@omis.test', 'password1')
+    await expect(rerunAnalysis('m-1')).rejects.toMatchObject({
+      status: 403,
+      code: 'ORGANIZER_ONLY',
     })
   })
 })
