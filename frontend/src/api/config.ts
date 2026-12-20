@@ -87,6 +87,10 @@ export const REAL_ENDPOINTS: readonly string[] = [
   'EP-32',
   'EP-33',
   'EP-34',
+  // B-05 (PRs #46, #47, #48): role dashboards, search and notifications
+  'EP-35',
+  'EP-36',
+  'EP-37',
   // Platform model (PR #29): access requests are EP-01 above; Super Admin screens
   'EP-43',
   'EP-44',

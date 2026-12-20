@@ -15,6 +15,8 @@ import {
   rerunAnalysis,
   saveSpeakerMapping,
 } from './meetings'
+import { getDashboardWidget, search } from './dashboard'
+import { listNotifications, markAllNotificationsRead, markNotificationRead } from './notifications'
 import { approveOrganization, listOrganizations, listPlatformAuditEvents } from './platform'
 import { approveTask, approveTasks, rejectTask, taskHistory, updateTaskStatus } from './tasks'
 import { clearTokens, setTokens } from './tokens'
@@ -546,6 +548,129 @@ describe('B-04 analysis (EP-26): the mock answers like the server', () => {
     await expect(rerunAnalysis('m-1')).rejects.toMatchObject({
       status: 403,
       code: 'ORGANIZER_ONLY',
+    })
+  })
+})
+
+/** Real EP-35, EP-36 and EP-37 answers from the B-05 server (21 December 2026), ids shortened. */
+const REAL_CEO_DASHBOARD = {
+  kind: 'CEO',
+  latestMeetings: [
+    {
+      id: 'bd1ad11f-0000-4000-8000-000000000001',
+      title: 'EP-26 check',
+      scheduledStart: '2026-12-19T20:28:26.029530Z',
+      status: 'ENDED',
+      processingStatus: 'READY',
+      summary: 'The team agreed to launch the pilot on Monday.',
+    },
+  ],
+  decisions: [
+    {
+      id: '49bb1b2e-0000-4000-8000-000000000002',
+      statement: 'Launch the pilot on Monday.',
+      meetingId: 'bd1ad11f-0000-4000-8000-000000000001',
+      meetingTitle: 'EP-26 check',
+      date: '2026-12-19T20:28:26.029530Z',
+    },
+  ],
+  openRisks: [
+    {
+      id: '17d27053-0000-4000-8000-000000000003',
+      description: 'The test server may not be ready.',
+      raisedBy: 'EP26 Employee',
+      meetingId: 'bd1ad11f-0000-4000-8000-000000000001',
+      meetingTitle: 'EP-26 check',
+    },
+  ],
+  tasksByStatus: { SUGGESTED: 0, APPROVED: 0, IN_PROGRESS: 0, COMPLETED: 0, REJECTED: 0 },
+  reviewOverdue: 0,
+}
+
+const REAL_SEARCH_RESULT = {
+  type: 'MEETING',
+  id: 'bd1ad11f-0000-4000-8000-000000000001',
+  meetingId: 'bd1ad11f-0000-4000-8000-000000000001',
+  meetingTitle: 'EP-26 check',
+  meetingDate: '2026-12-19T20:28:26.029530Z',
+  excerpt: 'EP-26 check. The team agreed to launch the pilot on Monday.',
+}
+
+const REAL_NOTIFICATION = {
+  id: 'b824e46b-0000-4000-8000-000000000004',
+  type: 'MEETING_SCHEDULED',
+  message: 'You were invited to a meeting.',
+  meetingId: 'e52ea1c5-0000-4000-8000-000000000005',
+  readAt: null,
+  createdAt: '2026-12-20T23:42:05.044905Z',
+}
+
+describe('B-05 dashboard, search and notifications: the mock answers like the server', () => {
+  beforeEach(async () => {
+    mockSettings.delayMs = 0
+    resetMockData()
+    await logout()
+    await login('ceo@omis.test', 'password1')
+  })
+
+  it('each CEO widget has the same fields as the real EP-35 answer', async () => {
+    const meetings = await getDashboardWidget('latestMeetings')
+    for (const m of meetings)
+      expect(keysOf(m)).toEqual(keysOf(REAL_CEO_DASHBOARD.latestMeetings[0]))
+    const decisions = await getDashboardWidget('decisions')
+    for (const d of decisions) expect(keysOf(d)).toEqual(keysOf(REAL_CEO_DASHBOARD.decisions[0]))
+    const risks = await getDashboardWidget('openRisks')
+    for (const r of risks) expect(keysOf(r)).toEqual(keysOf(REAL_CEO_DASHBOARD.openRisks[0]))
+    const counts = await getDashboardWidget('tasksByStatus')
+    expect(keysOf(counts)).toEqual(keysOf(REAL_CEO_DASHBOARD.tasksByStatus))
+    expect(typeof (await getDashboardWidget('reviewOverdue'))).toBe('number')
+  })
+
+  it('uses the server codes for a widget of another role and a wrong period', async () => {
+    await expect(getDashboardWidget('reviewQueueCount')).rejects.toMatchObject({
+      status: 400,
+      code: 'UNKNOWN_WIDGET',
+      message: 'This widget is not on your dashboard.',
+    })
+    await expect(
+      callEndpoint(ENDPOINTS.getDashboard, { input: { days: 5 as 7 } }),
+    ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR' })
+  })
+
+  it('a search result has the same fields as the real EP-36 answer', async () => {
+    const results = await search({ q: 'pilot' })
+    expect(results.length).toBeGreaterThan(0)
+    for (const r of results) expect(keysOf(r)).toEqual(keysOf(REAL_SEARCH_RESULT))
+  })
+
+  it('searches like the server: every word, any order, and the participant filter', async () => {
+    const together = await search({ q: 'standup weekly' })
+    expect(together.some((r) => r.meetingTitle === 'Weekly engineering standup')).toBe(true)
+    // Only meetings the HR Manager was invited to.
+    const withHr = await search({ q: 'standup', participantId: 'u-hr' })
+    expect(withHr.map((r) => r.meetingId)).toContain('m-4')
+    const withMarketing = await search({ q: 'standup', participantId: 'u-mkt' })
+    expect(withMarketing.some((r) => r.meetingId === 'm-4')).toBe(false)
+    await expect(search({ q: 'a' })).rejects.toMatchObject({ status: 400, code: 'QUERY_TOO_SHORT' })
+  })
+
+  it('a notification has the same fields as the real EP-37 answer', async () => {
+    await logout()
+    await login('employee@omis.test', 'password1')
+    const list = await listNotifications()
+    expect(keysOf(list)).toEqual(['items', 'unreadCount'])
+    for (const n of list.items) expect(keysOf(n)).toEqual(keysOf(REAL_NOTIFICATION))
+    expect(list.unreadCount).toBeGreaterThan(0)
+
+    // 204 with no body for read and read-all; 404 for someone else's notification.
+    expect(await markNotificationRead(list.items[0].id)).toBeUndefined()
+    expect(await markAllNotificationsRead()).toBeUndefined()
+    expect((await listNotifications()).unreadCount).toBe(0)
+    await logout()
+    await login('pm@omis.test', 'password1')
+    await expect(markNotificationRead(list.items[0].id)).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
     })
   })
 })

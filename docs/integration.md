@@ -46,7 +46,7 @@ All settings are in the root `.env`, which the frontend reads too (`envDir: '..'
 Two rules decide what really goes to the server (`isMocked` in `frontend/src/api/config.ts`):
 
 - **Auth first.** While `VITE_MOCK_AUTH=true`, every group stays on the mock, whatever its own flag says, because the server does not accept the mock's sign-in tokens.
-- **Only built endpoints.** A group set to `false` sends only the endpoints listed in `REAL_ENDPOINTS`. The rest of that group stays on the mock until the backend builds them. Today these are still mocked: analysis (EP-26), dashboard (EP-35), search (EP-36), notifications (EP-37) and the live room (EP-38 to EP-41).
+- **Only built endpoints.** A group set to `false` sends only the endpoints listed in `REAL_ENDPOINTS`. The rest of that group stays on the mock until the backend builds them. Today only the live room (EP-38 to EP-41) is still mocked: it waits for the LiveKit room in the browser.
 
 ## 3. Switch the groups in this order
 
@@ -95,7 +95,7 @@ Accounts on the real server: the `@omis.test` demo accounts exist only in the mo
 - [ ] Map the speakers when asked (EP-25), then read the transcript (EP-24).
 - [ ] Play the recording (EP-23) and delete its file (EP-22).
 - [ ] A failed recording can be retried by its organizer (EP-21).
-- [ ] The summary, decisions and risks (EP-26) still come from the mock.
+- [ ] The summary, decisions and risks show on the meeting once processing is Ready (EP-26).
 
 ### Tasks (EP-27 to EP-34)
 
@@ -106,7 +106,9 @@ Accounts on the real server: the `@omis.test` demo accounts exist only in the mo
 
 ### Dashboard (EP-35 to EP-37)
 
-- [ ] Not built on the server yet. When it is: each role's dashboard widgets load, search finds meetings and tasks, and the bell shows unread notifications.
+- [ ] Each role's dashboard widgets load one by one (EP-35). Change the period to 7, 30 or 90 days.
+- [ ] Search finds a meeting by a word of its title or summary, and approved tasks, decisions, risks and transcript passages (EP-36). Several words must all match, in any order. One character shows "Enter at least two characters."
+- [ ] Schedule a meeting that invites another user. Signed in as them, the bell shows one unread notification; opening it marks it read, and "Mark all as read" clears the count (EP-37).
 
 ## 5. When something goes wrong
 

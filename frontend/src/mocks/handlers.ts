@@ -1577,7 +1577,7 @@ export async function handleMockRequest(
     // ---- Dashboard, search, notifications
     case 'getDashboard': {
       const days = Number(query.get('days') ?? 30)
-      if (![7, 30, 90].includes(days)) fail(400, 'VALIDATION', 'Choose 7, 30 or 90 days.')
+      if (![7, 30, 90].includes(days)) fail(422, 'VALIDATION_ERROR', 'Choose 7, 30 or 90 days.')
       const dashboard = buildDashboard(
         user,
         {
@@ -1602,7 +1602,7 @@ export async function handleMockRequest(
       const widget = query.get('widget')
       if (!widget) return dashboard
       if (!(widget in dashboard) || widget === 'kind') {
-        fail(400, 'UNKNOWN_WIDGET', 'This dashboard has no such widget.')
+        fail(400, 'UNKNOWN_WIDGET', 'This widget is not on your dashboard.')
       }
       if (mockSettings.failWidgets.includes(widget)) {
         fail(500, 'SERVER_ERROR', 'This part of the dashboard could not be loaded.')
@@ -1613,22 +1613,34 @@ export async function handleMockRequest(
     case 'search': {
       const q = (query.get('q') ?? '').trim().toLowerCase()
       if (q.length < 2) fail(400, 'QUERY_TOO_SHORT', 'Enter at least two characters.')
+      // As the server: every word typed must be in the record, in any order.
+      const words = q.split(/\s+/)
       const type = query.get('type')
       const from = query.get('from')
       const to = query.get('to')
+      const participantId = query.get('participantId')
       const inRange = (m: MeetingRecord) =>
         (!from || new Date(m.scheduledStart) >= new Date(from)) &&
         (!to || new Date(m.scheduledStart) < new Date(to))
+      // FR-OM-05: only meetings this person organized or was invited to.
+      const withParticipant = (m: MeetingRecord) =>
+        !participantId ||
+        m.organizerId === participantId ||
+        m.participantIds.includes(participantId)
       const results: SearchResult[] = []
-      for (const m of db.meetings.filter((x) => canView(user, x) && inRange(x))) {
+      const visible = db.meetings.filter(
+        (x) => canView(user, x) && inRange(x) && withParticipant(x),
+      )
+      for (const m of visible) {
         const base = { meetingId: m.id, meetingTitle: m.title, meetingDate: m.scheduledStart }
         const add = (t: SearchResultType, itemId: string, text: string) => {
-          if (text.toLowerCase().includes(q) && (!type || type === t)) {
+          const lower = text.toLowerCase()
+          if (words.every((w) => lower.includes(w)) && (!type || type === t)) {
             results.push({ type: t, id: itemId, excerpt: text.slice(0, 160), ...base })
           }
         }
-        add('MEETING', m.id, `${m.title}. ${m.agenda}`)
         const analysis = db.analyses[m.id]
+        add('MEETING', m.id, [m.title, m.agenda, analysis?.summary].filter(Boolean).join('. '))
         analysis?.decisions.forEach((d) => add('DECISION', d.id, d.statement))
         analysis?.risks.forEach((r) => add('RISK', r.id, r.description))
         db.tasks
@@ -1638,21 +1650,26 @@ export async function handleMockRequest(
           .forEach((t) => add('TASK', t.id, `${t.title}. ${t.description}`))
         ;(db.transcripts[m.id] ?? []).forEach((s) => add('TRANSCRIPT', s.id, s.text))
       }
-      return results
+      // The server orders by relevance, then newest meeting first; the mock has no
+      // relevance score, so it keeps the date order. At most 50 results (FR-OM-03).
+      results.sort((a, b) => b.meetingDate.localeCompare(a.meetingDate))
+      return results.slice(0, 50)
     }
 
     case 'listNotifications': {
-      const items = db.notifications
+      // As the server: the newest 50, and the unread count over all of them.
+      const own = db.notifications
         .filter((n) => n.userId === user.id)
-        .map((n) => ({
-          id: n.id,
-          type: n.type,
-          message: n.message,
-          meetingId: n.meetingId,
-          readAt: n.readAt,
-          createdAt: n.createdAt,
-        }))
-      return { items, unreadCount: items.filter((n) => !n.readAt).length }
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      const items = own.slice(0, 50).map((n) => ({
+        id: n.id,
+        type: n.type,
+        message: n.message,
+        meetingId: n.meetingId,
+        readAt: n.readAt,
+        createdAt: n.createdAt,
+      }))
+      return { items, unreadCount: own.filter((n) => !n.readAt).length }
     }
 
     case 'markNotificationRead': {

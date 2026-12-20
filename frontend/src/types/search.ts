@@ -9,7 +9,7 @@ export interface SearchQuery {
   from?: ISODate
   to?: ISODate
   type?: SearchResultType
-  /** Not in EP-36 yet: proposed to Member B (docs/ISSUES.md). Not sent by the UI. */
+  /** Only meetings this person organized or was invited to (FR-OM-05). Not sent by the UI yet. */
   participantId?: Id
 }
 
