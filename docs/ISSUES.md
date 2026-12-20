@@ -52,9 +52,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Conflict**: The column `transcript_segments.language` (nullable `varchar(10)`) exists in the model and migration, and `TranscriptSegment.language` is required (nullable) in `backend/openapi.yaml` and `frontend/src/types/transcript.ts` (used for right-to-left display, UI-06). SDS Table 48 does not list it.
 - **Action for SDS**: Either add `language` to Table 48 or remove it from the schema and the contract. To be agreed by both members.
 
-## 12. In-process login rate limiter vs NFR-SCL-01 — Open
+## 12. In-process login rate limiter vs NFR-SCL-01 — Resolved
 - **Conflict**: NFR-SCL-01 requires that the API keeps no user state in its own memory. The login rate limiter (NFR-SEC-10, `app/core/rate_limit.py`) keeps its counters in process memory, so limits are not shared between API processes.
 - **Planned fix**: Replace it with a Redis-backed implementation behind the existing `RateLimiter` interface once Redis is added for the job queue (TBC-06).
+- **Resolution (20 December 2026)**: `RedisSlidingWindowRateLimiter` keeps the attempts in Redis, so every API process (and a restarted one) counts the same attempts. `LOGIN_RATE_LIMIT_BACKEND=redis` in Docker; `memory` stays the default for development and tests. Tests: `backend/tests/unit/test_redis_rate_limiter.py` (need `TEST_REDIS_URL`; skipped without it, as in CI today).
+- **If Redis is down**: the attempt is allowed and a warning is logged, so people can still sign in; the account lockout after 5 failed attempts (FR-UM-04) still applies. Such a login can take a few seconds while the Redis host name does not resolve.
 
 ## 13. Branching model: `develop` (SDS Table 44) vs `main` (repository) — Open
 - **Conflict**: SDS Table 44 describes `main`, `develop` and feature branches, with pull requests merged into `develop`. The repository has no `develop` branch, and `CLAUDE.md` / `README.md` send pull requests to `main`.
