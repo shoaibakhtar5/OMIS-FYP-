@@ -853,7 +853,11 @@ paths:
       - EP-21
       operationId: retryRecording
       summary: Retry a failed recording
-      description: Organizer only. Only when FAILED.
+      description: >-
+        Organizer only. Only when FAILED (400 INVALID_STATE otherwise). The stage that
+        failed runs again. A deleted audio file (EP-22) blocks the retry only when
+        transcription failed, because only that stage reads the file; a failed analysis
+        can be retried from the stored transcript.
       x-roles:
       - CEO
       - PROJECT_MANAGER
@@ -868,6 +872,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecordingStatusResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1079,6 +1085,9 @@ paths:
       - EP-26
       operationId: getAnalysis
       summary: View the analysis
+      description: The current run. Participants of the meeting and the CEO. 404 NOT_READY until
+        the first analysis is saved. raisedBy is the mapped participant's name, else the speaker
+        label.
       x-roles:
       - CEO
       - PROJECT_MANAGER
@@ -1106,7 +1115,8 @@ paths:
       - EP-26
       operationId: rerunAnalysis
       summary: Run the analysis again
-      description: Organizer only. Replaces only unreviewed suggestions (FR-MA-09).
+      description: Organizer only. Replaces only unreviewed suggestions (FR-MA-09). 400
+        INVALID_STATE unless the recording is Ready; the meeting then moves to Analyzing.
       x-roles:
       - CEO
       - PROJECT_MANAGER
