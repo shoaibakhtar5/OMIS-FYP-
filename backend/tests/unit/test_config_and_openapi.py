@@ -10,27 +10,45 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.main import app
 
+# The settings are built from the values below only: a developer's .env file must not
+# change the result (a real LiveKit secret there once hid a failure).
+NO_ENV_FILE = {"_env_file": None}
+GOOD_JWT_SECRET = "a-very-long-and-random-production-jwt-secret-key!"
+GOOD_LIVEKIT_SECRET = "another-long-random-production-livekit-secret!"
+
 
 def test_non_dev_rejects_default_or_short_jwt_secret():
     """8c: API refuses to start with default or short JWT_SECRET when ENVIRONMENT != development."""
     with pytest.raises(ValidationError):
         Settings(
+            **NO_ENV_FILE,
             environment="production",
             jwt_secret="dev-only-insecure-secret-change-in-env",
+            livekit_api_secret=GOOD_LIVEKIT_SECRET,
         )
 
     with pytest.raises(ValidationError):
         Settings(
+            **NO_ENV_FILE,
             environment="staging",
             jwt_secret="too-short-secret-1234",
+            livekit_api_secret=GOOD_LIVEKIT_SECRET,
         )
 
-    # Valid >= 32-char secret in production succeeds
+    # Valid >= 32-char secrets in production succeed
     ok = Settings(
+        **NO_ENV_FILE,
         environment="production",
-        jwt_secret="a-very-long-and-random-production-jwt-secret-key!",
+        jwt_secret=GOOD_JWT_SECRET,
+        livekit_api_secret=GOOD_LIVEKIT_SECRET,
     )
     assert ok.environment == "production"
+
+
+def test_non_dev_rejects_the_default_livekit_secret():
+    """The LiveKit secret signs join tokens and webhooks: never the development one."""
+    with pytest.raises(ValidationError):
+        Settings(**NO_ENV_FILE, environment="production", jwt_secret=GOOD_JWT_SECRET)
 
 
 def test_generated_openapi_matches_shared_contract():
