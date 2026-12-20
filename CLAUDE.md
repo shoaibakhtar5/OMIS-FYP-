@@ -8,7 +8,7 @@ OMIS turns meetings into transcripts, summaries, decisions, risks and tracked ac
 - Backend: FastAPI (Python) REST API + PostgreSQL (`backend/`), Alembic migrations
 - Queue: Celery + Redis (to be confirmed)
 - AI worker: WhisperX/Whisper (speech to text; English, Urdu, mixed), pyannote.audio (diarization, uploads only), LLM for summary/decisions/risks/action items
-- Live meetings: LiveKit recommended (to be confirmed), per-participant track recording, TURN/STUN. FFmpeg for audio.
+- Live meetings: LiveKit, self-hosted in Docker (decided December 2026), with Egress for per-participant track recording, TURN/STUN. FFmpeg for audio. See docs/live-meetings.md.
 - Auth: JWT-style access token (30 min) + refresh token (7 days). RBAC enforced on the server.
 
 ## Two input paths (do not mix them up)
