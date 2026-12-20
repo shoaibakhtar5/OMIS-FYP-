@@ -7,6 +7,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _DEFAULT_DEV_JWT_SECRET = "dev-only-insecure-secret-change-in-env"
+_DEFAULT_DEV_LIVEKIT_SECRET = "change-me-dev-livekit-secret-at-least-32-chars"
 
 
 class Settings(BaseSettings):
@@ -41,6 +42,19 @@ class Settings(BaseSettings):
     playback_link_minutes: int = Field(default=10, ge=1)
     # A transcript segment scoring below this (0..1) is shown as low confidence (EP-24).
     low_confidence_below: float = Field(default=0.5, ge=0, le=1)
+
+    # Live meetings (B-03): the self-hosted LiveKit server (docker-compose: livekit,
+    # livekit-egress). livekit_url is what browsers connect to (JoinToken.serverUrl);
+    # livekit_api_url is what this API calls (in Docker: http://livekit:7880).
+    livekit_url: str = "ws://localhost:7880"
+    livekit_api_url: str = "http://localhost:7880"
+    livekit_api_key: str = "omis-dev"
+    livekit_api_secret: str = _DEFAULT_DEV_LIVEKIT_SECRET
+    # The recordings folder as the recorder (Egress) sees it: the same Docker volume.
+    livekit_recordings_dir: str = "/data/recordings"
+    join_token_minutes: int = Field(default=10, ge=1)  # FR-MM-04
+    max_live_participants: int = Field(default=10, ge=1)  # FR-MM-24
+    live_room_close_seconds: int = Field(default=300, ge=1)  # FR-MM-18: 5 minutes empty
 
     # Security & Tokens (NFR-SEC-03, NFR-SEC-09, NFR-SEC-14, FR-UM-06, FR-UM-10)
     jwt_secret: str = Field(default=_DEFAULT_DEV_JWT_SECRET, min_length=16)
@@ -100,6 +114,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT_SECRET must be at least 32 characters and not the default value "
                 "when ENVIRONMENT is not 'development'."
+            )
+        if self.environment.strip().lower() == "production" and (
+            self.livekit_api_secret == _DEFAULT_DEV_LIVEKIT_SECRET
+            or len(self.livekit_api_secret) < 32
+        ):
+            raise ValueError(
+                "LIVEKIT_API_SECRET must be at least 32 characters and not the default value "
+                "in production."
             )
         return self
 

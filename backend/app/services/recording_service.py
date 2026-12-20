@@ -291,6 +291,18 @@ class RecordingService:
         self._send(rec, job)
         return self._status(rec)
 
+    def start_processing(self, rec: Recording) -> None:
+        """A live meeting's tracks are complete (FR-MM-09): Recorded -> Queued, and the
+        transcription job is queued as for an upload."""
+        rec.status = ProcessingStatus.QUEUED
+        job = self._new_job(rec, JobStage.TRANSCRIBE_DIARIZE)
+        self._db.commit()
+        self._send(rec, job)
+
+    def status_of(self, rec: Recording) -> RecordingStatusResponse:
+        """EP-20's answer for a recording the caller has already been checked for."""
+        return self._status(rec)
+
     def _new_job(self, rec: Recording, stage: JobStage) -> ProcessingJob:
         """One processing_jobs row per stage and attempt (SDS Table 47)."""
         job = ProcessingJob(
@@ -438,12 +450,16 @@ class RecordingService:
         rec, _ = self._for_viewer(user, recording_id)
         if rec.file_deleted_at is not None:
             raise GoneError()
-        if rec.source != RecordingSource.UPLOAD:
-            # Live meetings have one file per participant; their playback comes with B-03.
-            raise BadRequestError(
-                "Playback of live meetings is not available yet.", code="INVALID_STATE"
-            )
-        if rec.incomplete or not rec.file_path:
+        if rec.source == RecordingSource.LIVE:
+            # The worker mixes the participants' tracks into one file while it
+            # processes the meeting (worker/pipeline/live.py). A lost track (incomplete)
+            # is left out of the mix, so only the file matters here.
+            if not rec.file_path:
+                raise BadRequestError(
+                    "Playback is available once the meeting has been processed.",
+                    code="INVALID_STATE",
+                )
+        elif rec.incomplete or not rec.file_path:
             raise BadRequestError(
                 "Playback is available once the upload is complete.", code="INVALID_STATE"
             )

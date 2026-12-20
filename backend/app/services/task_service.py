@@ -11,7 +11,14 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.core.enums import TaskAction, TaskOrigin, TaskStatus, UserRole, UserStatus
+from app.core.enums import (
+    NotificationType,
+    TaskAction,
+    TaskOrigin,
+    TaskStatus,
+    UserRole,
+    UserStatus,
+)
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.models.meeting import Meeting
 from app.models.tenant import User
@@ -30,6 +37,7 @@ from app.schemas.task import (
     TaskResponse,
 )
 from app.services.meeting_service import MeetingService
+from app.services.notification_service import NotificationService
 
 # SRS Table 16: the changes the assignee makes. Suggested -> Approved or Rejected is
 # the reviewer's (approve and reject); Rejected is final; nothing goes back to
@@ -67,6 +75,7 @@ class TaskService:
         self._meetings = MeetingRepository(db)
         self._meeting_service = MeetingService(db)
         self._audit = AuditEventRepository(db)
+        self._notifications = NotificationService(db)
 
     # ---- helpers -----------------------------------------------------------------
 
@@ -198,6 +207,12 @@ class TaskService:
 
     # ---- EP-27, EP-28: lists -------------------------------------------------------
 
+    def _notify_owner(self, task: Task) -> None:
+        """FR-NT-01: the task is now the owner's (approved, added or reassigned)."""
+        self._notifications.notify(
+            task.organization_id, {task.owner_id}, NotificationType.TASK_APPROVED, task.meeting_id
+        )
+
     def meeting_tasks(self, user: User, meeting_id: uuid.UUID) -> list[TaskResponse]:
         """Viewers see approved and later tasks; reviewers also suggested and rejected."""
         meeting = self._meeting_service.find_visible(user, meeting_id)
@@ -253,6 +268,7 @@ class TaskService:
             {"status": TaskStatus.APPROVED, "ownerId": task.owner_id},
         )
         self._audit_review(user, task, "task_approved")
+        self._notify_owner(task)
 
     def approve_batch(self, user: User, task_ids: list[uuid.UUID]) -> ApproveBatchResponse:
         """Approve each task that can be; the others are listed with the reason."""
@@ -311,6 +327,8 @@ class TaskService:
         old = task.owner_id
         task.owner_id = owner_id
         self._history(task, user, TaskAction.REASSIGNED, {"ownerId": old}, {"ownerId": owner_id})
+        if owner_id != old:
+            self._notify_owner(task)
         self._db.commit()
         return self._view(task)
 
@@ -339,6 +357,7 @@ class TaskService:
             {},
             {"status": TaskStatus.APPROVED, "origin": TaskOrigin.MANUAL, "ownerId": body.owner_id},
         )
+        self._notify_owner(task)
         self._db.commit()
         return self._view(task)
 
