@@ -18,10 +18,12 @@ import {
   LANGUAGE_LABELS,
   type Meeting,
   type MeetingAnalysis,
+  type RecordingStatusResponse,
   type Task,
   type TranscriptSegment,
 } from '../../types'
 import styles from './record.module.css'
+import RerunAnalysis from './RerunAnalysis'
 import RecordingPlayer, {
   type PlayerHandle,
 } from '../../components/RecordingPlayer/RecordingPlayer'
@@ -92,9 +94,14 @@ function NotReady({ meeting }: { meeting: Meeting }) {
 interface RecordBodyProps {
   meeting: Meeting
   userId: string
+  /** Run number of the analysis shown when the organizer ran it again, if they did. */
+  rerunFrom: number | null
+  onRerun: (fromRun: number, status: RecordingStatusResponse) => void
+  /** Processing has finished: load the meeting again. */
+  onReady: () => void
 }
 
-function RecordBody({ meeting, userId }: RecordBodyProps) {
+function RecordBody({ meeting, userId, rerunFrom, onRerun, onReady }: RecordBodyProps) {
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab') as RecordTab | null
   const tab: RecordTab = requested && TABS.includes(requested) ? requested : 'summary'
@@ -124,6 +131,14 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
   const tasks = record.data?.tasks ?? []
   const shownTasks = tasks.filter((t) => t.status !== 'REJECTED')
   const suggested = tasks.filter((t) => t.status === 'SUGGESTED').length
+  const canRerun = isOrganizer && recording.status === 'READY'
+  // A failed re-run leaves the meeting Ready with the previous analysis (FR-MA-09):
+  // the run number has not gone up.
+  const rerunFailed =
+    rerunFrom !== null &&
+    recording.status === 'READY' &&
+    analysis !== null &&
+    analysis.runNumber <= rerunFrom
 
   function selectTab(next: RecordTab) {
     setParams(
@@ -305,9 +320,17 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
           <p className={styles.summary} lang={analysis.language} dir="auto">
             {analysis.summary}
           </p>
-          <p className={styles.footnote}>
-            Analysis run {analysis.runNumber} · {analysis.modelName} {analysis.modelVersion}
-          </p>
+          <div className={styles.summaryFoot}>
+            <p className={styles.footnote}>
+              Analysis run {analysis.runNumber} · {analysis.modelName} {analysis.modelVersion}
+            </p>
+            {canRerun && (
+              <RerunAnalysis
+                meetingId={meeting.id}
+                onStarted={(status) => onRerun(analysis.runNumber, status)}
+              />
+            )}
+          </div>
         </div>
         <div className={styles.card}>
           <h2 className={styles.cardTitle}>Approved tasks</h2>
@@ -337,7 +360,12 @@ function RecordBody({ meeting, userId }: RecordBodyProps) {
   return (
     <>
       {recording.status !== 'READY' && (
-        <ProcessingStatus recordingId={recording.id} canManage={isOrganizer} />
+        <ProcessingStatus recordingId={recording.id} canManage={isOrganizer} onReady={onReady} />
+      )}
+      {rerunFailed && (
+        <Notice tone="warning">
+          The analysis could not be run again, so the previous analysis is shown. Try again later.
+        </Notice>
       )}
       <Tabs
         label="Meeting record"
@@ -365,6 +393,16 @@ export default function MeetingRecordPage() {
   const { user } = useCurrentUser()
   const loadMeeting = useCallback(() => getMeeting(meetingId), [meetingId])
   const meeting = useAsync(loadMeeting)
+  const [rerunFrom, setRerunFrom] = useState<number | null>(null)
+
+  /** The analysis runs again: show its progress until the meeting is Ready. */
+  function startRerun(fromRun: number, next: RecordingStatusResponse) {
+    setRerunFrom(fromRun)
+    meeting.setData((current) => {
+      const m = current!
+      return { ...m, recording: m.recording && { ...m.recording, status: next.status } }
+    })
+  }
 
   if (!user) return null
   const m = meeting.data
@@ -424,7 +462,19 @@ export default function MeetingRecordPage() {
         </div>
       </header>
 
-      {m.recording ? <RecordBody meeting={m} userId={user.id} /> : <NotReady meeting={m} />}
+      {m.recording ? (
+        // A new processing status loads the record again (e.g. the new analysis).
+        <RecordBody
+          key={m.recording.status}
+          meeting={m}
+          userId={user.id}
+          rerunFrom={rerunFrom}
+          onRerun={startRerun}
+          onReady={meeting.reload}
+        />
+      ) : (
+        <NotReady meeting={m} />
+      )}
     </div>
   )
 }

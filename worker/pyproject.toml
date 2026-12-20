@@ -20,7 +20,11 @@ dependencies = [
 # them. torch is pinned: pyannote 3.x checkpoints do not load with torch 2.6+.
 speech = [
     "faster-whisper>=1.1.0,<2.0.0",
+    # faster-whisper reads audio with PyAV; PyAV 17+ removed an argument it passes.
+    "av>=11.0.0,<17.0.0",
     "pyannote.audio>=3.3.0,<3.4.0",
+    # pyannote 3.x downloads with use_auth_token, which huggingface_hub 1.0 removed.
+    "huggingface_hub>=0.23.0,<1.0.0",
     "torch==2.5.1",
     "torchaudio==2.5.1",
     "numpy<2.0.0",

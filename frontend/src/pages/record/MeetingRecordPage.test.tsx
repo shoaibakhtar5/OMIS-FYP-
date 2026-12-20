@@ -1,5 +1,5 @@
-import { fireEvent, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
 import { MOCK_USERS } from '../../mocks/users'
@@ -16,8 +16,53 @@ async function openTab(name: RegExp | string) {
 
 beforeEach(async () => {
   mockSettings.delayMs = 0
+  mockSettings.failAnalysisRuns = false
   resetMockData()
   await logout()
+})
+
+describe('running the analysis again (EP-26, FR-MA-09)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** The organizer confirms, then the status is polled until the meeting is Ready. */
+  async function runAgain() {
+    await openAs('pm@omis.test', '/meetings/m-1')
+    expect(await screen.findByText(/Analysis run 1/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Run analysis again' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Run again' }))
+    expect(await screen.findByRole('region', { name: 'Processing status' })).toBeInTheDocument()
+    // The first poll answers Analyzing; the next one, 5 seconds later, Ready.
+    expect(await screen.findByText(/Writing the summary, decisions, risks/)).toBeInTheDocument()
+    await vi.advanceTimersByTimeAsync(6000)
+    // Ready: the status disappears and the record loads again.
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Processing status' })).not.toBeInTheDocument(),
+    )
+  }
+
+  it('shows the new run once the meeting is Ready again', async () => {
+    await runAgain()
+    expect(await screen.findByText(/Analysis run 2/)).toBeInTheDocument()
+    expect(screen.queryByText(/could not be run again/)).not.toBeInTheDocument()
+  })
+
+  it('says so when the run failed and the previous analysis is kept', async () => {
+    mockSettings.failAnalysisRuns = true
+    await runAgain()
+    expect(await screen.findByText(/could not be run again/)).toBeInTheDocument()
+    expect(screen.getByText(/Analysis run 1/)).toBeInTheDocument()
+  })
+
+  it('is offered only to the organizer', async () => {
+    await openAs('ceo@omis.test', '/meetings/m-1')
+    await screen.findByText(/Sprint 13 closed/)
+    expect(screen.queryByRole('button', { name: 'Run analysis again' })).not.toBeInTheDocument()
+  })
 })
 
 describe('MeetingRecordPage (SC-07)', () => {

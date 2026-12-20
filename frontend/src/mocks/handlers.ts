@@ -69,6 +69,9 @@ export const mockSettings = {
   delayMs: 300,
   /** Dashboard widgets that fail on purpose, to try the error state (FR-DB-07). */
   failWidgets: [] as string[],
+  /** A re-run of the analysis fails on purpose: the meeting is Ready again with
+   * the previous analysis, as when the worker's re-run fails (FR-MA-09). */
+  failAnalysisRuns: false,
 }
 
 const LOCK_AFTER_FAILURES = 5
@@ -595,6 +598,20 @@ function advance(rec: Recording) {
   if (!db.simulated.includes(rec.id)) return
   const before = rec.status
   rec.status = nextStatus(rec)
+  const analysis = db.analyses[rec.meetingId]
+  if (
+    before === 'ANALYZING' &&
+    rec.status === 'READY' &&
+    analysis &&
+    !mockSettings.failAnalysisRuns
+  ) {
+    // A finished run replaces the analysis with the next run, as the worker does.
+    db.analyses[rec.meetingId] = {
+      ...analysis,
+      runNumber: analysis.runNumber + 1,
+      createdAt: now(),
+    }
+  }
   if (
     rec.status !== before &&
     (rec.status === 'READY' || rec.status === 'AWAITING_SPEAKER_MAPPING')
