@@ -20,6 +20,7 @@ from pathlib import Path
 
 from sqlalchemy import Connection, Engine, text
 
+from worker import notify
 from worker.adapters.remote import RemoteServiceError
 from worker.adapters.speech import Diarizer, Transcriber
 from worker.pipeline.audio import to_wav
@@ -105,6 +106,7 @@ def run_speech_stage(
             text("UPDATE recordings SET status = 'AWAITING_SPEAKER_MAPPING' WHERE id = :id"),
             {"id": rec.id},
         )
+        notify.notify_organizer(conn, rec.id, "PROCESSING_FINISHED", notify.STEP_FINISHED)
 
 
 def _run_models(engine, rec, models: SpeechModels, recordings_dir, convert, timings):
