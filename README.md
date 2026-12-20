@@ -10,7 +10,7 @@ Team: Member A, shoaibakhtar5 (frontend lead). Member B, SharafatKhattak (backen
 - **Backend:** FastAPI (Python), PostgreSQL, Alembic migrations
 - **Queue:** Celery and Redis (to be confirmed)
 - **Speech and analysis:** WhisperX/Whisper (English, Urdu, mixed), pyannote.audio for diarization of uploads, an LLM for summaries, decisions, risks and action items
-- **Live meetings:** LiveKit (to be confirmed), FFmpeg for audio
+- **Live meetings:** LiveKit, self-hosted in Docker (see [docs/live-meetings.md](docs/live-meetings.md)), FFmpeg for audio
 
 ## Folder layout
 

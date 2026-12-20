@@ -221,3 +221,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Speaking**: `RoomParticipant.speaking` is always false from the API. The active speaker changes many times a second; the browser gets it from LiveKit directly (FR-MM-19).
 - **Known limitation**: processing starts when the meeting has ended and LiveKit has reported every track file as finished. If one of those reports never arrives (for example the API was down at that moment), the recording stays Recorded. Later: a periodic check that queues such recordings after a few minutes.
 - **Other networks**: the setup works on this PC and on the LAN. Other networks need a public server, a domain with HTTPS and TURN (to be decided).
+
+## 35. HR participation and very small departments (BR-08) — Decided
+
+- **Found by**: Member A, remaining-work review (20 December 2026).
+- **Problem**: BR-08 says participation shown to the HR Manager never identifies an individual. The figures of a department with one or two members point to those people.
+- **Decision (Member B, 20 December 2026)**: departments with fewer than 3 members (`MIN_DEPARTMENT_SIZE` in `backend/app/services/dashboard_service.py`) are shown together as one row, "Other departments". If those departments have fewer than 3 members in all, that row is left out too. "No department" follows the same rule.
+- **Frontend**: the row is an ordinary `DepartmentParticipation` entry whose `department` is "Other departments"; no change to the API shape.
+

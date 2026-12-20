@@ -56,7 +56,9 @@ def conn(engine):
             " file_path text,"
             " status text NOT NULL,"
             " failed_stage text,"
-            " error_message text"
+            " error_message text,"
+            " processed_at timestamptz,"
+            " file_deleted_at timestamptz"
             ") ON COMMIT DROP"
         )
     )
@@ -65,6 +67,8 @@ def conn(engine):
             "CREATE TEMPORARY TABLE meetings ("
             " id uuid PRIMARY KEY,"
             " organization_id uuid NOT NULL,"
+            " organizer_id uuid,"
+            " title text NOT NULL DEFAULT 'Meeting',"
             " language text NOT NULL"
             ") ON COMMIT DROP"
         )
@@ -125,6 +129,15 @@ def conn(engine):
 
 # The tables the analysis stage reads and writes (Step 4b), with the columns it uses.
 _ANALYSIS_TABLES = [
+    "organizations (id uuid PRIMARY KEY, retention_days int NOT NULL)",
+    "recording_tracks (id uuid PRIMARY KEY, organization_id uuid NOT NULL,"
+    " recording_id uuid NOT NULL, file_path text)",
+    "audit_events (id bigserial PRIMARY KEY, organization_id uuid NOT NULL, actor_id uuid,"
+    " action text NOT NULL, object_type text NOT NULL, object_id text,"
+    " object_label text NOT NULL, details jsonb, created_at timestamptz NOT NULL)",
+    "notifications (id uuid PRIMARY KEY, organization_id uuid NOT NULL,"
+    " user_id uuid NOT NULL, type text NOT NULL, message text NOT NULL, meeting_id uuid,"
+    " created_at timestamptz NOT NULL)",
     "users (id uuid PRIMARY KEY, organization_id uuid NOT NULL, name text NOT NULL,"
     " role text NOT NULL, status text NOT NULL)",
     "meeting_participants (meeting_id uuid NOT NULL, user_id uuid NOT NULL,"
