@@ -76,7 +76,7 @@
 
 /* Gold words in a headline. */
 .gold {
-  background: linear-gradient(135deg, #f6dd94 0%, #e2b24e 100%);
+  background: linear-gradient(135deg, #ffde89 0%, #e5a323 50%, #bf801e 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -126,7 +126,7 @@
 .taskPill {
   padding: 2px 10px;
   border-radius: var(--radius-full);
-  background: linear-gradient(135deg, #f6dd94 0%, #e2b24e 100%);
+  background: linear-gradient(135deg, #ffde89 0%, #e5a323 50%, #bf801e 100%);
   color: #2a1d02;
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);

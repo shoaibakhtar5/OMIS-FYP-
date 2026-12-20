@@ -87,8 +87,8 @@
   --color-primary-hover: #63dc9e;
   --color-primary-soft: rgba(63, 207, 134, 0.14);
   --color-primary-contrast: #03140c;
-  --color-accent: #e8c06a;
-  --color-accent-soft: rgba(232, 192, 106, 0.14);
+  --color-accent: #eeb23d;
+  --color-accent-soft: rgba(238, 178, 61, 0.14);
   --color-accent-contrast: #2a1d02;
 
   /* Surfaces: a deep green page, cards a little lighter */
@@ -137,17 +137,17 @@
   /* Gradients: the page glow, the sheen on cards, and the gold and green fills */
   --gradient-page:
     radial-gradient(1200px 600px at 85% -10%, rgba(40, 160, 100, 0.18), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(232, 192, 106, 0.06), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(238, 178, 61, 0.06), transparent 60%),
     linear-gradient(180deg, #05190f 0%, #03120b 100%);
   --gradient-card: linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 55%);
-  --gradient-gold: linear-gradient(135deg, #f6dd94 0%, #e2b24e 100%);
+  --gradient-gold: linear-gradient(135deg, #ffde89 0%, #e5a323 50%, #bf801e 100%);
   --gradient-primary: linear-gradient(135deg, #52d995 0%, #2bb873 100%);
   --color-glass: rgba(6, 30, 21, 0.72);
 
   /* The logo's bars */
   --logo-light: #7ef0b4;
   --logo-dark: #1f9e6e;
-  --logo-gold: #f6dd94;
+  --logo-gold: #f9c965;
 
   /* ---------- Shadows ---------- */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -155,7 +155,7 @@
   --shadow-md: 0 10px 24px -8px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 28px 60px -14px rgba(0, 0, 0, 0.75);
   --shadow-glow: 0 0 0 1px rgba(63, 207, 134, 0.25), 0 10px 30px -10px rgba(63, 207, 134, 0.45);
-  --shadow-gold: 0 8px 28px -8px rgba(232, 192, 106, 0.55);
+  --shadow-gold: 0 8px 28px -8px rgba(229, 163, 35, 0.55);
 }
 
 /* Light theme: cream page, white cards, deep green and gold. */
@@ -166,7 +166,7 @@
   --color-primary-hover: #0a4430;
   --color-primary-soft: #dfece4;
   --color-primary-contrast: #ffffff;
-  --color-accent: #d9a93f;
+  --color-accent: #d28f0e;
   --color-accent-soft: #f8ecd0;
   --color-accent-contrast: #2a1d02;
 
@@ -211,18 +211,18 @@
     radial-gradient(1000px 500px at 90% -10%, rgba(15, 90, 62, 0.08), transparent 60%),
     linear-gradient(180deg, #f6f3eb 0%, #f1ede2 100%);
   --gradient-card: none;
-  --gradient-gold: linear-gradient(135deg, #f3d488 0%, #d9a93f 100%);
+  --gradient-gold: linear-gradient(135deg, #ffde89 0%, #e5a323 50%, #bf801e 100%);
   --gradient-primary: linear-gradient(135deg, #16704e 0%, #0f5a3e 100%);
   --color-glass: rgba(244, 241, 232, 0.85);
 
   --logo-light: #2a9a6a;
   --logo-dark: #0f5a3e;
-  --logo-gold: #d9a93f;
+  --logo-gold: #d28f0e;
 
   --shadow-xs: 0 1px 2px rgba(20, 32, 27, 0.05);
   --shadow-sm: 0 1px 3px rgba(20, 32, 27, 0.07), 0 1px 2px rgba(20, 32, 27, 0.04);
   --shadow-md: 0 6px 16px -4px rgba(20, 32, 27, 0.12), 0 2px 4px rgba(20, 32, 27, 0.05);
   --shadow-lg: 0 24px 48px -12px rgba(20, 32, 27, 0.25);
   --shadow-glow: 0 0 0 1px rgba(15, 90, 62, 0.2), 0 8px 24px -10px rgba(15, 90, 62, 0.35);
-  --shadow-gold: 0 8px 24px -10px rgba(217, 169, 63, 0.6);
+  --shadow-gold: 0 8px 24px -10px rgba(210, 143, 14, 0.55);
 }
