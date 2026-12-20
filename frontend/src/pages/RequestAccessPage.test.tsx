@@ -62,8 +62,6 @@ describe('RequestAccessPage (SC-02, platform model)', () => {
 
   it('sends the old register address to the request page', () => {
     renderApp('/register')
-    expect(
-      screen.getByRole('heading', { name: 'Request access for your organization' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Request access' })).toBeInTheDocument()
   })
 })

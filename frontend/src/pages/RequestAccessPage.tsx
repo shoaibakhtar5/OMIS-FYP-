@@ -6,6 +6,7 @@ import Button from '../components/Button/Button'
 import Input from '../components/Input/Input'
 import Logo from '../components/Logo/Logo'
 import Notice from '../components/Notice/Notice'
+import SunsetScene from '../components/SunsetScene/SunsetScene'
 import Textarea from '../components/Textarea/Textarea'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { homePathForRole } from '../layouts/navigation'
@@ -88,81 +89,116 @@ export default function RequestAccessPage() {
   }
 
   return (
-    <main className={styles.centered}>
-      <div className={styles.registerBox}>
+    <div className={styles.scenePage}>
+      <SunsetScene />
+      <div className={styles.sceneInner}>
         <div className={styles.brandRow}>
           <Logo />
           OMIS
         </div>
-        <div className={styles.registerCard}>
-          {sent ? (
-            <div role="status">
-              <h1>Request sent</h1>
-              <p className={styles.lead}>
-                The OMIS team will review the request for {form.organizationName.trim()}. Once it is
-                approved, {form.contactEmail.trim()} receives a one-time link to set the password of
-                the organization&apos;s CEO account. The CEO then adds everyone else.
-              </p>
-              <Link to="/login">Back to the login page</Link>
-            </div>
-          ) : (
-            <>
-              <h1>Request access for your organization</h1>
-              <p className={styles.lead}>
-                OMIS is run by its platform team, who approve each organization. You will get the
-                organization&apos;s first account, as its CEO.
-              </p>
 
-              <form className={styles.form} onSubmit={handleSubmit} noValidate>
-                {submitError && <Notice tone="danger">{submitError}</Notice>}
-                <Input
-                  label="Organization name"
-                  value={form.organizationName}
-                  error={errors.organizationName}
-                  onChange={(event) => update('organizationName', event.target.value)}
-                  onBlur={() => checkField('organizationName')}
-                  autoComplete="organization"
-                  autoFocus
-                />
-                <div className={styles.twoColumns}>
+        <div className={styles.sceneBody}>
+          <section className={styles.sceneIntro}>
+            <h2>Bring your team to OMIS</h2>
+            <p>
+              The OMIS team approves each organization. You get its first account, as the CEO, and
+              add everyone else.
+            </p>
+            <ol className={styles.scenePoints} aria-label="How joining works">
+              <li>
+                <span className={`${styles.stepNumber} ${styles.stepNumberCurrent}`}>1</span>
+                Send the request
+              </li>
+              <li>
+                <span className={styles.stepNumber}>2</span>
+                We review it
+              </li>
+              <li>
+                <span className={styles.stepNumber}>3</span>
+                Set your password
+              </li>
+            </ol>
+          </section>
+
+          <main className={`${styles.sceneForm} ${styles.sceneFormWide}`}>
+            {sent ? (
+              <div className={styles.sceneSent} role="status">
+                <h1>Request sent</h1>
+                <p>
+                  The OMIS team will review the request for {form.organizationName.trim()}. Once it
+                  is approved, {form.contactEmail.trim()} receives a one-time link to set the
+                  password of the organization&apos;s CEO account. The CEO then adds everyone else.
+                </p>
+                <Link to="/login" className={styles.sceneLink}>
+                  Back to the login page
+                </Link>
+              </div>
+            ) : (
+              <>
+                <h1>Request access</h1>
+
+                <form className={styles.sceneFields} onSubmit={handleSubmit} noValidate>
+                  {submitError && <Notice tone="danger">{submitError}</Notice>}
                   <Input
-                    label="Your name"
-                    value={form.contactName}
-                    error={errors.contactName}
-                    onChange={(event) => update('contactName', event.target.value)}
-                    onBlur={() => checkField('contactName')}
-                    autoComplete="name"
+                    label="Organization name"
+                    value={form.organizationName}
+                    error={errors.organizationName}
+                    onChange={(event) => update('organizationName', event.target.value)}
+                    onBlur={() => checkField('organizationName')}
+                    autoComplete="organization"
+                    autoFocus
                   />
-                  <Input
-                    label="Work e-mail address"
-                    type="email"
-                    value={form.contactEmail}
-                    error={errors.contactEmail}
-                    onChange={(event) => update('contactEmail', event.target.value)}
-                    onBlur={() => checkField('contactEmail')}
-                    autoComplete="email"
+                  <div className={styles.twoColumns}>
+                    <Input
+                      label="Your name"
+                      value={form.contactName}
+                      error={errors.contactName}
+                      onChange={(event) => update('contactName', event.target.value)}
+                      onBlur={() => checkField('contactName')}
+                      autoComplete="name"
+                    />
+                    <Input
+                      label="Work e-mail address"
+                      type="email"
+                      value={form.contactEmail}
+                      error={errors.contactEmail}
+                      onChange={(event) => update('contactEmail', event.target.value)}
+                      onBlur={() => checkField('contactEmail')}
+                      autoComplete="email"
+                    />
+                  </div>
+                  <Textarea
+                    label="Message to the OMIS team (optional)"
+                    placeholder="For example the size of your organization and the languages of your meetings."
+                    value={form.message}
+                    error={errors.message}
+                    onChange={(event) => update('message', event.target.value)}
+                    onBlur={() => checkField('message')}
+                    rows={3}
                   />
-                </div>
-                <Textarea
-                  label="Message to the OMIS team (optional)"
-                  hint="For example the size of your organization and the languages of your meetings."
-                  value={form.message}
-                  error={errors.message}
-                  onChange={(event) => update('message', event.target.value)}
-                  onBlur={() => checkField('message')}
-                  rows={3}
-                />
-                <Button type="submit" className={styles.submit} loading={submitting}>
-                  Send request
-                </Button>
-              </form>
-            </>
-          )}
+                  <div className={styles.sceneActions}>
+                    <Button
+                      type="submit"
+                      variant="accent"
+                      className={styles.sceneSubmit}
+                      loading={submitting}
+                    >
+                      Send request
+                    </Button>
+                  </div>
+                </form>
+
+                <p className={styles.sceneFooter}>
+                  Already have an account?{' '}
+                  <Link to="/login" className={styles.sceneLink}>
+                    Log in
+                  </Link>
+                </p>
+              </>
+            )}
+          </main>
         </div>
-        <p className={styles.centeredFooter}>
-          Already have an account? <Link to="/login">Log in</Link>
-        </p>
       </div>
-    </main>
+    </div>
   )
 }
