@@ -1,4 +1,4 @@
-import { ApiRequestError, isForbidden } from '../api/errors'
+import { isForbidden, userMessage } from '../api/errors'
 import Notice from '../components/Notice/Notice'
 import ErrorPage from './ErrorPage'
 
@@ -11,8 +11,9 @@ interface LoadErrorProps {
 
 /**
  * What a page shows when its main record fails to load. A 403 becomes a clear
- * "No access" page instead of the server's text; other errors keep their
- * message. The server decides access; this only explains it (BR-07, FR-RB).
+ * "No access" page instead of the server's text; other errors get their
+ * message from userMessage (api/errors.ts). The server decides access; this
+ * only explains it (BR-07, FR-RB).
  */
 export default function LoadError({ error, fallback }: LoadErrorProps) {
   if (isForbidden(error)) {
@@ -25,7 +26,5 @@ export default function LoadError({ error, fallback }: LoadErrorProps) {
       />
     )
   }
-  return (
-    <Notice tone="danger">{error instanceof ApiRequestError ? error.message : fallback}</Notice>
-  )
+  return <Notice tone="danger">{userMessage(error, fallback)}</Notice>
 }

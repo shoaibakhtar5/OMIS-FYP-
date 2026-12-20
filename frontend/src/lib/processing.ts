@@ -65,3 +65,22 @@ export function processingSteps(
     return { status: step, label: PROCESSING_STATUS_LABELS[step], state }
   })
 }
+
+/** Longest wait between two status polls (EP-20). */
+export const MAX_POLL_MS = 30_000
+
+/**
+ * Back-off for status polling: while nothing changes the wait grows by half
+ * each time, up to `maxMs`; a new status starts again from `baseMs`.
+ * A recording that sits in Transcribing for ten minutes is then asked about
+ * every 30 seconds instead of every 5.
+ */
+export function nextPollDelay(
+  currentMs: number,
+  changed: boolean,
+  baseMs: number,
+  maxMs = MAX_POLL_MS,
+): number {
+  if (changed) return baseMs
+  return Math.min(Math.round(currentMs * 1.5), Math.max(maxMs, baseMs))
+}

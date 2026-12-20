@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ApiRequestError } from '../../api/errors'
+import { userMessage } from '../../api/errors'
 import { getMeeting, getTranscript, listSpeakers, saveSpeakerMapping } from '../../api/meetings'
 import Button from '../../components/Button/Button'
 import Notice from '../../components/Notice/Notice'
@@ -81,7 +81,7 @@ function MappingForm({ meeting, speakers, segments }: MappingFormProps) {
       )
       navigate(`/meetings/${meeting.id}`)
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : 'Could not save. Try again.')
+      setError(userMessage(err, 'Could not save. Try again.'))
       setSaving(null)
     }
   }

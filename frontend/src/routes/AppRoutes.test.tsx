@@ -67,6 +67,18 @@ describe('AppRoutes', () => {
     expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 
+  it('shows the landing page to a signed-out visitor at /', async () => {
+    renderAt('/', null)
+    expect(
+      // The page is loaded on demand, which can take a moment the first time.
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Turn meetings into meaningful insights' },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('sends a signed-in user from / to their role home page', () => {
     renderAt('/', MOCK_USERS.HR_MANAGER)
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()

@@ -112,6 +112,14 @@
   line-height: 1.65;
 }
 
+.summaryFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .footnote {
   margin: 0;
   color: var(--color-text-subtle);
@@ -236,7 +244,7 @@
 /* Mixed English and Urdu: English letters in the normal font, Urdu letters in
    the Urdu font. The browser picks the direction from the first strong letter. */
 .text[dir='auto'] {
-  font-family: 'IBM Plex Sans', var(--font-urdu);
+  font-family: 'Plus Jakarta Sans', var(--font-urdu);
   line-height: 2;
 }
 

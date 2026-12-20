@@ -12,7 +12,7 @@
 }
 
 .statValue {
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: 2rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;

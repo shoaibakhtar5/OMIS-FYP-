@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiRequestError } from '../../api/errors'
-import { getRecordingStatus, retryRecording } from '../../api/meetings'
-import { processingSteps, stopsPolling, type StepState } from '../../lib/processing'
+import { userMessage } from '../../api/errors'
+import { retryRecording } from '../../api/meetings'
+import { useRecordingStatus } from '../../hooks/useRecordingStatus'
+import { processingSteps, type StepState } from '../../lib/processing'
 import { PROCESSING_STATUS_LABELS, type RecordingStatusResponse } from '../../types'
 import Button from '../Button/Button'
 import Notice from '../Notice/Notice'
@@ -14,8 +15,10 @@ interface ProcessingStatusProps {
   canManage: boolean
   /** Status already known, e.g. from the upload response. */
   initial?: RecordingStatusResponse
-  /** How often to ask the server, in milliseconds (CI-07: every few seconds). */
+  /** First wait between two polls, in milliseconds; it grows while nothing changes. */
   intervalMs?: number
+  /** Called once the recording is Ready, e.g. to load the new analysis. */
+  onReady?: () => void
 }
 
 const STATE_TEXT: Record<StepState, string> = {
@@ -35,59 +38,37 @@ const STATUS_HINT: Partial<Record<RecordingStatusResponse['status'], string>> = 
 }
 
 /**
- * Shows where a recording is in processing and polls the status endpoint
- * until it is ready, failed, or waiting for speaker mapping (FR-MM-11).
+ * Shows where a recording is in processing. useRecordingStatus polls the
+ * status endpoint until it is ready, failed, or waiting for speaker mapping
+ * (FR-MM-11).
  */
 export default function ProcessingStatus({
   recordingId,
   canManage,
   initial,
   intervalMs = 5000,
+  onReady,
 }: ProcessingStatusProps) {
-  const [status, setStatus] = useState<RecordingStatusResponse | null>(initial ?? null)
-  const [error, setError] = useState('')
+  const { status, setStatus, error, setError, restart } = useRecordingStatus(
+    recordingId,
+    initial,
+    intervalMs,
+  )
   const [retrying, setRetrying] = useState(false)
-  // Bumped after a retry so polling starts again.
-  const [round, setRound] = useState(0)
 
+  const ready = status?.status === 'READY'
   useEffect(() => {
-    let active = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-
-    async function poll() {
-      try {
-        const next = await getRecordingStatus(recordingId)
-        if (!active) return
-        setStatus(next)
-        setError('')
-        if (!stopsPolling(next.status)) timer = setTimeout(poll, intervalMs)
-      } catch (err) {
-        if (!active) return
-        if (err instanceof ApiRequestError && err.status < 500) {
-          // Not found or not allowed: asking again will not help.
-          setError(err.message)
-        } else {
-          setError('Could not refresh the status. Trying again…')
-          timer = setTimeout(poll, intervalMs)
-        }
-      }
-    }
-
-    void poll()
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [recordingId, intervalMs, round])
+    if (ready) onReady?.()
+  }, [ready, onReady])
 
   async function retry() {
     setRetrying(true)
     try {
       setStatus(await retryRecording(recordingId))
       setError('')
-      setRound((r) => r + 1)
+      restart()
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : 'Could not retry. Try again.')
+      setError(userMessage(err, 'Could not retry. Try again.'))
     } finally {
       setRetrying(false)
     }

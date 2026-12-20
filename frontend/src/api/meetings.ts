@@ -88,6 +88,11 @@ export function getAnalysis(id: string) {
   return callEndpoint(ENDPOINTS.getAnalysis, { params: { id } })
 }
 
+/** EP-26: the organizer runs the analysis of a Ready meeting again (FR-MA-09). */
+export function rerunAnalysis(id: string) {
+  return callEndpoint(ENDPOINTS.rerunAnalysis, { params: { id } })
+}
+
 /** EP-20: where the recording is in processing. Polled while a status view is open. */
 export function getRecordingStatus(recordingId: string) {
   return callEndpoint(ENDPOINTS.getRecordingStatus, { params: { id: recordingId } })
