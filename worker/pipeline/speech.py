@@ -2,8 +2,8 @@
 
 Convert -> transcribe -> diarize -> label each segment -> save. The recording
 status follows SRS Figure 3: Transcribing (set by start_job), Diarizing, then
-Awaiting Speaker Mapping. Live meetings (one track per person, no diarization) use
-the same transcriber in Step 6.
+Awaiting Speaker Mapping. Live meetings (one track per person, no diarization) have
+their own stage, pipeline/live.py, with the same transcriber.
 
 Everything is written in one transaction at the end, so a failure never leaves half
 a transcript. Transcripts are not edited after creation (BR-13): if a meeting
@@ -70,9 +70,8 @@ def run_speech_stage(
     with engine.begin() as conn:
         rec = _recording_of(conn, job_id)
     if rec.source != "UPLOAD":
-        raise StageError(
-            "Live-meeting tracks are processed from Step 6 (B-03)",
-            "Processing of live meetings is not available yet.",
+        raise StageError(  # pipeline/tasks.py sends live meetings to pipeline/live.py
+            "Not an uploaded recording", "This recording cannot be processed here."
         )
     if not rec.file_path:
         raise StageError(
