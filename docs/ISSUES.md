@@ -140,12 +140,13 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
   - `ProfileResponse.organizationName` is nullable in the contract, null for the Super Admin, as the frontend mock already returns.
   - EP-35 (dashboard) is not built yet; it will refuse the Super Admin when it is (plan Step 5).
 
-## 24. Rate limiter trusts the `X-Forwarded-For` header — Open (plan Step 9)
+## 24. Rate limiter trusts the `X-Forwarded-For` header — Resolved
 
 - **Found by**: Member A, review of PR #29 (3 December 2026).
 - **Problem**: `client_ip()` in `backend/app/core/rate_limit.py` takes the first address of `X-Forwarded-For` when the header is present. A client can send any value there, so it can get around the login and EP-01 limits by changing it on every request.
 - **Fix (with the deployment, Step 9)**: trust `X-Forwarded-For` only when the request comes from our own reverse proxy (a configured list of proxy addresses), and otherwise use the socket address. Add a test that a forged header from an untrusted address does not change the key.
 - Not blocking: the limiter is still in-memory and single-process until the Redis limiter of Step 9.
+- **Resolution (Step 9)**: `extract_client_ip()` reads only the address of the connection. uvicorn replaces it with the forwarded address only for requests from a proxy listed in `FORWARDED_ALLOW_IPS` (`.env.example`; by default nothing outside the container). Test: `test_rate_limit_login_ignores_a_forwarded_address_sent_by_the_client`.
 
 ## 25. Recording notice text for every participant (BR-05) — Resolved
 
@@ -209,10 +210,10 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 
 ## 32. Recording files are shared by three containers — Explained
 
-- **What happens**: the API (root) saves uploads, the LiveKit recorder (Egress, user 1001) writes the live tracks, and the worker (user 1000) reads them and deletes them when the retention period ends (BR-16). Without a shared owner, Egress could not write its tracks and the worker could not delete any file.
-- **Resolution**: the recording files belong to group 1000. `storage-init` in `docker-compose.yml` sets this on every start, Egress joins the group (`group_add`), and the backend creates group-writable folders (`app/core/storage.py`).
+- **What happens**: the API (user 1000) saves uploads, the LiveKit recorder (Egress, user 1001) writes the live tracks, and the worker (user 1000) reads them and deletes them when the retention period ends (BR-16). Without a shared owner, Egress could not write its tracks and the worker could not delete any file.
+- **Resolution**: the recording files belong to user and group 1000. `storage-init` in `docker-compose.yml` sets this on every start (also for files saved when the API still ran as root), Egress joins the group (`group_add`), and the backend creates group-writable folders (`app/core/storage.py`).
 - **Trade-off**: Egress and the worker can write to and delete any recording, not only their own. That the original recordings are never changed (only deleted by the organizer or the retention rule) is enforced by our code, not by the operating system.
-- **Later (Step 9, security)**: run the API as a non-root user in the same group.
+- **Done (Step 9, security)**: the API runs as the non-root user 1000, the same user as the worker (`backend/Dockerfile`).
 
 ## 33. Live meetings (B-03): points to know — Explained
 
@@ -222,10 +223,17 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Known limitation**: processing starts when the meeting has ended and LiveKit has reported every track file as finished. If one of those reports never arrives (for example the API was down at that moment), the recording stays Recorded. Later: a periodic check that queues such recordings after a few minutes.
 - **Other networks**: the setup works on this PC and on the LAN. Other networks need a public server, a domain with HTTPS and TURN (to be decided).
 
+## 34. Known security advisories in the worker's speech packages (pip-audit) — Accepted for now
+
+- **Check (Step 9, 20 December 2026)**: `pip-audit` on the packages installed in the API and worker images. API: no known advisories. Worker: `filelock` 4.2.4, `setuptools` 78.1.0 and `torch` 2.5.1.
+- **Fixed**: `filelock` 4.3.0 and `setuptools` 84.1.0 are now the minimum versions in the `speech` extras (`worker/pyproject.toml`).
+- **Accepted**: `torch` stays at 2.5.1, because the pyannote 3.x model files do not load with torch 2.6 or later. Its advisories need a crafted model file (or a crafted model run through the compiler); the worker loads only the fixed Whisper and pyannote models from Hugging Face, never a file from a user (uploads are audio, converted by FFmpeg).
+- **Also accepted**: `pytest` 8.4.2 in the development tools (shared `/tmp` folder on a multi-user Unix machine; fixed in pytest 9, a major version). It is used only for the tests and is not in the images.
+- **Later**: update torch when the worker moves to pyannote 4. Run `pip-audit` again before the final release.
+
 ## 35. HR participation and very small departments (BR-08) — Decided
 
 - **Found by**: Member A, remaining-work review (20 December 2026).
 - **Problem**: BR-08 says participation shown to the HR Manager never identifies an individual. The figures of a department with one or two members point to those people.
 - **Decision (Member B, 20 December 2026)**: departments with fewer than 3 members (`MIN_DEPARTMENT_SIZE` in `backend/app/services/dashboard_service.py`) are shown together as one row, "Other departments". If those departments have fewer than 3 members in all, that row is left out too. "No department" follows the same rule.
 - **Frontend**: the row is an ordinary `DepartmentParticipation` entry whose `department` is "Other departments"; no change to the API shape.
-

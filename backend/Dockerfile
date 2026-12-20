@@ -18,6 +18,11 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 COPY . .
 
+# Run as a non-root user (NFR-SEC, docs/ISSUES.md #32). User 1000 is the same as the
+# worker's, and storage-init gives the recordings to it.
+RUN useradd --uid 1000 --create-home omis
+USER omis
+
 EXPOSE 8000
 
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]

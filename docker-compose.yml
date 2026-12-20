@@ -29,7 +29,7 @@ services:
       - sh
       - -c
       - >-
-        chgrp -R 1000 /data/recordings &&
+        chown -R 1000:1000 /data/recordings &&
         chmod -R g+w /data/recordings &&
         find /data/recordings -type d -exec chmod g+s {} +
 
@@ -183,6 +183,8 @@ services:
       FRONTEND_APP_URL: ${FRONTEND_APP_URL:-http://localhost:5173}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # uvicorn trusts X-Forwarded-For only from these proxies (docs/ISSUES.md #24).
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
