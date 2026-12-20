@@ -351,6 +351,20 @@ def test_no_review_notification_without_suggested_tasks(conn):
     assert [n.type for n in _notifications(conn)] == ["PROCESSING_FINISHED"]
 
 
+def test_the_first_success_starts_the_retention_period(conn):
+    """BR-16: processed_at is set once; a re-run does not restart the period."""
+    _meeting_id, recording, job = _meeting(conn)
+    _run(conn, job, FakeModel([_answer()]))
+    sql = "SELECT processed_at FROM recordings WHERE id = :r"
+    first = _one(conn, sql, r=recording).processed_at
+    assert first is not None
+    conn.execute(text("UPDATE recordings SET processed_at = processed_at - interval '1 day'"))
+
+    _run(conn, _rerun_job(conn, job), FakeModel([_answer()]))
+
+    assert _one(conn, sql, r=recording).processed_at < first
+
+
 def test_a_failed_rerun_tells_the_organizer(conn):
     _meeting_id, _rec, job = _meeting(conn)
     _run(conn, job, FakeModel([_answer()]))

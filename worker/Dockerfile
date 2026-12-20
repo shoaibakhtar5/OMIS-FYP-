@@ -24,4 +24,4 @@ USER omis
 
 # The code is the package "worker", so Celery starts from its parent folder.
 WORKDIR /app
-CMD ["celery", "-A", "worker.celery_app", "worker", "--queues=processing", "--concurrency=1", "--loglevel=INFO"]
+CMD ["celery", "-A", "worker.celery_app", "worker", "--queues=processing", "--concurrency=1", "-B", "--schedule=/tmp/celerybeat-schedule", "--loglevel=INFO"]
