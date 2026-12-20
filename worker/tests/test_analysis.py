@@ -381,6 +381,32 @@ def test_a_long_transcript_is_analysed_in_parts_and_combined(conn, monkeypatch):
     assert _one(conn, "SELECT summary FROM analysis_results").summary == "One combined summary."
 
 
+def test_a_live_meeting_risk_links_the_track_owner_segment(conn):
+    """Live segments have the track owner's user and no speaker label. The risk then
+    stores no label; the endpoint (EP-26) names the user of its first cited segment."""
+    _meeting_id, _rec, job = _meeting(conn)
+    conn.execute(
+        text(
+            "UPDATE transcript_segments SET speaker_user_id = CASE speaker_label "
+            "WHEN 'SPEAKER_00' THEN CAST(:ali AS uuid) ELSE CAST(:sara AS uuid) END, "
+            "speaker_label = NULL"
+        ),
+        {"ali": ALI, "sara": SARA},
+    )
+    conn.execute(text("DELETE FROM speaker_mappings"))
+
+    assert _run(conn, job, FakeModel([_answer()])) == "succeeded"
+
+    assert _one(conn, "SELECT raised_by_label FROM risks").raised_by_label is None
+    first_cited = _one(
+        conn,
+        "SELECT ts.speaker_user_id FROM risks r "
+        "JOIN source_refs s ON s.item_type = 'RISK' AND s.item_id = r.id "
+        "JOIN transcript_segments ts ON ts.id = s.segment_id ORDER BY ts.seq LIMIT 1",
+    )
+    assert first_cited.speaker_user_id == SARA
+
+
 def test_a_meeting_without_transcript_fails_clearly(conn):
     _meeting_id, _rec, job = _meeting(conn, lines=[])
     assert _run(conn, job, FakeModel([])) == "failed"
@@ -405,6 +431,14 @@ PARTICIPANTS = [Participant(uid, name, role) for uid, name, role in PEOPLE]
         ("Ali Ahmed", []),  # every word must be in one participant's name
         ("Bilal", []),
         ("", []),
+        # The way names are shown to the model, and titles said with a name.
+        ("Ali Khan (Project Manager)", [ALI]),
+        ("Mr. Ali", [ALI, ALI_RAZA]),
+        ("Mr Khan", [ALI]),
+        ("Ali bhai", [ALI, ALI_RAZA]),
+        ("Ali Khan sahib", [ALI]),
+        ("Sara, ", [SARA]),
+        ("Sir", []),  # only a title names nobody in particular
     ],
 )
 def test_match_name(spoken, expected):
@@ -470,7 +504,7 @@ def test_a_partial_name_does_not_pick_someone_else():
     assert found.owner_needed and found.owner_id is None
 
 
-@pytest.mark.parametrize("pronoun", ["I", "me", "We"])
+@pytest.mark.parametrize("pronoun", ["I", "me", "We", "null", "None", "unknown", "N/A"])
 def test_a_pronoun_is_not_a_name_so_the_speaker_owns_it(pronoun):
     found = suggest_owner(
         named_person=pronoun,

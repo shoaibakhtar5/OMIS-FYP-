@@ -32,8 +32,8 @@ from worker.adapters.llm import LanguageModel, LanguageModelError
 from worker.pipeline.owners import Participant, suggest_owner
 from worker.pipeline.speech import StageError
 
-PROMPT_VERSION = "analysis-v1"
-PROMPT_FILE = Path(__file__).resolve().parents[1] / "prompts" / "analysis_v1.md"
+PROMPT_VERSION = "analysis-v2"
+PROMPT_FILE = Path(__file__).resolve().parents[1] / "prompts" / "analysis_v2.md"
 COMBINE_INSTRUCTIONS = (
     "You receive the summaries of consecutive parts of one meeting. Write one summary "
     "in English, at most 300 words: the purpose of the meeting, the main topics and the "
