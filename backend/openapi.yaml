@@ -1857,8 +1857,14 @@ paths:
       - EP-42
       operationId: rtcEvents
       summary: 'Callback from the RTC server: participant joined or left, track recorded'
-      description: Called by the RTC server only, never by the browser (CI-12). Authenticated by a signature
-        header.
+      description: >-
+        Called by the RTC server only, never by the browser (CI-12). The RTC server is
+        LiveKit (self-hosted): the request is LiveKit's own webhook, signed with a JWT
+        in the Authorization header that carries the SHA-256 of the body (401
+        INVALID_SIGNATURE otherwise). The API maps its events to the RtcEvent kinds:
+        participant_joined and participant_left (join and leave times), track_published
+        (starts recording that microphone track) and egress_ended (track_recorded).
+        room_finished, after the room has been empty for 5 minutes, ends the meeting.
       security:
       - rtcSignature: []
       requestBody:

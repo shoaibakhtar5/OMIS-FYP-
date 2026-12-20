@@ -291,6 +291,18 @@ class RecordingService:
         self._send(rec, job)
         return self._status(rec)
 
+    def start_processing(self, rec: Recording) -> None:
+        """A live meeting's tracks are complete (FR-MM-09): Recorded -> Queued, and the
+        transcription job is queued as for an upload."""
+        rec.status = ProcessingStatus.QUEUED
+        job = self._new_job(rec, JobStage.TRANSCRIBE_DIARIZE)
+        self._db.commit()
+        self._send(rec, job)
+
+    def status_of(self, rec: Recording) -> RecordingStatusResponse:
+        """EP-20's answer for a recording the caller has already been checked for."""
+        return self._status(rec)
+
     def _new_job(self, rec: Recording, stage: JobStage) -> ProcessingJob:
         """One processing_jobs row per stage and attempt (SDS Table 47)."""
         job = ProcessingJob(

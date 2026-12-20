@@ -214,6 +214,14 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Trade-off**: Egress and the worker can write to and delete any recording, not only their own. That the original recordings are never changed (only deleted by the organizer or the retention rule) is enforced by our code, not by the operating system.
 - **Later (Step 9, security)**: run the API as a non-root user in the same group.
 
+## 33. Live meetings (B-03): points to know — Explained
+
+- **EP-42 receives LiveKit's own webhook**: the RTC server decides the format and the signature, so the API reads LiveKit's events and maps them to the `RtcEvent` kinds of the contract (participant joined or left, track recorded). Only the server calls this endpoint; the browser never does, so the frontend is not affected.
+- **Start time**: the API lets the organizer start at or after the scheduled time (FR-MM-16). The frontend mock allows 10 minutes early; the frontend should follow the API (TOO_EARLY) or the SRS should be changed.
+- **Speaking**: `RoomParticipant.speaking` is always false from the API. The active speaker changes many times a second; the browser gets it from LiveKit directly (FR-MM-19).
+- **Known limitation**: processing starts when the meeting has ended and LiveKit has reported every track file as finished. If one of those reports never arrives (for example the API was down at that moment), the recording stays Recorded. Later: a periodic check that queues such recordings after a few minutes.
+- **Other networks**: the setup works on this PC and on the LAN. Other networks need a public server, a domain with HTTPS and TURN (to be decided).
+
 ## 35. HR participation and very small departments (BR-08) — Decided
 
 - **Found by**: Member A, remaining-work review (20 December 2026).
