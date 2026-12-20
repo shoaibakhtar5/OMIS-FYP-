@@ -172,6 +172,31 @@ def test_ceo_decisions_follow_the_period_and_the_date_filter(client, db, org):
     assert statements(**{"from": since, "to": until}) == ["Old decision"]
 
 
+def test_a_date_without_a_time_zone_is_read_in_the_organizations_time_zone(client, db, org):
+    """A plain date or time used to crash (500). It is now read as Asia/Karachi time,
+    the organization's default time zone."""
+    organization, people = org
+    pm = people["PROJECT_MANAGER"][0]
+    day = (NOW - timedelta(days=10)).date()
+    late = datetime(day.year, day.month, day.day, 20, 0, tzinfo=UTC)  # 01:00 next day in PKT
+    meeting = meetings._add_meeting(
+        db, organization.id, pm.id, [], status=MeetingStatus.ENDED, start=late
+    )
+    analysis = _analysis(db, meeting)
+    db.add(Decision(organization_id=organization.id, analysis_id=analysis.id, statement="Late"))
+    db.flush()
+    token = people["CEO"][1]
+    next_day = (day + timedelta(days=1)).isoformat()
+
+    def statements(**params):
+        return [d["statement"] for d in _get(client, token, **params)["decisions"]]
+
+    assert statements(**{"from": next_day}) == ["Late"]  # midnight in Karachi
+    assert statements(**{"from": f"{next_day}T00:00:00"}) == ["Late"]
+    assert statements(**{"from": day.isoformat(), "to": f"{next_day}T00:30:00"}) == []
+    assert statements(**{"from": f"{next_day}T00:00:00Z"}) == []  # with a zone: as given
+
+
 def test_pm_sees_tasks_of_own_meetings_and_reviews_only_meetings_they_organize(client, db, org):
     organization, people = org
     pm, ceo = people["PROJECT_MANAGER"][0], people["CEO"][0]

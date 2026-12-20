@@ -9,11 +9,16 @@ no dashboard; the router refuses the role (BR-07).
 `days` (7, 30 or 90) limits the time-based widgets: meeting lists, decisions and
 participation (FR-DB-11). Open tasks and open risks are not limited: they stay open
 until someone handles them.
+
+The CEO's decision filter (`from`, `to`) accepts a date or time with or without a
+time zone. One without a zone is read in the organization's time zone (Asia/Karachi
+by default), like the dates people see on screen.
 """
 
 import uuid
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
@@ -23,7 +28,7 @@ from app.core.enums import MeetingStatus, RecordingSource, TaskStatus, UserRole
 from app.core.exceptions import BadRequestError
 from app.models.content import AnalysisResult, Decision, Risk, TranscriptSegment
 from app.models.meeting import Meeting, MeetingParticipant, Recording
-from app.models.tenant import User
+from app.models.tenant import Organization, User
 from app.models.workflow import Task
 from app.schemas.dashboard import (
     AssigneeCount,
@@ -72,6 +77,7 @@ class DashboardService:
         so each widget can load and fail on its own (FR-DB-07)."""
         self._today = self._now()
         self._since = self._today - timedelta(days=days)
+        start_from, start_to = self._with_zone(user, start_from, start_to)
         builders = {
             UserRole.CEO: lambda: self._ceo(user, start_from, start_to),
             UserRole.PROJECT_MANAGER: lambda: self._project_manager(user),
@@ -86,6 +92,15 @@ class DashboardService:
         if widget == "kind" or widget not in data:
             raise BadRequestError("This widget is not on your dashboard.", code="UNKNOWN_WIDGET")
         return {"kind": data["kind"], widget: data[widget]}
+
+    def _with_zone(self, user: User, *values: datetime | None) -> list[datetime | None]:
+        """Give a date or time without a zone the organization's time zone, so it can be
+        compared with the stored times (which all have one)."""
+        if all(v is None or v.tzinfo is not None for v in values):
+            return list(values)
+        org = self._db.get(Organization, user.organization_id)
+        zone = ZoneInfo(org.time_zone)
+        return [v.replace(tzinfo=zone) if v and v.tzinfo is None else v for v in values]
 
     # ---- one builder per role (Table 17) ----------------------------------------------
 
