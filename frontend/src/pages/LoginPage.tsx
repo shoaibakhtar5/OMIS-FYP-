@@ -80,6 +80,12 @@ export default function LoginPage() {
     if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }))
   }
 
+  function closeForgot() {
+    setForgotOpen(false)
+    // Forget the "open the popup" note, so a reload of the page does not open it again.
+    if (state?.forgotPassword) navigate('/login', { replace: true, state: from ? { from } : null })
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSubmitError('')
@@ -112,8 +118,8 @@ export default function LoginPage() {
         <div className={styles.sceneBody}>
           <section className={styles.sceneIntro}>
             <h2>
-              Welcome
-              <br />
+              {/* The space keeps "Welcome back" two words for screen readers. */}
+              Welcome <br />
               back
             </h2>
             <p>
@@ -203,11 +209,7 @@ export default function LoginPage() {
           </main>
         </div>
       </div>
-      <ForgotPasswordDialog
-        open={forgotOpen}
-        initialEmail={form.email}
-        onClose={() => setForgotOpen(false)}
-      />
+      <ForgotPasswordDialog open={forgotOpen} initialEmail={form.email} onClose={closeForgot} />
     </div>
   )
 }

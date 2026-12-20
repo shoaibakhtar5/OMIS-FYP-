@@ -61,7 +61,11 @@ describe('password reset (UC-03)', () => {
   it('sends the old /forgot-password address to the popup on the login page', () => {
     renderApp('/forgot-password')
     expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Reset your password' })).toBeInTheDocument()
+    const dialog = screen.getByRole('dialog', { name: 'Reset your password' })
+    // Closing it forgets the note, so it stays closed afterwards.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 
   it('sets a password from an invitation link, then the user can log in', async () => {
