@@ -1,9 +1,11 @@
 """The transcription stage for a live meeting (FR-SP-16, FR-SP-14, FR-MM-10).
 
 No audio, FFmpeg or model: the converter writes the track's file name into the
-"wav", and the fake transcriber answers the segments scripted for that file.
+"wav", the fake transcriber answers the segments scripted for that file, and the
+fake mixer only records what it was asked to mix.
 """
 
+import subprocess
 import uuid
 from pathlib import Path
 
@@ -11,6 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from worker.adapters.speech import TextSegment, Transcriber, Transcript
+from worker.pipeline.audio import mix_command
 from worker.pipeline.live import LiveSegment, Track, merge, place
 from worker.pipeline.tasks import run_processing_job
 from worker.tests.test_jobs import _SavepointEngine
@@ -39,8 +42,14 @@ def _convert(src: Path, dst: Path) -> None:
 
 
 @pytest.fixture(autouse=True)
-def no_ffmpeg(monkeypatch):
+def mixed(monkeypatch):
+    """No FFmpeg: returns the list of (sources, target) the stage asked to mix."""
+    calls = []
     monkeypatch.setattr("worker.pipeline.live.to_wav", _convert)
+    monkeypatch.setattr(
+        "worker.pipeline.live.ffmpeg_mix", lambda sources, target: calls.append((sources, target))
+    )
+    return calls
 
 
 def _live_job(conn, tracks):
@@ -129,10 +138,21 @@ def test_tracks_are_merged_in_time_order_and_overlaps_are_marked():
     ]
 
 
+def test_the_mix_delays_each_track_by_its_offset():
+    command = mix_command([(Path("a.ogg"), 0), (Path("b.ogg"), 2_500)], Path("meeting.ogg"))
+
+    assert command[command.index("-filter_complex") + 1] == (
+        "[0:a]adelay=0:all=1[a0];[1:a]adelay=2500:all=1[a1];"
+        "[a0][a1]amix=inputs=2:duration=longest:normalize=0[out]"
+    )
+    assert [command[i + 1] for i, arg in enumerate(command) if arg == "-i"] == ["a.ogg", "b.ogg"]
+    assert command[-1] == "meeting.ogg"
+
+
 # ---- the stage -----------------------------------------------------------------------
 
 
-def test_each_track_is_transcribed_and_merged_then_the_analysis_is_queued(conn):
+def test_each_track_is_transcribed_and_merged_then_the_analysis_is_queued(conn, mixed):
     meeting, recording, job = _live_job(
         conn,
         [
@@ -175,8 +195,39 @@ def test_each_track_is_transcribed_and_merged_then_the_analysis_is_queued(conn):
     )
     assert [(a.organization_id, a.stage, a.state) for a in analysis] == [(ORG, "ANALYZE", "QUEUED")]
     assert sent == [analysis[0].id]
-    status = _rows(conn, "SELECT status FROM recordings WHERE id = :r", r=recording)
-    assert status[0].status == "ANALYZING"  # no Diarizing, no speaker mapping
+    rec = _rows(conn, "SELECT status, file_path, format FROM recordings WHERE id = :r", r=recording)
+    assert rec[0].status == "ANALYZING"  # no Diarizing, no speaker mapping
+
+    # The finished tracks are mixed at their offsets into one file for playback (EP-23).
+    folder = Path("/rec") / recording.hex
+    assert mixed == [
+        (
+            [
+                (folder / "sara-1.ogg", 0),
+                (folder / "ali.ogg", 2_000),
+                (folder / "sara-2.ogg", 60_000),
+            ],
+            folder / "meeting.ogg",
+        )
+    ]
+    assert (rec[0].file_path, rec[0].format) == (f"{recording.hex}/meeting.ogg", "ogg")
+
+
+def test_when_mixing_fails_the_transcript_is_still_saved(conn, monkeypatch):
+    def broken(_sources, _target):
+        raise subprocess.CalledProcessError(1, "ffmpeg")
+
+    monkeypatch.setattr("worker.pipeline.live.ffmpeg_mix", broken)
+    meeting, recording, job = _live_job(conn, [(SARA, "sara.ogg", 0, True)])
+    transcriber = TrackTranscriber({"sara.ogg": [TextSegment(0, 1, "Hello.", 0.9)]})
+
+    assert _run(conn, job, transcriber, []) == "succeeded"
+
+    assert (
+        len(_rows(conn, "SELECT 1 FROM transcript_segments WHERE meeting_id = :m", m=meeting)) == 1
+    )
+    rec = _rows(conn, "SELECT status, file_path FROM recordings WHERE id = :r", r=recording)
+    assert tuple(rec[0]) == ("ANALYZING", None)  # only playback is not available
 
 
 def test_a_meeting_without_finished_tracks_fails_clearly(conn):

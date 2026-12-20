@@ -10,7 +10,10 @@ start of the meeting (a rejoin gives the same person another track). So:
 3. the segments of all tracks are merged into one transcript in time order; a
    segment is marked as overlapping speech when someone else talks at the same time
    for at least MIN_OVERLAP_SECONDS (FR-SP-14);
-4. the analysis job is queued: status Transcribing -> Analyzing (SRS Figure 3 for
+4. the tracks are mixed into one file, each at its offset, so the meeting can be
+   played back like an upload (EP-23). If mixing fails, the transcript is still
+   saved; only playback is not available;
+5. the analysis job is queued: status Transcribing -> Analyzing (SRS Figure 3 for
    live meetings: no Diarizing and no Awaiting Speaker Mapping).
 
 As for uploads, everything is saved in one transaction, and an existing transcript
@@ -19,6 +22,8 @@ left out; the others are processed (UC-24 4.a).
 """
 
 import json
+import logging
+import subprocess
 import tempfile
 import time
 import uuid
@@ -31,12 +36,16 @@ from sqlalchemy import Connection, Engine, text
 from worker.adapters.remote import RemoteServiceError
 from worker.adapters.speech import TextSegment, Transcriber
 from worker.jobs import fail_job
+from worker.pipeline.audio import mix as ffmpeg_mix
 from worker.pipeline.audio import to_wav
 from worker.pipeline.merge import MIN_OVERLAP_SECONDS
 from worker.pipeline.speech import StageError
 
 SPEECH_SERVICE_DOWN = "The speech service is not available right now. Try again later."
 QUEUE_DOWN = "Processing could not be started. Try again in a few minutes."
+PLAYBACK_FILE = "meeting.ogg"  # next to the tracks, so deleting the folder removes it
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -125,9 +134,11 @@ def run_live_stage(
     recordings_dir: str,
     send_job: Callable[[uuid.UUID], None],
     convert: Callable[[Path, Path], None] | None = None,
+    mix: Callable[[list[tuple[Path, int]], Path], None] | None = None,
 ) -> None:
     """Run the stage for a job that start_job has just set RUNNING."""
     convert = convert or to_wav
+    mix = mix or ffmpeg_mix
     with engine.begin() as conn:
         rec, tracks = _load(conn, job_id)
     if not tracks:
@@ -152,6 +163,7 @@ def run_live_stage(
         raise StageError("No speech found", "No speech was found in this meeting.")
     segments = merge(placed)
     seconds = round(time.monotonic() - clock, 1)
+    playback = _mix_for_playback(rec.id, tracks, recordings_dir, mix)
 
     analysis_job = uuid.uuid4()
     with engine.begin() as conn:
@@ -185,7 +197,32 @@ def run_live_stage(
         conn.execute(
             text("UPDATE recordings SET status = 'ANALYZING' WHERE id = :id"), {"id": rec.id}
         )
+        if playback:
+            conn.execute(
+                text("UPDATE recordings SET file_path = :path, format = 'ogg' WHERE id = :id"),
+                {"path": playback, "id": rec.id},
+            )
     _send(engine, send_job, analysis_job)
+
+
+def _mix_for_playback(
+    recording_id: uuid.UUID,
+    tracks: list[Track],
+    recordings_dir: str,
+    mix: Callable[[list[tuple[Path, int]], Path], None],
+) -> str | None:
+    """Mix the tracks into PLAYBACK_FILE; return its path under recordings_dir, or
+    None when FFmpeg could not make it (playback then stays unavailable)."""
+    path = (Path(tracks[0].file_path).parent / PLAYBACK_FILE).as_posix()
+    root = Path(recordings_dir)
+    try:
+        mix([(root / t.file_path, t.offset_ms) for t in tracks], root / path)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        logger.warning(
+            "Could not mix the tracks of recording %s for playback: %r", recording_id, exc
+        )
+        return None
+    return path
 
 
 def _send(engine: Engine, send_job: Callable[[uuid.UUID], None], job_id: uuid.UUID) -> None:

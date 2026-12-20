@@ -54,6 +54,7 @@ def conn(engine):
             " meeting_id uuid,"
             " source text,"
             " file_path text,"
+            " format text,"
             " status text NOT NULL,"
             " failed_stage text,"
             " error_message text,"
