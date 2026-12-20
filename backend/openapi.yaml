@@ -911,6 +911,10 @@ paths:
       - EP-23
       operationId: getPlaybackUrl
       summary: Time-limited playback link
+      description: |-
+        Uploads: once the upload is complete. Live meetings: once processing has mixed the
+        participants' tracks into one file (a lost track is left out); until then 400
+        INVALID_STATE.
       x-roles:
       - CEO
       - PROJECT_MANAGER
@@ -926,6 +930,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlaybackUrl'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1131,6 +1137,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecordingStatusResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1855,8 +1863,14 @@ paths:
       - EP-42
       operationId: rtcEvents
       summary: 'Callback from the RTC server: participant joined or left, track recorded'
-      description: Called by the RTC server only, never by the browser (CI-12). Authenticated by a signature
-        header.
+      description: >-
+        Called by the RTC server only, never by the browser (CI-12). The RTC server is
+        LiveKit (self-hosted): the request is LiveKit's own webhook, signed with a JWT
+        in the Authorization header that carries the SHA-256 of the body (401
+        INVALID_SIGNATURE otherwise). The API maps its events to the RtcEvent kinds:
+        participant_joined and participant_left (join and leave times), track_published
+        (starts recording that microphone track) and egress_ended (track_recorded).
+        room_finished, after the room has been empty for 5 minutes, ends the meeting.
       security:
       - rtcSignature: []
       requestBody:

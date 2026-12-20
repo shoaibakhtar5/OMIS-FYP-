@@ -9,7 +9,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
-from app.core.enums import AuditAction, MeetingStatus, RecordingSource, UserRole, UserStatus
+from app.core.enums import (
+    AuditAction,
+    MeetingStatus,
+    NotificationType,
+    RecordingSource,
+    UserRole,
+    UserStatus,
+)
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.models.meeting import Meeting
 from app.models.tenant import User
@@ -22,6 +29,7 @@ from app.schemas.meeting import (
     UpdateMeetingRequest,
     UserRef,
 )
+from app.services.notification_service import NotificationService
 
 # Fields that may still change once a meeting has started or has a recording (FR-MM-02).
 _FIELDS_AFTER_START = {"title", "agenda"}
@@ -71,6 +79,12 @@ class MeetingService:
             )
         return meeting
 
+    def _notify(self, meeting: Meeting, user_ids: set[uuid.UUID], kind) -> None:
+        """FR-NT-01: participants hear about a meeting change; the organizer made it."""
+        NotificationService(self._db).notify(
+            meeting.organization_id, user_ids - {meeting.organizer_id}, kind, meeting.id
+        )
+
     # ---- participants (FR-MM-01, BR-14) ----------------------------------------
 
     def checked_participants(
@@ -118,6 +132,7 @@ class MeetingService:
             )
         )
         self._meetings.set_participants(meeting.id, user.organization_id, participant_ids)
+        self._notify(meeting, set(participant_ids), NotificationType.MEETING_SCHEDULED)
         self._db.commit()
         return self._views(user.organization_id, [meeting])[0]
 
@@ -174,8 +189,8 @@ class MeetingService:
             changes["scheduled_start"] = _utc(changes["scheduled_start"])
 
         history: dict[str, dict] = {}
+        before = self._meetings.participant_ids(meeting.id, org_id)
         if "participant_ids" in changes:
-            before = self._meetings.participant_ids(meeting.id, org_id)
             after = self.checked_participants(
                 user, meeting.organizer_id, changes.pop("participant_ids")
             )
@@ -195,6 +210,12 @@ class MeetingService:
             self._meetings.add_history(
                 meeting_id=meeting.id, org_id=org_id, changed_by=user.id, changes=history
             )
+            # FR-NT-01: people added are invited, those removed are told it is off for
+            # them, and those who stay are told it changed.
+            after = set(self._meetings.participant_ids(meeting.id, org_id))
+            self._notify(meeting, after - set(before), NotificationType.MEETING_SCHEDULED)
+            self._notify(meeting, set(before) - after, NotificationType.MEETING_CANCELLED)
+            self._notify(meeting, after & set(before), NotificationType.MEETING_CHANGED)
         self._db.commit()
         return self._views(org_id, [meeting])[0]
 
@@ -224,6 +245,8 @@ class MeetingService:
             changed_by=user.id,
             changes={"status": {"from": "SCHEDULED", "to": "CANCELLED"}},
         )
+        participants = set(self._meetings.participant_ids(meeting.id, org_id))
+        self._notify(meeting, participants, NotificationType.MEETING_CANCELLED)
         self._db.commit()
         return self._views(org_id, [meeting])[0]
 
@@ -268,6 +291,11 @@ class MeetingService:
                 p for p in people if p[0] != m.organizer_id
             ]
             rec = recordings.get(m.id)
+            if m.status == MeetingStatus.IN_PROGRESS:
+                # A live meeting's recording exists from the start (its tracks are
+                # written into it) but is shown once the meeting has ended: Recorded,
+                # then Queued (FR-MM-09); while held, the meeting is In Progress.
+                rec = None
             views.append(
                 MeetingResponse(
                     id=m.id,

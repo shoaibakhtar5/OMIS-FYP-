@@ -17,6 +17,7 @@ from worker.pipeline.tasks import UNEXPECTED_MESSAGE, run_processing_job
 from worker.tests.test_jobs import _SavepointEngine
 
 ORG = uuid.uuid4()
+ORGANIZER = uuid.uuid4()
 
 
 class FakeTranscriber(Transcriber):
@@ -71,8 +72,11 @@ TURNS = [
 def _upload_job(conn, *, source="UPLOAD", language="mixed", file_path="abc/audio.mp3"):
     meeting_id, recording_id, job_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     conn.execute(
-        text("INSERT INTO meetings (id, organization_id, language) VALUES (:id, :org, :lang)"),
-        {"id": meeting_id, "org": ORG, "lang": language},
+        text(
+            "INSERT INTO meetings (id, organization_id, organizer_id, language) "
+            "VALUES (:id, :org, :organizer, :lang)"
+        ),
+        {"id": meeting_id, "org": ORG, "organizer": ORGANIZER, "lang": language},
     )
     conn.execute(
         text(
@@ -161,6 +165,29 @@ def test_a_recording_without_speech_fails_with_a_clear_message(conn):
     assert conn.execute(text("SELECT count(*) FROM transcript_segments")).scalar() == 0
 
 
+def _notifications(conn):
+    rows = conn.execute(text("SELECT user_id, type, message, meeting_id FROM notifications"))
+    return [tuple(r) for r in rows]
+
+
+def test_the_organizer_is_told_when_a_step_or_the_processing_ends(conn, converted):
+    """FR-NT-01: processing ends for the organizer, with no meeting content (FR-NT-04)."""
+    meeting_id, job_id = _upload_job(conn)
+    _run(conn, job_id, SpeechModels(FakeTranscriber(SEGMENTS), FakeDiarizer(TURNS)))
+    step_finished = "A recording has finished a processing step."
+    assert _notifications(conn) == [(ORGANIZER, "PROCESSING_FINISHED", step_finished, meeting_id)]
+
+    conn.execute(text("DELETE FROM notifications"))
+    _, failing = _upload_job(conn)
+    _run(conn, failing, SpeechModels(FakeTranscriber([]), FakeDiarizer(TURNS)))
+    [(user, kind, message, _meeting)] = _notifications(conn)
+    assert (user, kind, message) == (
+        ORGANIZER,
+        "PROCESSING_FINISHED",
+        "A recording could not be processed.",
+    )
+
+
 def test_a_model_error_fails_the_stage_and_saves_nothing(conn):
     _, job_id = _upload_job(conn)
     result = _run(conn, job_id, SpeechModels(FakeTranscriber(SEGMENTS), BrokenDiarizer([])))
@@ -172,13 +199,6 @@ def test_a_model_error_fails_the_stage_and_saves_nothing(conn):
     )
     assert "out of memory" in conn.execute(text("SELECT error FROM processing_jobs")).scalar()
     assert conn.execute(text("SELECT count(*) FROM transcript_segments")).scalar() == 0  # BR-13
-
-
-def test_live_meetings_are_not_processed_here_yet(conn):
-    _, live_job = _upload_job(conn, source="LIVE")
-    models = SpeechModels(FakeTranscriber(SEGMENTS), FakeDiarizer(TURNS))
-    assert _run(conn, live_job, models) == "failed"
-    assert _recording(conn).error_message == "Processing of live meetings is not available yet."
 
 
 def test_an_existing_transcript_is_never_replaced(conn):

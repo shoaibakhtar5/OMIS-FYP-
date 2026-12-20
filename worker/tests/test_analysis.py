@@ -17,6 +17,7 @@ from worker.pipeline.tasks import run_processing_job
 from worker.tests.test_jobs import _SavepointEngine
 
 ORG = uuid.uuid4()
+ORGANIZER = uuid.uuid4()
 ALI, ALI_RAZA, SARA = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 PEOPLE = [
     (ALI, "Ali Khan", "PROJECT_MANAGER"),
@@ -82,8 +83,11 @@ def _answer(**overrides) -> dict:
 def _meeting(conn, *, lines=LINES):
     meeting, recording, job = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     conn.execute(
-        text("INSERT INTO meetings (id, organization_id, language) VALUES (:m, :org, 'en')"),
-        {"m": meeting, "org": ORG},
+        text(
+            "INSERT INTO meetings (id, organization_id, organizer_id, language) "
+            "VALUES (:m, :org, :organizer, 'en')"
+        ),
+        {"m": meeting, "org": ORG, "organizer": ORGANIZER},
     )
     conn.execute(
         text(
@@ -321,6 +325,57 @@ def test_a_failed_rerun_keeps_the_meeting_ready_with_its_analysis(conn):
     )
     current = _all(conn, "SELECT run_number FROM analysis_results WHERE is_current")
     assert current == [(1,)]
+
+
+def _notifications(conn):
+    return _all(conn, "SELECT user_id, type, message, meeting_id FROM notifications ORDER BY type")
+
+
+def test_the_organizer_is_told_the_meeting_is_ready_and_tasks_wait(conn):
+    """FR-NT-01 and UC-16 step 4; the messages carry no meeting content (FR-NT-04)."""
+    meeting_id, _rec, job = _meeting(conn)
+
+    assert _run(conn, job, FakeModel([_answer()])) == "succeeded"
+
+    assert _notifications(conn) == [
+        (ORGANIZER, "PROCESSING_FINISHED", "A recording has finished processing.", meeting_id),
+        (ORGANIZER, "REVIEW_WAITING", "Tasks are waiting for your review.", meeting_id),
+    ]
+
+
+def test_no_review_notification_without_suggested_tasks(conn):
+    _meeting_id, _rec, job = _meeting(conn)
+
+    assert _run(conn, job, FakeModel([_answer(action_items=[])])) == "succeeded"
+
+    assert [n.type for n in _notifications(conn)] == ["PROCESSING_FINISHED"]
+
+
+def test_the_first_success_starts_the_retention_period(conn):
+    """BR-16: processed_at is set once; a re-run does not restart the period."""
+    _meeting_id, recording, job = _meeting(conn)
+    _run(conn, job, FakeModel([_answer()]))
+    sql = "SELECT processed_at FROM recordings WHERE id = :r"
+    first = _one(conn, sql, r=recording).processed_at
+    assert first is not None
+    conn.execute(text("UPDATE recordings SET processed_at = processed_at - interval '1 day'"))
+
+    _run(conn, _rerun_job(conn, job), FakeModel([_answer()]))
+
+    assert _one(conn, sql, r=recording).processed_at < first
+
+
+def test_a_failed_rerun_tells_the_organizer(conn):
+    _meeting_id, _rec, job = _meeting(conn)
+    _run(conn, job, FakeModel([_answer()]))
+    conn.execute(text("DELETE FROM notifications"))
+    rerun = _rerun_job(conn, job)
+
+    _run(conn, rerun, FakeModel([LanguageModelError("connection refused")] * 4))
+
+    assert [(n.type, n.message) for n in _notifications(conn)] == [
+        ("PROCESSING_FINISHED", "A recording could not be processed.")
+    ]
 
 
 def test_a_long_transcript_is_analysed_in_parts_and_combined(conn, monkeypatch):

@@ -68,3 +68,9 @@ class EmailService:
             f"<p>This link expires in {self._settings.invitation_token_days} days.</p>"
         )
         self._send(to=to, subject=f"You're invited to {org_name} on OMIS", body=body)
+
+    def send_notification(self, *, to: str, message: str) -> None:
+        """FR-NT-03: a task assigned or a meeting invitation. Generic text only, never
+        meeting content (FR-NT-04); the user opens OMIS to see the details."""
+        body = f"<p>{message}</p><p>Sign in to OMIS to see it.</p>"
+        self._send(to=to, subject=f"OMIS – {message.rstrip('.')}", body=body)
