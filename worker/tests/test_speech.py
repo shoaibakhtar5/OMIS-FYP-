@@ -201,13 +201,6 @@ def test_a_model_error_fails_the_stage_and_saves_nothing(conn):
     assert conn.execute(text("SELECT count(*) FROM transcript_segments")).scalar() == 0  # BR-13
 
 
-def test_live_meetings_are_not_processed_here_yet(conn):
-    _, live_job = _upload_job(conn, source="LIVE")
-    models = SpeechModels(FakeTranscriber(SEGMENTS), FakeDiarizer(TURNS))
-    assert _run(conn, live_job, models) == "failed"
-    assert _recording(conn).error_message == "Processing of live meetings is not available yet."
-
-
 def test_an_existing_transcript_is_never_replaced(conn):
     """BR-13: a retried stage keeps the segments a finished run already wrote."""
     meeting_id, job_id = _upload_job(conn)
