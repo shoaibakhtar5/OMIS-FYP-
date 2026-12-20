@@ -1,51 +1,53 @@
-import { useCallback, type ReactNode } from 'react'
-import { getDashboardWidget } from '../../api/dashboard'
+import type { ReactNode } from 'react'
 import Button from '../../components/Button/Button'
-import { useAsync } from '../../hooks/useAsync'
 import type { DashboardQuery, DashboardWidgetName, DashboardWidgets } from '../../types'
 import styles from './dashboard.module.css'
+import { useWidget } from './useWidget'
 import { Panel } from './widgets'
 
-interface WidgetProps<K extends DashboardWidgetName> {
-  /** Which part of GET /dashboard this widget shows. */
-  name: K
+type Query = Omit<DashboardQuery, 'widget'>
+
+/** What a widget card needs from the loaded data. */
+export interface WidgetState<T> {
+  data: T | null
+  error: unknown
+  loading: boolean
+  reload: () => void
+}
+
+interface WidgetPanelProps<T> {
   title: string
-  query: Omit<DashboardQuery, 'widget'>
+  /** The loaded data, from useWidget. */
+  state: WidgetState<T>
   /** Shown when there is nothing to show (FR-DB-07). */
   empty: string
   /** When the data counts as "nothing". Default: an empty list. */
-  isEmpty?: (data: DashboardWidgets[K]) => boolean
+  isEmpty?: (data: T) => boolean
   /** A link in the widget's header, e.g. "View all". */
   action?: ReactNode
   /** Controls above the content, e.g. a date filter. */
   filters?: ReactNode
-  children: (data: DashboardWidgets[K]) => ReactNode
+  /** Extra class, e.g. the widget's place in the CEO grid. */
+  className?: string
+  children: (data: T) => ReactNode
 }
 
 const noItems = (data: unknown) => Array.isArray(data) && data.length === 0
 
 /**
- * One dashboard widget (SC-03). It loads its own data, so it shows its own
- * loading, empty and error states, and a failure here never stops the other
- * widgets (FR-DB-07).
+ * The card of one widget with its loading, empty and error states. A
+ * failure here never stops the other widgets (FR-DB-07).
  */
-export default function Widget<K extends DashboardWidgetName>({
-  name,
+export function WidgetPanel<T>({
   title,
-  query,
+  state,
   empty,
   isEmpty = noItems,
   action,
   filters,
+  className,
   children,
-}: WidgetProps<K>) {
-  const { days, from, to } = query
-  const load = useCallback(
-    () => getDashboardWidget(name, { days, from, to }),
-    [name, days, from, to],
-  )
-  const state = useAsync(load)
-
+}: WidgetPanelProps<T>) {
   let body: ReactNode
   if (state.loading) {
     body = (
@@ -69,9 +71,28 @@ export default function Widget<K extends DashboardWidgetName>({
   }
 
   return (
-    <Panel title={title} action={action}>
+    <Panel title={title} action={action} className={className}>
       {filters}
       {body}
     </Panel>
   )
+}
+
+interface WidgetProps<K extends DashboardWidgetName> extends Omit<
+  WidgetPanelProps<DashboardWidgets[K]>,
+  'state'
+> {
+  /** Which part of GET /dashboard this widget shows. */
+  name: K
+  query: Query
+}
+
+/** One dashboard widget (SC-03) that loads its own data. */
+export default function Widget<K extends DashboardWidgetName>({
+  name,
+  query,
+  ...panel
+}: WidgetProps<K>) {
+  const state = useWidget(name, query)
+  return <WidgetPanel {...panel} state={state} />
 }

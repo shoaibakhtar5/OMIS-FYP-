@@ -1,15 +1,22 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import Badge from '../../components/Badge/Badge'
 import { BarList, StackedBar } from '../../components/Charts/Charts'
 import Input from '../../components/Input/Input'
 import MachineTag from '../../components/MachineTag/MachineTag'
 import Notice from '../../components/Notice/Notice'
-import { countStatuses, decisionRange, taskStatusSegments } from '../../lib/dashboard'
+import {
+  countStatuses,
+  decisionRange,
+  meetingStatus,
+  taskStatusSegments,
+} from '../../lib/dashboard'
 import { formatMeetingDate } from '../../lib/meetings'
 import type { DashboardQuery, TaskStatus } from '../../types'
 import styles from './dashboard.module.css'
-import Widget from './Widget'
-import { Count, MeetingRows, TaskRows } from './widgets'
+import { useWidget } from './useWidget'
+import Widget, { WidgetPanel } from './Widget'
+import { Count, MeetingRows, Pipeline, Ring, TaskRows } from './widgets'
 
 /*
   The widgets of each role, exactly as in SRS Table 17. Every widget loads
@@ -25,7 +32,7 @@ const openSegments = (tasks: { status: TaskStatus }[]) =>
   taskStatusSegments(countStatuses(tasks)).slice(1, 3)
 
 /** CEO decisions, filtered by the date of their meeting. */
-function DecisionsWidget({ query }: ViewProps) {
+function DecisionsWidget({ query, className }: ViewProps & { className?: string }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const backwards = from !== '' && to !== '' && from > to
@@ -38,6 +45,7 @@ function DecisionsWidget({ query }: ViewProps) {
       query={{ ...query, ...range }}
       empty="No decisions in this period."
       action={<MachineTag />}
+      className={className}
       filters={
         <div className={styles.filters}>
           <Input label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -52,9 +60,12 @@ function DecisionsWidget({ query }: ViewProps) {
       }
     >
       {(decisions) => (
-        <ul className={styles.rows}>
-          {decisions.map((d) => (
-            <li key={d.id} className={styles.row}>
+        <ol className={styles.numbered}>
+          {decisions.map((d, i) => (
+            <li key={d.id} className={styles.numberedItem}>
+              <span className={styles.number} aria-hidden="true">
+                {i + 1}
+              </span>
               <span className={styles.rowMain}>
                 <Link className={styles.rowTitle} to={`/meetings/${d.meetingId}?tab=decisions`}>
                   {d.statement}
@@ -65,93 +76,131 @@ function DecisionsWidget({ query }: ViewProps) {
               </span>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
     </Widget>
   )
 }
 
-/** SC-03 CEO: the whole organization at a glance. */
+/**
+ * SC-03 CEO: the whole organization at a glance, as a grid of cards of
+ * different sizes. "Latest summary" and "Latest meetings" share one
+ * request for the latest meetings.
+ */
 export function CeoView({ query }: ViewProps) {
+  const latest = useWidget('latestMeetings', query)
   return (
-    <div className={styles.grid}>
-      <div className={styles.column}>
-        <Widget
-          name="latestMeetings"
-          title="Latest meetings"
-          query={query}
-          empty="No meetings were held in this period."
-          action={<Link to="/meetings">All meetings</Link>}
-        >
-          {(meetings) => (
-            <ul className={styles.rows}>
-              {meetings.map((m) => (
-                <li key={m.id} className={styles.meetingSummary}>
-                  <MeetingRows meetings={[m]} />
-                  {m.summary && (
-                    <p className={styles.summaryText}>
-                      {m.summary} <MachineTag />
-                    </p>
-                  )}
+    <div className={styles.bento}>
+      <WidgetPanel
+        title="Latest summary"
+        state={latest}
+        empty="No meeting summary is ready yet."
+        isEmpty={(meetings) => !meetings.some((m) => m.summary)}
+        action={<MachineTag />}
+        className={`${styles.span7} ${styles.feature}`}
+      >
+        {(meetings) => {
+          // The newest meeting that already has its summary.
+          const m = meetings.find((x) => x.summary) ?? meetings[0]
+          const status = meetingStatus(m)
+          return (
+            <div className={styles.featureBody}>
+              <div className={styles.featureHead}>
+                <h3 className={styles.featureTitle}>
+                  <Link to={`/meetings/${m.id}`}>
+                    <bdi>{m.title}</bdi>
+                  </Link>
+                </h3>
+                <Badge tone={status.tone}>{status.label}</Badge>
+              </div>
+              <span className={styles.muted}>{formatMeetingDate(m.scheduledStart)}</span>
+              <p className={styles.featureText}>{m.summary}</p>
+              <Link className={styles.featureLink} to={`/meetings/${m.id}`}>
+                Open the meeting →
+              </Link>
+            </div>
+          )
+        }}
+      </WidgetPanel>
+      <Widget
+        name="tasksByStatus"
+        title="Tasks by status"
+        query={query}
+        empty="No tasks yet."
+        isEmpty={(counts) => Object.values(counts).every((n) => n === 0)}
+        className={styles.span5}
+      >
+        {(counts) => <Pipeline label="Tasks by status" segments={taskStatusSegments(counts)} />}
+      </Widget>
+      <Widget
+        name="reviewOverdue"
+        title="Review overdue"
+        query={query}
+        empty=""
+        isEmpty={() => false}
+        action={<Link to="/tasks/review">Review queue</Link>}
+        className={styles.span5}
+      >
+        {(n) => (
+          <Ring
+            value={n}
+            note={
+              n === 0
+                ? 'No task has waited more than 7 days for review.'
+                : `${n} suggested ${n === 1 ? 'task has' : 'tasks have'} waited more than 7 days for review.`
+            }
+          />
+        )}
+      </Widget>
+      <DecisionsWidget query={query} className={styles.span7} />
+      <Widget
+        name="openRisks"
+        title="Open risks"
+        query={query}
+        empty="No open risks."
+        action={<MachineTag />}
+        className={styles.span5}
+      >
+        {(risks) => (
+          <ul className={styles.tiles}>
+            {risks.map((r) => (
+              <li key={r.id} className={styles.tile}>
+                <Link className={styles.rowTitle} to={`/meetings/${r.meetingId}?tab=risks`}>
+                  {r.description}
+                </Link>
+                <span className={styles.muted}>
+                  {r.raisedBy ? `Raised by ${r.raisedBy} · ` : ''}
+                  <bdi>{r.meetingTitle}</bdi>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Widget>
+      <WidgetPanel
+        title="Latest meetings"
+        state={latest}
+        empty="No meetings were held in this period."
+        action={<Link to="/meetings">All meetings</Link>}
+        className={styles.span12}
+      >
+        {(meetings) => (
+          <ul className={styles.cards}>
+            {meetings.map((m) => {
+              const status = meetingStatus(m)
+              return (
+                <li key={m.id} className={styles.card}>
+                  <Badge tone={status.tone}>{status.label}</Badge>
+                  <Link className={styles.rowTitle} to={`/meetings/${m.id}`}>
+                    <bdi>{m.title}</bdi>
+                  </Link>
+                  <span className={styles.muted}>{formatMeetingDate(m.scheduledStart)}</span>
                 </li>
-              ))}
-            </ul>
-          )}
-        </Widget>
-        <DecisionsWidget query={query} />
-      </div>
-      <div className={styles.column}>
-        <Widget
-          name="reviewOverdue"
-          title="Review overdue"
-          query={query}
-          empty="No task has waited more than 7 days for review."
-          isEmpty={(n) => n === 0}
-          action={<Link to="/tasks/review">Review queue</Link>}
-        >
-          {(n) => (
-            <Count
-              value={n}
-              note={`suggested ${n === 1 ? 'task' : 'tasks'} older than 7 days`}
-              alert
-            />
-          )}
-        </Widget>
-        <Widget
-          name="tasksByStatus"
-          title="Tasks by status"
-          query={query}
-          empty="No tasks yet."
-          isEmpty={(counts) => Object.values(counts).every((n) => n === 0)}
-        >
-          {(counts) => <StackedBar label="Tasks by status" segments={taskStatusSegments(counts)} />}
-        </Widget>
-        <Widget
-          name="openRisks"
-          title="Open risks"
-          query={query}
-          empty="No open risks."
-          action={<MachineTag />}
-        >
-          {(risks) => (
-            <ul className={styles.rows}>
-              {risks.map((r) => (
-                <li key={r.id} className={styles.row}>
-                  <span className={styles.rowMain}>
-                    <Link className={styles.rowTitle} to={`/meetings/${r.meetingId}?tab=risks`}>
-                      {r.description}
-                    </Link>
-                    <span className={styles.muted}>
-                      {r.raisedBy ? `Raised by ${r.raisedBy} · ` : ''}
-                      <bdi>{r.meetingTitle}</bdi>
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Widget>
-      </div>
+              )
+            })}
+          </ul>
+        )}
+      </WidgetPanel>
     </div>
   )
 }

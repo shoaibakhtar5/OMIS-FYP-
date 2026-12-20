@@ -1,6 +1,6 @@
 import type { Segment } from '../components/Charts/Charts'
-import type { TaskStatus } from '../types'
-import { karachiToIso } from './meetings'
+import type { MeetingSummary, TaskStatus } from '../types'
+import { karachiToIso, meetingBadge, processingLabel } from './meetings'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -44,4 +44,14 @@ export function greeting(now = new Date()): string {
     }).format(now),
   )
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+/** The badge of a meeting: its processing step once it has a recording. */
+export function meetingStatus(m: MeetingSummary) {
+  return m.processingStatus
+    ? processingLabel({
+        status: m.status,
+        recording: { id: '', source: 'LIVE', status: m.processingStatus, failedStage: null },
+      })
+    : meetingBadge(m.status)
 }
