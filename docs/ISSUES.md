@@ -188,7 +188,6 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Decision** (December 2026): the supervisor (Engr. Amir Sohail) agreed that meeting data may be processed on this host, and that the recording notice (BR-05) tells participants so (NFR-SEC-12). The notice is each organization's own text (`consentText`, item 25), so the organization's notice, and the frontend's standard sentence used when it is empty, must mention it.
 - **Still to decide**: the final host for deployment (Step 9).
 
-
 ## 29. A re-run deletes the history of the suggestions it replaces (DBR-07, FR-MA-09) — Explained
 
 - **Conflict**: `task_history` is append-only (DBR-07), but running the analysis again (FR-MA-09) deletes the suggested tasks nobody reviewed, and with them their history rows (only the "created" entry), because the history has a foreign key to the task.
@@ -207,6 +206,13 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **What happens**: a re-run (FR-MA-09) keeps the approved, rejected and edited tasks and adds new suggestions for the action items it finds, so an item already decided on can be suggested again.
 - **SRS**: FR-MA-09 only says the earlier decisions are not changed; it does not ask to compare old and new items.
 - **For now**: the reviewer rejects the repeated suggestion. A later improvement: skip a new item that cites the same transcript passages as a task that is kept.
+
+## 32. Recording files are shared by three containers — Explained
+
+- **What happens**: the API (root) saves uploads, the LiveKit recorder (Egress, user 1001) writes the live tracks, and the worker (user 1000) reads them and deletes them when the retention period ends (BR-16). Without a shared owner, Egress could not write its tracks and the worker could not delete any file.
+- **Resolution**: the recording files belong to group 1000. `storage-init` in `docker-compose.yml` sets this on every start, Egress joins the group (`group_add`), and the backend creates group-writable folders (`app/core/storage.py`).
+- **Trade-off**: Egress and the worker can write to and delete any recording, not only their own. That the original recordings are never changed (only deleted by the organizer or the retention rule) is enforced by our code, not by the operating system.
+- **Later (Step 9, security)**: run the API as a non-root user in the same group.
 
 ## 35. HR participation and very small departments (BR-08) — Decided
 
