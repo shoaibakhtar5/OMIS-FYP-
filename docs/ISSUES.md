@@ -207,3 +207,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **What happens**: a re-run (FR-MA-09) keeps the approved, rejected and edited tasks and adds new suggestions for the action items it finds, so an item already decided on can be suggested again.
 - **SRS**: FR-MA-09 only says the earlier decisions are not changed; it does not ask to compare old and new items.
 - **For now**: the reviewer rejects the repeated suggestion. A later improvement: skip a new item that cites the same transcript passages as a task that is kept.
+
+## 35. HR participation and very small departments (BR-08) — Decided
+
+- **Found by**: Member A, remaining-work review (20 December 2026).
+- **Problem**: BR-08 says participation shown to the HR Manager never identifies an individual. The figures of a department with one or two members point to those people.
+- **Decision (Member B, 20 December 2026)**: departments with fewer than 3 members (`MIN_DEPARTMENT_SIZE` in `backend/app/services/dashboard_service.py`) are shown together as one row, "Other departments". If those departments have fewer than 3 members in all, that row is left out too. "No department" follows the same rule.
+- **Frontend**: the row is an ordinary `DepartmentParticipation` entry whose `department` is "Other departments"; no change to the API shape.
+

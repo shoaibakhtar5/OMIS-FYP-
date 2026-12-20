@@ -21,7 +21,7 @@ from app.models.content import (
     SpeakerMapping,
     TranscriptSegment,
 )
-from app.models.meeting import Meeting, Recording
+from app.models.meeting import Recording
 from app.models.tenant import User
 from app.schemas.analysis import DecisionResponse, MeetingAnalysisResponse, RiskResponse
 from app.schemas.recording import RecordingStatusResponse
@@ -72,21 +72,28 @@ class AnalysisService:
 
         return sorted(items, key=first_passage)
 
-    def _speaker_names(self, meeting: Meeting) -> dict[str, str]:
-        """Speaker label -> the mapped participant's name (uploads, UC-11)."""
+    def _speaker_names(
+        self, meeting_ids: set[uuid.UUID], org_id: uuid.UUID
+    ) -> dict[uuid.UUID, dict[str, str]]:
+        """Per meeting: speaker label -> the mapped participant's name (uploads, UC-11)."""
+        result: dict[uuid.UUID, dict[str, str]] = {m: {} for m in meeting_ids}
+        if not meeting_ids:
+            return result
         rows = self._db.execute(
-            select(SpeakerMapping.speaker_label, User.name)
+            select(SpeakerMapping.meeting_id, SpeakerMapping.speaker_label, User.name)
             .join(
                 User,
                 (User.id == SpeakerMapping.user_id)
                 & (User.organization_id == SpeakerMapping.organization_id),
             )
             .where(
-                SpeakerMapping.meeting_id == meeting.id,
-                SpeakerMapping.organization_id == meeting.organization_id,
+                SpeakerMapping.meeting_id.in_(meeting_ids),
+                SpeakerMapping.organization_id == org_id,
             )
         ).all()
-        return dict(rows)
+        for meeting_id, label, name in rows:
+            result[meeting_id][label] = name
+        return result
 
     def _user_names(self, user_ids: set[uuid.UUID], org_id: uuid.UUID) -> dict[uuid.UUID, str]:
         if not user_ids:
@@ -112,6 +119,17 @@ class AnalysisService:
         label = risk.raised_by_label or (first.speaker_label if first else None)
         return mapped.get(label or "", label)
 
+    def raised_by_names(
+        self, org_id: uuid.UUID, risks: list[tuple[Risk, uuid.UUID]]
+    ) -> dict[uuid.UUID, str | None]:
+        """Who raised each risk; risks are given with their meeting id. Also used by
+        the CEO dashboard (EP-35), so both show the same name."""
+        sources = self._sources(SourceItemType.RISK, [r.id for r, _m in risks], org_id)
+        speakers = {s.speaker_user_id for cited in sources.values() for s in cited}
+        user_names = self._user_names(speakers - {None}, org_id)
+        mapped = self._speaker_names({m for _r, m in risks}, org_id)
+        return {r.id: self._raised_by(r, sources[r.id], user_names, mapped[m]) for r, m in risks}
+
     def get(self, user: User, meeting_id: uuid.UUID) -> MeetingAnalysisResponse:
         meeting = self._meetings.find_visible(user, meeting_id)
         org_id = meeting.organization_id
@@ -134,9 +152,7 @@ class AnalysisService:
         ).all()
         decision_sources = self._sources(SourceItemType.DECISION, [d.id for d in decisions], org_id)
         risk_sources = self._sources(SourceItemType.RISK, [r.id for r in risks], org_id)
-        speakers = {s.speaker_user_id for cited in risk_sources.values() for s in cited}
-        user_names = self._user_names(speakers - {None}, org_id)
-        mapped = self._speaker_names(meeting)
+        raised_by = self.raised_by_names(org_id, [(r, meeting.id) for r in risks])
         return MeetingAnalysisResponse(
             meeting_id=meeting.id,
             run_number=analysis.run_number,
@@ -154,7 +170,7 @@ class AnalysisService:
                 RiskResponse(
                     id=r.id,
                     description=r.description,
-                    raised_by=self._raised_by(r, risk_sources[r.id], user_names, mapped),
+                    raised_by=raised_by[r.id],
                     source_segment_ids=[str(s.id) for s in risk_sources[r.id]],
                 )
                 for r in self._in_transcript_order(risks, risk_sources)
