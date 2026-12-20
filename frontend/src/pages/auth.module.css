@@ -175,7 +175,13 @@
   padding: 0 32px;
 }
 
+/* Gold links on the scene; also used on the "Forgot password?" button. */
 .sceneLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
   color: #f9c965;
   font-weight: var(--weight-semibold);
   text-decoration: underline;
@@ -236,17 +242,36 @@
   gap: var(--space-4);
 }
 
-.linkButton {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-primary);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
+/* The forgot-password popup: dark glass over the sunset, with a gold edge,
+   in both themes. Only colors are set here, through the tokens the dialog
+   already reads. */
+.scenePopup {
+  --color-surface-raised: rgba(6, 28, 19, 0.8);
+  --color-surface-muted: rgba(255, 255, 255, 0.1);
+  --color-border: rgba(255, 214, 137, 0.3);
+  --color-text: #ffffff;
+  --color-text-muted: #dbe7e0;
+  --color-success: #8ff0bd;
+  --color-success-soft: rgba(63, 207, 134, 0.16);
+  --shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 222, 137, 0.35);
+
+  color: #ffffff;
+  backdrop-filter: blur(16px) saturate(1.2);
 }
 
-.linkButton:hover {
-  text-decoration: underline;
+/* Same corners as the gold button on the login page, full width here. */
+.popupSubmit {
+  width: 100%;
+  height: 46px;
+}
+
+.popupBack {
+  align-self: center;
+}
+
+/* The lead text at the top of the forgot-password popup. */
+.dialogLead {
+  color: var(--color-text-muted);
 }
 
 .submit {

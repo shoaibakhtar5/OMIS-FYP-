@@ -9,6 +9,8 @@ interface ModalProps {
   children: ReactNode
   /** Buttons shown at the bottom, e.g. Cancel and Confirm. */
   footer?: ReactNode
+  /** Extra class on the panel, for a dialog that needs its own look. */
+  className?: string
 }
 
 /** Elements Tab can reach inside the dialog. */
@@ -21,7 +23,7 @@ const FOCUSABLE =
  * - Keyboard focus stays inside while it is open and goes back to the
  *   element that opened it when it closes.
  */
-export default function Modal({ open, title, onClose, children, footer }: ModalProps) {
+export default function Modal({ open, title, onClose, children, footer, className }: ModalProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   // Kept in a ref so a new onClose on each render does not move the focus.
@@ -76,7 +78,7 @@ export default function Modal({ open, title, onClose, children, footer }: ModalP
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={styles.panel}
+        className={className ? `${styles.panel} ${className}` : styles.panel}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className={styles.header}>

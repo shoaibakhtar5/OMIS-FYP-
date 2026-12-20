@@ -6,7 +6,6 @@ import AppLayout from '../layouts/AppLayout'
 import IdleWarning from '../layouts/IdleWarning'
 import { homePathForRole } from '../layouts/navigation'
 import ErrorPage from '../pages/ErrorPage'
-import ForgotPasswordPage from '../pages/ForgotPasswordPage'
 import LoginPage from '../pages/LoginPage'
 import PlaceholderPage from '../pages/PlaceholderPage'
 import RequestAccessPage from '../pages/RequestAccessPage'
@@ -58,7 +57,11 @@ export default function AppRoutes() {
       <Route path="/request-access" element={<RequestAccessPage />} />
       {/* Old address of the registration page. */}
       <Route path="/register" element={<Navigate to="/request-access" replace />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      {/* Forgot password is a popup on the login page; the old address opens it there. */}
+      <Route
+        path="/forgot-password"
+        element={<Navigate to="/login" replace state={{ forgotPassword: true }} />}
+      />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       {/* The B-01 server sends invitation and Super Admin links to /setup-password. */}
       <Route path="/setup-password" element={<ResetPasswordPage />} />

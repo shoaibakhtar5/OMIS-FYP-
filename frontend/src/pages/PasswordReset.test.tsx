@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { login, logout } from '../api/auth'
@@ -19,16 +19,49 @@ beforeEach(async () => {
 })
 
 describe('password reset (UC-03)', () => {
-  it('opens from the login page and answers the same for any address', async () => {
+  it('opens as a popup on the login page and answers the same for any address', async () => {
     renderApp('/login')
-    fireEvent.click(screen.getByRole('link', { name: 'Forgot password?' }))
-    fireEvent.change(screen.getByLabelText('E-mail address'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reset your password' })
+    fireEvent.change(within(dialog).getByLabelText('E-mail address'), {
       target: { value: 'nobody@omis.test' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send reset link' }))
     expect(
-      await screen.findByText(/If the address is registered, a reset link has been sent/),
+      await within(dialog).findByText(/If the address is registered, a reset link has been sent/),
     ).toBeInTheDocument()
+    // The login page stays underneath.
+    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument()
+  })
+
+  it('fills in the address already typed on the login page', () => {
+    renderApp('/login')
+    fireEvent.change(screen.getByLabelText('E-mail address'), {
+      target: { value: 'pm@omis.test' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reset your password' })
+    expect(within(dialog).getByLabelText('E-mail address')).toHaveValue('pm@omis.test')
+  })
+
+  it('checks the address before sending and closes without logging in', () => {
+    renderApp('/login')
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reset your password' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send reset link' }))
+    expect(
+      within(dialog).getByText('Enter a valid e-mail address, like name@company.com.'),
+    ).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // The login form did not send anything, so it shows no errors.
+    expect(screen.queryByText('Enter your e-mail address.')).not.toBeInTheDocument()
+  })
+
+  it('sends the old /forgot-password address to the popup on the login page', () => {
+    renderApp('/forgot-password')
+    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Reset your password' })).toBeInTheDocument()
   })
 
   it('sets a password from an invitation link, then the user can log in', async () => {
@@ -81,7 +114,8 @@ describe('password reset (UC-03)', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Set password' }))
     expect(await screen.findByText(/This link is no longer valid/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Send a new link' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Send a new link' }))
+    expect(await screen.findByRole('dialog', { name: 'Reset your password' })).toBeInTheDocument()
   })
 
   it('also opens from the /setup-password links the server sends for invitations', async () => {

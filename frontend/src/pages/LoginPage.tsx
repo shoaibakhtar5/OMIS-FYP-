@@ -18,6 +18,7 @@ import {
 } from '../lib/validation'
 import { landingPath } from '../routes/landing'
 import styles from './auth.module.css'
+import ForgotPasswordDialog from './ForgotPasswordDialog'
 
 const SUSPENDED_MESSAGE =
   "Your organization's access to OMIS is suspended. Contact the OMIS administrator."
@@ -58,12 +59,15 @@ export default function LoginPage() {
   const { user, checking, endReason, signIn } = useCurrentUser()
   const navigate = useNavigate()
   const location = useLocation()
-  const from = (location.state as { from?: string } | null)?.from
+  const state = location.state as { from?: string; forgotPassword?: boolean } | null
+  const from = state?.from
 
   const [form, setForm] = useState<LoginForm>({ email: '', password: '' })
   const [errors, setErrors] = useState<FormErrors<keyof LoginForm>>({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  // The old /forgot-password address and "Send a new link" open the popup straight away.
+  const [forgotOpen, setForgotOpen] = useState(state?.forgotPassword === true)
 
   // Already signed in (e.g. restored session): go straight to the app.
   if (!checking && user && !submitting) {
@@ -173,9 +177,13 @@ export default function LoginPage() {
                 >
                   Log in
                 </Button>
-                <Link to="/forgot-password" className={styles.sceneLink}>
+                <button
+                  type="button"
+                  className={styles.sceneLink}
+                  onClick={() => setForgotOpen(true)}
+                >
                   Forgot password?
-                </Link>
+                </button>
               </div>
 
               {MOCK_FLAGS.auth && (
@@ -195,6 +203,11 @@ export default function LoginPage() {
           </main>
         </div>
       </div>
+      <ForgotPasswordDialog
+        open={forgotOpen}
+        initialEmail={form.email}
+        onClose={() => setForgotOpen(false)}
+      />
     </div>
   )
 }
