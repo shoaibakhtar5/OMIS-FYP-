@@ -268,8 +268,9 @@ def test_hr_sees_participation_by_department_never_per_person(client, db, org):
     hr = people["HR_MANAGER"][0]
     employee, employee_2 = people["EMPLOYEE"][0], people["EMPLOYEE_2"][0]
     employee.department, employee_2.department = "Engineering", "Engineering"
+    people["MARKETING_MANAGER"][0].department = "Engineering"  # 3 people: big enough
     pm = people["PROJECT_MANAGER"][0]
-    pm.department = "Delivery"
+    pm.department = "Delivery"  # one person: would point to them (BR-08)
     live = _meeting(db, organization, pm, [employee, employee_2])
     meetings._add_recording(db, live, source=RecordingSource.LIVE)
     for user in (employee, employee_2):
@@ -301,13 +302,36 @@ def test_hr_sees_participation_by_department_never_per_person(client, db, org):
         "averageParticipants": 2.0,
         "speakingShare": 0.5,  # one of the two invited engineers spoke
     }
-    assert by_department["Delivery"]["averageParticipants"] == 0.0  # organizer did not join
+    assert set(by_department) == {"Engineering"}  # Delivery alone is too small to show
     for user in (employee, employee_2):  # BR-08: no person is named
         assert user.name not in resp.text and str(user.id) not in str(
             data["participationByDepartment"]
         )
     assert [m["title"] for m in data["ownMeetings"]] == ["HR meeting"]
     assert [t["title"] for t in data["ownMeetingTasks"]] == ["Prepare the survey"]
+
+
+def test_hr_sees_small_departments_only_together(client, db, org):
+    """BR-08: three one-person departments are shown as one row, never by name."""
+    organization, people = org
+    pm, ceo, employee = (people[r][0] for r in ("PROJECT_MANAGER", "CEO", "EMPLOYEE"))
+    pm.department, ceo.department, employee.department = "Delivery", "Finance", "Legal"
+    live = _meeting(db, organization, pm, [ceo, employee])
+    meetings._add_recording(db, live, source=RecordingSource.LIVE)
+    for user in (ceo, employee):
+        db.get(MeetingParticipant, (live.id, user.id)).first_joined_at = NOW
+    db.flush()
+
+    data = _get(client, people["HR_MANAGER"][1])
+
+    assert data["participationByDepartment"] == [
+        {
+            "department": "Other departments",
+            "meetingsHeld": 1,
+            "averageParticipants": 2.0,  # the organizer did not join
+            "speakingShare": 0.0,
+        }
+    ]
 
 
 def test_marketing_sees_open_tasks_of_their_department(client, db, org):

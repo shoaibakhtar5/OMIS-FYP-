@@ -54,6 +54,10 @@ UPCOMING = (MeetingStatus.SCHEDULED, MeetingStatus.IN_PROGRESS)
 RECENT = 5  # meetings shown in the "latest" and "recent" lists
 REVIEW_OVERDUE_DAYS = 7  # FR-TM-14
 NO_DEPARTMENT = "No department"
+# BR-08: figures of a very small department would point to one person, so departments
+# with fewer members are shown together, and left out if even that group is too small.
+MIN_DEPARTMENT_SIZE = 3
+OTHER_DEPARTMENTS = "Other departments"
 
 
 class DashboardService:
@@ -373,7 +377,8 @@ class DashboardService:
         """HR (Table 17, BR-08): per department, the live meetings held in the period
         that someone of the department was invited to, the average number of the
         department's members who joined, and the share of invited members who spoke.
-        Only totals are returned; no person is named or ranked."""
+        Only totals are returned; no person is named or ranked, and departments with
+        fewer than MIN_DEPARTMENT_SIZE members are combined (_small_ones_together)."""
         held = list(
             self._db.scalars(
                 select(Meeting.id).where(
@@ -427,6 +432,7 @@ class DashboardService:
             d["invited"] += 1
             d["joined"] += joined is not None
             d["spoke"] += (meeting_id, user_id) in spoke
+        departments = self._small_ones_together(departments, org)
         return [
             DepartmentParticipation(
                 department=name,
@@ -436,6 +442,30 @@ class DashboardService:
             )
             for name, d in sorted(departments.items())
         ]
+
+    def _small_ones_together(self, departments: dict[str, dict], org: uuid.UUID) -> dict:
+        """BR-08: combine the departments with fewer than MIN_DEPARTMENT_SIZE members
+        into OTHER_DEPARTMENTS; leave that out too if it has fewer members in all."""
+        sizes = Counter(
+            department or NO_DEPARTMENT
+            for department in self._db.scalars(
+                select(User.department).where(User.organization_id == org)
+            )
+        )
+        kept: dict[str, dict] = {}
+        other = {"meetings": set(), "joined": 0, "invited": 0, "spoke": 0}
+        other_size = 0
+        for name, d in departments.items():
+            if sizes[name] >= MIN_DEPARTMENT_SIZE:
+                kept[name] = d
+                continue
+            other_size += sizes[name]
+            other["meetings"] |= d["meetings"]
+            for key in ("joined", "invited", "spoke"):
+                other[key] += d[key]
+        if other["invited"] and other_size >= MIN_DEPARTMENT_SIZE:
+            kept[OTHER_DEPARTMENTS] = other
+        return kept
 
     # ---- tasks --------------------------------------------------------------------------
 
