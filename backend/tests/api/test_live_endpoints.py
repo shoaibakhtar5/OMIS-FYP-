@@ -9,6 +9,7 @@ itself) and that processing starts once every track file is finished.
 
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import jwt
 import pytest
@@ -383,6 +384,38 @@ def test_ending_closes_the_room_and_processing_waits_for_the_files(
     done = {t.file_path: (t.complete, t.duration_ms) for t in _tracks(db, live)}
     assert done == {pm_file: (True, 60_000), employee_file: (False, 60_000)}
     assert _end(client, people, live).json()["code"] == "INVALID_STATE"
+
+
+def test_a_live_meeting_plays_back_once_the_worker_has_mixed_its_tracks(
+    client, db, org, settings, livekit, queue, live
+):
+    _org, people = org
+    pm, _ = people["PROJECT_MANAGER"]
+    employee, employee_token = people["EMPLOYEE"]
+    _microphone(client, livekit, live, pm, track="TR_P")
+    _microphone(client, livekit, live, employee, track="TR_E")
+    _end(client, people, live)
+    files = {t.user_id: t.file_path for t in _tracks(db, live)}
+    _file_done(client, livekit, live, f"{EGRESS_DIR}/{files[pm.id]}")
+    _file_done(client, livekit, live, f"{EGRESS_DIR}/{files[employee.id]}", status="EGRESS_FAILED")
+    rec = _recording(db, live)
+    url = f"/api/v1/recordings/{rec.id}/playback-url"
+
+    waiting = client.get(url, headers=_auth(employee_token))
+    assert (waiting.status_code, waiting.json()["code"]) == (400, "INVALID_STATE")
+
+    # What the worker does (worker/pipeline/live.py): one file next to the tracks.
+    mixed = f"{rec.id.hex}/meeting.ogg"
+    (Path(settings.recordings_dir) / mixed).parent.mkdir(parents=True, exist_ok=True)
+    (Path(settings.recordings_dir) / mixed).write_bytes(b"OggS mixed")
+    rec.file_path, rec.format = mixed, "ogg"
+    db.flush()
+
+    link = client.get(url, headers=_auth(employee_token))
+    assert link.status_code == 200, link.text  # also with a lost track (incomplete)
+    audio = client.get(link.json()["url"])
+    assert (audio.status_code, audio.content) == (200, b"OggS mixed")
+    assert audio.headers["content-type"] == "audio/ogg"
 
 
 def test_a_meeting_with_no_audio_fails_clearly(client, db, org, livekit, queue, live):

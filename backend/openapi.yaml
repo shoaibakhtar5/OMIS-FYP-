@@ -905,6 +905,10 @@ paths:
       - EP-23
       operationId: getPlaybackUrl
       summary: Time-limited playback link
+      description: |-
+        Uploads: once the upload is complete. Live meetings: once processing has mixed the
+        participants' tracks into one file (a lost track is left out); until then 400
+        INVALID_STATE.
       x-roles:
       - CEO
       - PROJECT_MANAGER
@@ -920,6 +924,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlaybackUrl'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
