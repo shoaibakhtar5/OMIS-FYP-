@@ -188,7 +188,6 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Decision** (December 2026): the supervisor (Engr. Amir Sohail) agreed that meeting data may be processed on this host, and that the recording notice (BR-05) tells participants so (NFR-SEC-12). The notice is each organization's own text (`consentText`, item 25), so the organization's notice, and the frontend's standard sentence used when it is empty, must mention it.
 - **Still to decide**: the final host for deployment (Step 9).
 
-
 ## 29. A re-run deletes the history of the suggestions it replaces (DBR-07, FR-MA-09) — Explained
 
 - **Conflict**: `task_history` is append-only (DBR-07), but running the analysis again (FR-MA-09) deletes the suggested tasks nobody reviewed, and with them their history rows (only the "created" entry), because the history has a foreign key to the task.
