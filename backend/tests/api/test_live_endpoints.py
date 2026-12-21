@@ -114,7 +114,8 @@ def _microphone(client, livekit, meeting, user, track="TR_1"):
         "track_published",
         meeting,
         participant={"identity": str(user.id)},
-        track={"sid": track, "type": "AUDIO"},
+        # As LiveKit sends it: no "type", because AUDIO is the default (protobuf JSON).
+        track={"sid": track, "source": "MICROPHONE"},
     )
     assert _webhook(client, livekit, event).status_code == 204
 
@@ -306,13 +307,15 @@ def test_each_microphone_track_is_recorded_to_its_own_file(client, db, org, live
     _microphone(client, livekit, live, employee, track="TR_A")
     _microphone(client, livekit, live, employee, track="TR_A")  # sent again: ignored
     _microphone(client, livekit, live, employee, track="TR_B")  # after a rejoin
-    video = _event(
-        "track_published",
-        live,
-        participant={"identity": str(employee.id)},
-        track={"sid": "TR_V", "type": "VIDEO"},
+    not_microphones = (
+        {"sid": "TR_V", "type": "VIDEO", "source": "CAMERA"},  # FR-MM-22: never recorded
+        {"sid": "TR_S", "source": "SCREEN_SHARE_AUDIO"},  # audio, but not a microphone
     )
-    _webhook(client, livekit, video)  # FR-MM-22: never recorded
+    for track in not_microphones:
+        event = _event(
+            "track_published", live, participant={"identity": str(employee.id)}, track=track
+        )
+        assert _webhook(client, livekit, event).status_code == 204
 
     tracks = _tracks(db, live)
     assert sorted(t.file_path for t in tracks) == [
