@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleMockRequest, mockSettings, resetMockData } from '../mocks/handlers'
-import type { Meeting, Paginated } from '../types'
+import type { Meeting, Paginated, RoomState } from '../types'
 import { createApiClient } from './client'
 import { groupOf, isMocked, type MockFlags } from './config'
 import { clearTokens, setTokens } from './tokens'
@@ -160,13 +160,25 @@ describe('which endpoints use the real server', () => {
   })
 
   it('keeps every endpoint the backend has not built on the mock, even under /meetings', () => {
+    // EP-38 to EP-41 wait for the LiveKit room in the browser.
     const mocked: [string, string][] = [
       ['POST', '/meetings/m-1/start'],
-      ['GET', '/search?q=budget'],
-      ['GET', '/dashboard'],
-      ['GET', '/notifications'],
+      ['POST', '/meetings/m-1/join-token'],
+      ['POST', '/meetings/m-1/end'],
+      ['GET', '/meetings/m-1/room'],
     ]
     for (const [method, path] of mocked) expect(isMocked(method, path, ALL_REAL), path).toBe(true)
+  })
+
+  it('sends the dashboard, search and notifications (EP-35 to EP-37) to the server', () => {
+    const real: [string, string][] = [
+      ['GET', '/dashboard?widget=decisions'],
+      ['GET', '/search?q=budget'],
+      ['GET', '/notifications'],
+      ['POST', '/notifications/n-1/read'],
+      ['POST', '/notifications/read-all'],
+    ]
+    for (const [method, path] of real) expect(isMocked(method, path, ALL_REAL), path).toBe(false)
   })
 
   it('lets the client pick mock or server per request', async () => {
@@ -181,11 +193,11 @@ describe('which endpoints use the real server', () => {
     setTokens({ accessToken: PM_TOKEN, refreshToken: 'r', expiresIn: 1800 })
 
     expect(await request('/users/me')).toEqual({ id: 'real-pm' })
-    const notifications = await request<Paginated<unknown>>('/notifications')
+    const room = await request<RoomState>('/meetings/m-4/room')
 
     expect(fetchFn).toHaveBeenCalledTimes(1)
     expect(fetchFn.mock.calls[0][0]).toBe('http://api.test/users/me')
-    expect(notifications.items.length).toBeGreaterThan(0)
+    expect(room.meetingId).toBe('m-4')
   })
 })
 
