@@ -35,7 +35,7 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.core.job_queue import JobQueue
-from app.core.livekit import LiveKit, LiveKitError
+from app.core.livekit import LiveKit, LiveKitError, is_microphone
 from app.core.logging import get_logger
 from app.core.storage import RecordingStorage
 from app.models.meeting import Meeting, MeetingParticipant, Recording, RecordingTrack
@@ -377,7 +377,7 @@ class LiveMeetingService:
         Video is never recorded (FR-MM-22)."""
         p = self._member(meeting, identity)
         track_id = track.get("sid", "")
-        if p is None or track.get("type") != "AUDIO" or not track_id:
+        if p is None or not is_microphone(track) or not track_id:
             return
         rec = self._recording(meeting)
         if meeting.status != MeetingStatus.IN_PROGRESS or rec is None:
