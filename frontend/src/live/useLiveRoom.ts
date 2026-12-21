@@ -181,6 +181,14 @@ export function useLiveRoom({
     [provider],
   )
 
+  const sendCamera = useCallback(
+    (track: MediaStreamTrack | null) => {
+      // The others keep seeing the avatar if the camera cannot be sent.
+      provider.sendCamera(track).catch(() => undefined)
+    },
+    [provider],
+  )
+
   return {
     provider,
     phase,
@@ -192,6 +200,7 @@ export function useLiveRoom({
     error,
     local,
     mute,
+    sendCamera,
     leave,
     rejoin,
     closeAfterEnd,

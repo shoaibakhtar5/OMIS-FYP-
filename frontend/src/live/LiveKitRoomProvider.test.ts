@@ -19,6 +19,15 @@ class FakeParticipant {
   setMicrophoneEnabled = vi.fn(async (on: boolean) => {
     this.isMicrophoneEnabled = on
   })
+  /** The camera this person sends, if any. */
+  camera: { isMuted: boolean; track: { mediaStreamTrack: unknown } } | undefined
+  getTrackPublication = () => this.camera
+  publishTrack = vi.fn(async (track: unknown) => {
+    this.camera = { isMuted: false, track: { mediaStreamTrack: track } }
+  })
+  unpublishTrack = vi.fn(async () => {
+    this.camera = undefined
+  })
 
   constructor(identity: string, name: string, { canPublish = true, mic = false } = {}) {
     this.identity = identity
@@ -30,6 +39,8 @@ class FakeParticipant {
 
 class FakeRoom {
   static last: FakeRoom
+  /** How many rooms were opened. */
+  static opened = 0
   /** The browser refuses the microphone. */
   static micRefused = false
   handlers = new Map<string, Handler[]>()
@@ -52,6 +63,7 @@ class FakeRoom {
   constructor(options: unknown) {
     this.options = options
     FakeRoom.last = this
+    FakeRoom.opened += 1
   }
 
   on(event: string, handler: Handler) {
@@ -96,7 +108,7 @@ const fakeLiveKit = {
     Reconnecting: 'reconnecting',
     SignalReconnecting: 'signalReconnecting',
   },
-  Track: { Kind: { Audio: 'audio', Video: 'video' } },
+  Track: { Kind: { Audio: 'audio', Video: 'video' }, Source: { Camera: 'camera' } },
 } as unknown as LiveKitModule
 
 /** The fake room reads who joins from the token text. */
@@ -143,8 +155,74 @@ describe('LiveKitRoomProvider', () => {
         listener: false,
         isLocal: true,
         joinedAt: '2026-12-21T10:00:00.000Z',
+        video: null,
       },
     ])
+  })
+
+  it('opens one connection when the screen mounts twice (a second one closes the first)', async () => {
+    const provider = new LiveKitRoomProvider(async () => fakeLiveKit)
+    const states: ConnectionState[] = []
+    provider.onConnectionState((s) => states.push(s))
+    const options = {
+      token: tokenFor('u-pm', 'Bilal Ahmed'),
+      userId: 'u-pm',
+      name: 'Bilal Ahmed',
+      microphoneId: '',
+    }
+    FakeRoom.opened = 0
+
+    // What React does in development: mount, unmount, mount again.
+    const first = provider.join(options)
+    void provider.leave()
+    const second = provider.join(options)
+
+    await expect(first).rejects.toThrow('Replaced')
+    await second
+    expect(FakeRoom.opened).toBe(1)
+    expect(states.at(-1)).toBe('connected')
+    expect(states).not.toContain('disconnected')
+    expect(provider.participants()).toHaveLength(1)
+  })
+
+  it('sends your camera and stops sending it, without closing the camera itself', async () => {
+    const { provider, room } = await joined()
+    const track = { id: 'cam' } as MediaStreamTrack
+
+    await provider.sendCamera(track)
+    expect(room.localParticipant.publishTrack).toHaveBeenCalledWith(track, { source: 'camera' })
+
+    await provider.sendCamera(null)
+    expect(room.localParticipant.unpublishTrack).toHaveBeenCalledWith(track, false)
+  })
+
+  it('ends with the camera off after a quick on and off', async () => {
+    const { provider, room } = await joined()
+    const on = provider.sendCamera({ id: 'cam' } as MediaStreamTrack)
+    const off = provider.sendCamera(null)
+    await Promise.all([on, off])
+    expect(room.localParticipant.camera).toBeUndefined()
+  })
+
+  it('never sends a listener’s camera', async () => {
+    const { provider, room } = await joined(true)
+    await provider.sendCamera({ id: 'cam' } as MediaStreamTrack)
+    expect(room.localParticipant.publishTrack).not.toHaveBeenCalled()
+  })
+
+  it('shows another person’s camera while it is on', async () => {
+    const { room, people } = await joined()
+    const hamza = new FakeParticipant('u-emp', 'Hamza Raza')
+    room.remoteParticipants.set('u-emp', hamza)
+    const camera = { id: 'hamza-cam' }
+
+    hamza.camera = { isMuted: false, track: { mediaStreamTrack: camera } }
+    room.emit('trackSubscribed', { kind: 'video', attach: vi.fn(), detach: () => [] })
+    expect(people()[0].video).toBe(camera)
+
+    hamza.camera = undefined
+    room.emit('trackUnsubscribed', { kind: 'video', detach: () => [] })
+    expect(people()[0].video).toBeNull()
   })
 
   it('never sends a listener’s microphone (UC-23 4.c)', async () => {

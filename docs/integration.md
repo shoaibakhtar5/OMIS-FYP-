@@ -84,8 +84,8 @@ Accounts on the real server: the `@omis.test` demo accounts exist only in the mo
 - [ ] Open it, edit the title, and cancel it (EP-15, EP-16).
 - [ ] A participant sees the meeting; someone who was not invited gets "No access".
 - [ ] Delete a meeting as its organizer (EP-16).
-- [ ] Live meeting (EP-38 to EP-41, needs the `livekit` container; see docs/live-meetings.md): the organizer can start only at the scheduled time (TOO_EARLY before it). An invited person joins from a second browser. Both see each other in the room and hear each other, the speaking ring follows the voice, and Mute works.
-- [ ] Join as a listener: no microphone is sent, and you show as "listener".
+- [ ] Live meeting (EP-38 to EP-41, needs the `livekit` container; see docs/live-meetings.md): the organizer can start only at the scheduled time (TOO_EARLY before it). An invited person joins from a second browser. Both see each other in the room and hear each other, the speaking ring follows the voice, and Mute works. With both cameras on, each sees the other; turning one off brings the avatar back.
+- [ ] Join as a listener: no microphone or camera is sent, and you show as "listener".
 - [ ] The host ends the meeting: the other browser shows that the meeting ended, and the recording moves to processing.
 
 ### Recordings (EP-17 to EP-25)

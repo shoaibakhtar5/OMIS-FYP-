@@ -23,6 +23,8 @@ export interface LiveParticipant {
   /** This browser's own user. */
   isLocal: boolean
   joinedAt: string
+  /** Another person's camera while it is on. Your own preview comes from useCamera. */
+  video?: MediaStreamTrack | null
 }
 
 /**
@@ -55,6 +57,8 @@ export interface RoomProvider {
   leave(): Promise<void>
   /** Turn the local microphone off or on. */
   mute(muted: boolean): Promise<void>
+  /** Send this camera to the others, or stop with null. Video is never recorded. */
+  sendCamera(track: MediaStreamTrack | null): Promise<void>
   /** Everyone in the room now, the local user included. */
   participants(): LiveParticipant[]
   /** User id of whoever is speaking now, or null. */

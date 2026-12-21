@@ -28,6 +28,7 @@ export function stopsPolling(status: ProcessingStatus): boolean {
 /** `failedStage` from the server names the worker step, e.g. "transcribe". */
 const FAILED_STAGE_STATUS: Record<string, ProcessingStatus> = {
   upload: 'UPLOADED',
+  record: 'RECORDED',
   queue: 'QUEUED',
   transcribe: 'TRANSCRIBING',
   diarize: 'DIARIZING',
