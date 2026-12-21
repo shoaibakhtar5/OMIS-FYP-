@@ -91,6 +91,8 @@ export default function ProcessingStatus({
   const steps = processingSteps(status.source, status.status, status.failedStage)
   const meetingPath = `/meetings/${status.meetingId}`
   const hint = STATUS_HINT[status.status]
+  // Nothing was recorded in the live meeting: running it again cannot help.
+  const canRetry = status.status === 'FAILED' && status.failedStage !== 'record'
 
   return (
     <section className={styles.card} aria-label="Processing status">
@@ -147,15 +149,15 @@ export default function ProcessingStatus({
           <Notice tone="danger">
             Processing stopped
             {status.failedStage ? ` at the ${status.failedStage} step` : ''}
-            {status.errorMessage ? `: ${status.errorMessage}.` : '.'}
-            {!canManage && ' The organizer can run it again.'}
+            {status.errorMessage ? `: ${status.errorMessage.replace(/\.$/, '')}.` : '.'}
+            {canRetry && !canManage && ' The organizer can run it again.'}
           </Notice>
         )}
       </div>
 
       {error && <Notice tone="warning">{error}</Notice>}
 
-      {status.status === 'FAILED' && canManage && (
+      {canRetry && canManage && (
         <div>
           <Button variant="secondary" loading={retrying} onClick={() => void retry()}>
             Retry processing
