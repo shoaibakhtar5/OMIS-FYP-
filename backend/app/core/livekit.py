@@ -40,6 +40,21 @@ class WebhookSignatureError(Exception):
     """A webhook that LiveKit did not sign (or whose body was changed)."""
 
 
+def is_microphone(track: dict) -> bool:
+    """A participant's microphone track, as LiveKit describes it in a webhook or a
+    server answer.
+
+    LiveKit's webhooks leave out fields that hold their default value: a microphone
+    has "source": "MICROPHONE" but no "type", because AUDIO is the default type (and
+    UNKNOWN the default source). Its server answers do include "type". Video and screen-share audio
+    are not microphones and are never recorded (FR-MM-21, FR-MM-22).
+    """
+    return track.get("type", "AUDIO") == "AUDIO" and track.get("source", "UNKNOWN") in (
+        "MICROPHONE",
+        "UNKNOWN",
+    )
+
+
 @dataclass(frozen=True)
 class RoomMember:
     """Someone in the room, as LiveKit sees them (EP-41)."""
@@ -119,18 +134,20 @@ class LiveKit:
         self._call("RoomService", "DeleteRoom", {"room": room}, {"roomCreate": True})
 
     def members(self, room: str) -> list[RoomMember]:
+        """Who is in the room. LiveKit's server answers use snake_case field names
+        (joined_at, can_publish); its webhooks use camelCase (handled elsewhere)."""
         answer = self._call(
             "RoomService", "ListParticipants", {"room": room}, {"room": room, "roomAdmin": True}
         )
         members = []
         for p in answer.get("participants", []):
-            microphones = [t for t in p.get("tracks", []) if t.get("type") == "AUDIO"]
+            microphones = [t for t in p.get("tracks", []) if is_microphone(t)]
             members.append(
                 RoomMember(
                     identity=p.get("identity", ""),
                     muted=not any(not t.get("muted", False) for t in microphones),
-                    listener=not p.get("permission", {}).get("canPublish", False),
-                    joined_at=datetime.fromtimestamp(int(p.get("joinedAt", 0)), UTC),
+                    listener=not p.get("permission", {}).get("can_publish", False),
+                    joined_at=datetime.fromtimestamp(int(p.get("joined_at", 0)), UTC),
                 )
             )
         return members

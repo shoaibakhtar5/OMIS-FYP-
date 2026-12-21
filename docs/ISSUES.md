@@ -224,6 +224,7 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Speaking**: `RoomParticipant.speaking` is always false from the API. The active speaker changes many times a second; the browser gets it from LiveKit directly (FR-MM-19).
 - **Known limitation**: processing starts when the meeting has ended and LiveKit has reported every track file as finished. If one of those reports never arrives (for example the API was down at that moment), the recording stays Recorded. Later: a periodic check that queues such recordings after a few minutes.
 - **Other networks**: the setup works on this PC and on the LAN. Other networks need a public server, a domain with HTTPS and TURN (to be decided).
+- **LiveKit's two JSON formats** (checked against LiveKit 1.14, 21 December 2026): webhooks use camelCase and leave out default values, so a microphone track has `"source": "MICROPHONE"` but no `"type"` (AUDIO is the default); server answers such as ListParticipants use snake_case (`joined_at`, `can_publish`) and include `type`. Reading `type` without a default made every live meeting end as Failed, and reading camelCase in the room state showed everyone as a listener; both fixed (`is_microphone()` and `LiveKit.members()` in `backend/app/core/livekit.py`). Found by Member A.
 
 ## 34. Known security advisories in the worker's speech packages (pip-audit) — Accepted for now
 
