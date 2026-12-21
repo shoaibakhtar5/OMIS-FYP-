@@ -2,6 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { search } from '../../api/dashboard'
 import { ApiRequestError } from '../../api/errors'
+import { userDirectory } from '../../api/users'
 import Badge from '../../components/Badge/Badge'
 import Button from '../../components/Button/Button'
 import Input from '../../components/Input/Input'
@@ -9,9 +10,10 @@ import Notice from '../../components/Notice/Notice'
 import PageHeader from '../../components/PageHeader/PageHeader'
 import Select from '../../components/Select/Select'
 import { useAsync } from '../../hooks/useAsync'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { formatMeetingDate } from '../../lib/meetings'
 import { resultLink, searchDates } from '../../lib/search'
-import type { SearchResultType } from '../../types'
+import { MANAGER_ROLES, type DirectoryEntry, type SearchResultType } from '../../types'
 import styles from './search.module.css'
 
 const TYPE_LABELS: Record<SearchResultType, string> = {
@@ -45,12 +47,16 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 
 /** Keyword search over meetings and tasks the user may see (UC-21, Extended). */
 export default function SearchPage() {
+  const { user } = useCurrentUser()
   const [params, setParams] = useSearchParams()
   const q = params.get('q')?.trim() ?? ''
   const type = (params.get('type') ?? '') as SearchResultType | ''
   /** "YYYY-MM-DD" dates in Pakistan time, or "". */
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
+  // Only these roles may read the list of people (EP-10), so an Employee has no participant filter.
+  const canPickPeople = user !== null && MANAGER_ROLES.includes(user.role)
+  const participant = canPickPeople ? (params.get('participant') ?? '') : ''
   const datesWrong = !!from && !!to && from > to
   const [text, setText] = useState(q)
   const [error, setError] = useState('')
@@ -58,11 +64,22 @@ export default function SearchPage() {
   const load = useCallback(
     () =>
       q.length >= 2 && !datesWrong
-        ? search({ q, ...(type ? { type } : {}), ...searchDates(from, to) })
+        ? search({
+            q,
+            ...(type ? { type } : {}),
+            ...(participant ? { participantId: participant } : {}),
+            ...searchDates(from, to),
+          })
         : Promise.resolve(null),
-    [q, type, from, to, datesWrong],
+    [q, type, participant, from, to, datesWrong],
   )
   const results = useAsync(load)
+
+  const loadPeople = useCallback(
+    (): Promise<DirectoryEntry[]> => (canPickPeople ? userDirectory() : Promise.resolve([])),
+    [canPickPeople],
+  )
+  const people = useAsync(loadPeople)
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -76,7 +93,7 @@ export default function SearchPage() {
   }
 
   /** Changes one search parameter in the address, keeping the others. */
-  function setFilter(name: 'q' | 'type' | 'from' | 'to', value: string) {
+  function setFilter(name: 'q' | 'type' | 'participant' | 'from' | 'to', value: string) {
     setParams((current) => {
       const copy = new URLSearchParams(current)
       if (value) copy.set(name, value)
@@ -113,7 +130,7 @@ export default function SearchPage() {
     body = (
       <div className={styles.empty}>
         <p className={styles.emptyTitle}>Nothing found for “{q}”.</p>
-        <p className={styles.muted}>Try another word, all types, or a wider date range.</p>
+        <p className={styles.muted}>Try another word or fewer filters.</p>
       </div>
     )
   } else {
@@ -146,36 +163,50 @@ export default function SearchPage() {
     <div className={styles.page}>
       <PageHeader eyebrow="Extended" title="Search" />
       <form className={styles.form} role="search" onSubmit={submit} noValidate>
-        <Input
-          label="Search for"
-          type="search"
-          value={text}
-          error={error}
-          placeholder="e.g. pilot, OTP, campaign"
-          onChange={(event) => setText(event.target.value)}
-        />
-        <Select
-          label="Type"
-          placeholder="All types"
-          options={TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
-          value={type}
-          onChange={(event) => setFilter('type', event.target.value)}
-        />
-        <Input
-          label="From"
-          type="date"
-          value={from}
-          onChange={(event) => setFilter('from', event.target.value)}
-        />
-        <Input
-          label="To"
-          type="date"
-          value={to}
-          onChange={(event) => setFilter('to', event.target.value)}
-        />
-        <Button type="submit" className={styles.submit}>
-          Search
-        </Button>
+        <div className={styles.query}>
+          <Input
+            label="Search for"
+            type="search"
+            value={text}
+            error={error}
+            placeholder="e.g. pilot, OTP, campaign"
+            onChange={(event) => setText(event.target.value)}
+          />
+          <Button type="submit" className={styles.submit}>
+            Search
+          </Button>
+        </div>
+        <div className={styles.filters}>
+          <Select
+            label="Type"
+            placeholder="All types"
+            options={TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
+            value={type}
+            onChange={(event) => setFilter('type', event.target.value)}
+          />
+          {canPickPeople && (
+            <Select
+              label="Participant"
+              placeholder="Anyone"
+              options={(people.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
+              value={participant}
+              error={people.error ? 'The list of people could not be loaded.' : undefined}
+              onChange={(event) => setFilter('participant', event.target.value)}
+            />
+          )}
+          <Input
+            label="From"
+            type="date"
+            value={from}
+            onChange={(event) => setFilter('from', event.target.value)}
+          />
+          <Input
+            label="To"
+            type="date"
+            value={to}
+            onChange={(event) => setFilter('to', event.target.value)}
+          />
+        </div>
       </form>
       {body}
     </div>

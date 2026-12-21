@@ -80,11 +80,12 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Conflict**: `CLAUDE.md` and `README.md` say branches are `feature/<name>`. The agreed agent working rule is `feature/<work-package>-<short-name>` (for example `feature/b01-auth-foundation`). The current branch satisfies both.
 - **Action**: Update `CLAUDE.md` / `README.md` if the work-package prefix becomes the team rule.
 
-## 17. Dashboard widgets "load independently" (SDS 3.6.2 SC-03) vs one EP-35 payload — Proposed
+## 17. Dashboard widgets "load independently" (SDS 3.6.2 SC-03) vs one EP-35 payload — Resolved
 
 - **Conflict**: Table 52 and FR-DB-07 say the dashboard widgets load independently, and a failing widget shows an error and a retry control without stopping the others. Appendix F has one endpoint, EP-35 `GET /dashboard`, that returns every widget in one payload, so one failed call blanked the whole page.
 - **Proposal (Member A, `feature/dashboards-spec`)**: keep EP-35, and add an optional `widget` query parameter. `GET /dashboard?widget=openRisks` returns `{ kind, openRisks }` only; a widget of another role gives 400 `UNKNOWN_WIDGET`. The frontend asks once per widget, so each widget has its own loading, empty and error-with-Retry state. Without `widget` the endpoint still returns every widget of the role. Also `from`/`to` for the CEO decisions date filter, and `overdueTasks` (the list) replaces `overdueCount` for the PM and Employee ("overdue tasks" in Table 17).
 - **Action for Member B**: agree the parameters in `openapi.yaml`, then build each widget as its own query, so one failing query only fails its widget.
+- **Resolution**: EP-35 takes `widget`, `from` and `to` in the contract and on the server, and the dashboards use them.
 
 ## 18. Organization name in the header (UI-01) — Resolved
 
@@ -93,10 +94,11 @@ This file tracks discrepancies discovered between `Project Design Phase/OMIS_SRS
 - **Action for Member B**: Add `organization_name` to the EP-11 response (`app/routers/users.py`).
 - **Resolution**: `GET` and `PATCH /users/me` return `organizationName` (the `Profile` schema), always the caller's own organization; covered in `tests/api/test_cross_organization.py`.
 
-## 19. Participant filter for search (SC-13) — Open
+## 19. Participant filter for search (SC-13) — Resolved
 
 - **Conflict**: Table 52 lists a participant filter for search. EP-36 has `q`, `from`, `to` and `type`, but no participant parameter.
 - **Action for Member B**: Add `participantId` to EP-36 in `openapi.yaml` when search is built (B-05). The frontend adds the filter once it is in the contract.
+- **Resolution**: EP-36 takes `participantId`, and the search page has a Participant filter for the CEO and the managers. An Employee does not have it: the list of people (EP-10) is not open to that role.
 
 ## 20. Notification types: openapi.yaml vs `app/core/enums.py` — Resolved
 

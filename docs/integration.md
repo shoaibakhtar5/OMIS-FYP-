@@ -109,7 +109,7 @@ Accounts on the real server: the `@omis.test` demo accounts exist only in the mo
 ### Dashboard (EP-35 to EP-37)
 
 - [ ] Each role's dashboard widgets load one by one (EP-35). Change the period to 7, 30 or 90 days.
-- [ ] Search finds a meeting by a word of its title or summary, and approved tasks, decisions, risks and transcript passages (EP-36). Several words must all match, in any order. One character shows "Enter at least two characters."
+- [ ] Search finds a meeting by a word of its title or summary, and approved tasks, decisions, risks and transcript passages (EP-36). Several words must all match, in any order. One character shows "Enter at least two characters." The Participant filter keeps only the meetings that person organized or was invited to; an Employee does not see this filter.
 - [ ] Schedule a meeting that invites another user. Signed in as them, the bell shows one unread notification; opening it marks it read, and "Mark all as read" clears the count (EP-37).
 
 ## 5. When something goes wrong
