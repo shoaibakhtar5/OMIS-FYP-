@@ -1540,6 +1540,10 @@ export async function handleMockRequest(
 
     case 'myTasks': {
       const status = query.get('status')
+      // As the server: at most 100 tasks per page.
+      if (Number(query.get('pageSize')) > 100) {
+        fail(422, 'VALIDATION_ERROR', 'Input should be less than or equal to 100')
+      }
       // Suggested and rejected tasks never reach the assignee (BR-02).
       return paginate(
         db.tasks

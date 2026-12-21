@@ -63,6 +63,36 @@ describe('SearchPage (UC-21, Extended)', () => {
     await waitFor(() => expect(datesShown().every((d) => d!.startsWith('Tue 24 Nov'))).toBe(true))
   })
 
+  it('filters by participant (SC-13, FR-OM-05)', async () => {
+    await openAs('ceo@omis.test', '/search?q=the')
+    await screen.findByText(/results? for “the”/)
+    const count = () => screen.getAllByRole('link', { name: 'PayLink sprint 14 planning' }).length
+    expect(count()).toBeGreaterThan(0)
+
+    // Marketing was not in the sprint planning, so its results go away.
+    await waitFor(() =>
+      expect(
+        within(screen.getByLabelText('Participant')).getAllByRole('option').length,
+      ).toBeGreaterThan(1),
+    )
+    fireEvent.change(screen.getByLabelText('Participant'), { target: { value: 'u-mkt' } })
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'PayLink sprint 14 planning' })).toBeNull(),
+    )
+    expect(await screen.findByText(/results? for “the”/)).toBeInTheDocument()
+  })
+
+  it('keeps the participant from the address', async () => {
+    await openAs('ceo@omis.test', '/search?q=the&participant=u-mkt')
+    await waitFor(() => expect(screen.getByLabelText('Participant')).toHaveValue('u-mkt'))
+  })
+
+  it('has no participant filter for an Employee, who may not list people (EP-10)', async () => {
+    await openAs('employee@omis.test', '/search?q=Ramzan&participant=u-ceo')
+    expect(await screen.findByText(/results? for “Ramzan”/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Participant')).toBeNull()
+  })
+
   it('explains a From date after the To date', async () => {
     await openAs('pm@omis.test', '/search?q=OTP&from=2026-11-30&to=2026-11-01')
     expect(await screen.findByText(/The From date is after the To date/)).toBeInTheDocument()

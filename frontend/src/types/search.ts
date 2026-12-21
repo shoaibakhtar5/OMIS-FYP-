@@ -9,7 +9,7 @@ export interface SearchQuery {
   from?: ISODate
   to?: ISODate
   type?: SearchResultType
-  /** Only meetings this person organized or was invited to (FR-OM-05). Not sent by the UI yet. */
+  /** Only meetings this person organized or was invited to (FR-OM-05). */
   participantId?: Id
 }
 

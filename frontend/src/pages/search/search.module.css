@@ -12,9 +12,23 @@
 }
 
 .form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* The search text and its button. */
+.query {
   display: grid;
-  /* Search text, Type, From, To, then the button. */
-  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+/* Type, Participant, From and To. They apply as soon as they change. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--space-3);
   align-items: start;
 }
@@ -75,14 +89,4 @@
 .emptyTitle {
   margin: 0 0 var(--space-2);
   font-weight: var(--weight-semibold);
-}
-
-@media (max-width: 700px) {
-  .form {
-    grid-template-columns: 1fr;
-  }
-
-  .submit {
-    margin-top: 0;
-  }
 }

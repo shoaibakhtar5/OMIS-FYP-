@@ -1,10 +1,25 @@
-import type { ApproveTaskRequest, EditTaskRequest, MyTasksQuery, TaskStatus } from '../types'
+import type { ApproveTaskRequest, EditTaskRequest, MyTasksQuery, Task, TaskStatus } from '../types'
 import { callEndpoint } from './client'
 import { ENDPOINTS } from './endpoints'
 
 /** The caller's approved, in-progress and completed tasks (SC-10). */
 export function myTasks(query: MyTasksQuery = {}) {
   return callEndpoint(ENDPOINTS.myTasks, { input: query })
+}
+
+/** The most tasks the server sends in one page of EP-33. */
+export const TASK_PAGE_SIZE = 100
+
+/** EP-33: every task of the caller, read page by page. */
+export async function allMyTasks(pageSize = TASK_PAGE_SIZE): Promise<Task[]> {
+  const first = await myTasks({ page: 1, pageSize })
+  const items = [...first.items]
+  for (let page = 2; items.length < first.total; page++) {
+    const next = await myTasks({ page, pageSize })
+    if (next.items.length === 0) break
+    items.push(...next.items)
+  }
+  return items
 }
 
 /** Suggested tasks of the meetings the caller may review (SC-09). */
