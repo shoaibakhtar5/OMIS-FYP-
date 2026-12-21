@@ -100,6 +100,9 @@ export class MockRoomProvider implements RoomProvider {
     this.emitParticipants()
   }
 
+  /** Nobody else is really in the pretend room, so there is nobody to send it to. */
+  async sendCamera(): Promise<void> {}
+
   participants(): LiveParticipant[] {
     return this.people
   }
@@ -132,6 +135,12 @@ export class MockRoomProvider implements RoomProvider {
     this.stopSpeakerTimer()
     this.setSpeaker(null)
     this.setConnection('disconnected')
+  }
+
+  /** Someone else turns their camera on, or off with null. */
+  simulateCamera(userId: string, video: MediaStreamTrack | null) {
+    this.people = this.people.map((p) => (p.id === userId ? { ...p, video } : p))
+    this.emitParticipants()
   }
 
   /** The host ended the meeting from another browser. */
