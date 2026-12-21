@@ -1,7 +1,7 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { login, logout } from '../../api/auth'
-import { getMeeting } from '../../api/meetings'
+import * as meetingsApi from '../../api/meetings'
 import { roomSettings, setRoomProviderFactory } from '../../live'
 import { MockRoomProvider } from '../../live/MockRoomProvider'
 import { mockSettings, resetMockData } from '../../mocks/handlers'
@@ -80,7 +80,12 @@ describe('LiveRoomPage (SC-16)', () => {
   })
 
   it('turns your camera on in your own tile, without recording video (SC-16)', async () => {
-    const stream = { active: true, getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream
+    const track = { stop: vi.fn() }
+    const stream = {
+      getTracks: () => [track],
+      getVideoTracks: () => [track],
+    } as unknown as MediaStream
+    vi.stubGlobal('MediaStream', class {})
     const getUserMedia = vi.fn(() => Promise.resolve(stream))
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -88,6 +93,7 @@ describe('LiveRoomPage (SC-16)', () => {
     })
     try {
       await enterAs('employee@omis.test')
+      const sendCamera = vi.spyOn(provider, 'sendCamera')
       const camera = screen.getByRole('button', { name: 'Camera' })
       expect(camera).toHaveAttribute('aria-pressed', 'false')
       expect(screen.queryByLabelText('Your camera')).toBeNull()
@@ -96,12 +102,30 @@ describe('LiveRoomPage (SC-16)', () => {
       expect(camera).toHaveAttribute('aria-pressed', 'true')
       expect(await screen.findByLabelText('Your camera')).toBeInTheDocument()
       expect(getUserMedia).toHaveBeenCalledWith({ video: true })
+      await waitFor(() => expect(sendCamera).toHaveBeenLastCalledWith(track))
       expect(screen.getByText(/Video is not recorded/)).toBeInTheDocument()
 
       fireEvent.click(camera)
       expect(screen.queryByLabelText('Your camera')).toBeNull()
+      await waitFor(() => expect(sendCamera).toHaveBeenLastCalledWith(null))
     } finally {
+      vi.unstubAllGlobals()
       Reflect.deleteProperty(navigator, 'mediaDevices')
+    }
+  })
+
+  it('shows another person’s camera in their tile', async () => {
+    vi.stubGlobal('MediaStream', class {})
+    try {
+      await enterAs('employee@omis.test')
+      const other = provider.participants().find((p) => !p.isLocal)!
+      act(() => provider.simulateCamera(other.id, {} as MediaStreamTrack))
+      expect(screen.getByLabelText(`Camera of ${other.name}`)).toBeInTheDocument()
+
+      act(() => provider.simulateCamera(other.id, null))
+      expect(screen.queryByLabelText(`Camera of ${other.name}`)).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 
@@ -129,8 +153,53 @@ describe('LiveRoomPage (SC-16)', () => {
       'href',
       '/meetings/m-4',
     )
-    expect((await getMeeting('m-4')).status).toBe('ENDED')
+    expect((await meetingsApi.getMeeting('m-4')).status).toBe('ENDED')
     expect(provider.state).toBe('disconnected')
+  })
+
+  it('says so when nothing was recorded, without a retry that cannot work', async () => {
+    vi.spyOn(meetingsApi, 'endMeeting').mockResolvedValue({
+      recordingId: 'rec-x',
+      meetingId: 'm-4',
+      source: 'LIVE',
+      status: 'FAILED',
+      failedStage: 'record',
+      errorMessage: 'No audio was recorded in this meeting.',
+      updatedAt: new Date().toISOString(),
+    })
+    try {
+      await enterAs('pm@omis.test')
+      fireEvent.click(screen.getByRole('button', { name: 'End meeting for everyone' }))
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'End meeting' }),
+      )
+
+      expect(
+        await screen.findByRole('heading', { name: 'The meeting has ended' }),
+      ).toBeInTheDocument()
+      expect(screen.getByText(/No audio was recorded in this meeting\.$/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Retry processing' })).toBeNull()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('waits for the server when the room closes before the answer to the host', async () => {
+    vi.spyOn(meetingsApi, 'endMeeting').mockImplementation(async () => {
+      provider.simulateRoomEnded()
+      return new Promise(() => undefined)
+    })
+    try {
+      await enterAs('pm@omis.test')
+      fireEvent.click(screen.getByRole('button', { name: 'End meeting for everyone' }))
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'End meeting' }),
+      )
+      expect(await screen.findByText('Ending the meeting…')).toBeInTheDocument()
+      expect(screen.queryByText(/The host ended the meeting/)).toBeNull()
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 
   it('leaves and rejoins as the same person', async () => {

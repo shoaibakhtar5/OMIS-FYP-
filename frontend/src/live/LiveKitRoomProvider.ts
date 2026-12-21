@@ -25,8 +25,11 @@ const loadLiveKit = (): Promise<LiveKitModule> => import('livekit-client')
  * - A listener's token may not publish: their microphone is never sent, so
  *   nothing of theirs is recorded (UC-23 4.c).
  * - Everyone hears everyone: each remote audio track plays in a hidden <audio>.
+ * - A camera that is on is sent to the others, but never recorded (FR-MM-22).
  * - The server records every microphone while the meeting runs (Egress), so the
- *   room shows "recording" while connected. Video is never sent or recorded.
+ *   room shows "recording" while connected.
+ * - LiveKit allows one connection per person. A second one closes the first, so
+ *   only the newest join() may connect (React mounts twice in development).
  * - When the host ends the meeting, the API deletes the room and LiveKit
  *   disconnects everyone with ROOM_DELETED: that is "ended".
  */
@@ -35,6 +38,10 @@ export class LiveKitRoomProvider implements RoomProvider {
   private lk: LiveKitModule | null = null
   private people: LiveParticipant[] = []
   private speaker: string | null = null
+  /** Counts join() and leave() calls, so an older join knows it was replaced. */
+  private visit = 0
+  /** Camera changes run one after the other, so quick clicks end in the right state. */
+  private cameraQueue: Promise<void> = Promise.resolve()
   private readonly audio = new Map<RemoteTrack, HTMLMediaElement[]>()
 
   private participantListeners = new Set<(p: LiveParticipant[]) => void>()
@@ -51,9 +58,13 @@ export class LiveKitRoomProvider implements RoomProvider {
   async join({ token, microphoneId }: JoinOptions): Promise<void> {
     this.setConnection('connecting')
     // A rejoin after a drop starts with a fresh room object.
+    const old = this.room
     this.closeRoom()
+    void old?.disconnect()
+    const visit = ++this.visit
     try {
       const lk = (this.lk ??= await this.load())
+      if (visit !== this.visit) throw new Error('Replaced by a newer join.')
       const room = new lk.Room({
         audioCaptureDefaults: microphoneId ? { deviceId: microphoneId } : {},
       })
@@ -65,9 +76,13 @@ export class LiveKitRoomProvider implements RoomProvider {
       if (!token.listener) await this.microphone(room, true)
       // The click on Join or Start counts as permission to play sound.
       await room.startAudio().catch(() => undefined)
+      if (visit !== this.visit) throw new Error('Replaced by a newer join.')
     } catch (error) {
-      this.closeRoom()
-      this.setConnection('disconnected')
+      // A replaced join must not touch the room of the newer one.
+      if (visit === this.visit) {
+        this.closeRoom()
+        this.setConnection('disconnected')
+      }
       throw error
     }
     this.setConnection('connected')
@@ -76,6 +91,7 @@ export class LiveKitRoomProvider implements RoomProvider {
   }
 
   async leave(): Promise<void> {
+    this.visit += 1
     const room = this.room
     this.closeRoom()
     this.people = []
@@ -89,6 +105,12 @@ export class LiveKitRoomProvider implements RoomProvider {
     if (!room || !room.localParticipant.permissions?.canPublish) return
     await this.microphone(room, !muted)
     this.emitParticipants()
+  }
+
+  sendCamera(track: MediaStreamTrack | null): Promise<void> {
+    const change = this.cameraQueue.then(() => this.publishCamera(track))
+    this.cameraQueue = change.catch(() => undefined)
+    return change
   }
 
   participants(): LiveParticipant[] {
@@ -137,13 +159,20 @@ export class LiveKitRoomProvider implements RoomProvider {
     }
 
     room.on(E.TrackSubscribed, (track) => {
-      if (track.kind !== lk.Track.Kind.Audio) return
+      // Video is shown in the person's tile; only sound needs its own element.
+      if (track.kind !== lk.Track.Kind.Audio) {
+        refresh()
+        return
+      }
       const element = track.attach()
       element.hidden = true
       document.body.appendChild(element)
       this.audio.set(track, [element])
     })
-    room.on(E.TrackUnsubscribed, (track) => this.detach(track))
+    room.on(E.TrackUnsubscribed, (track) => {
+      this.detach(track)
+      refresh()
+    })
 
     room.on(E.ActiveSpeakersChanged, (speakers: Participant[]) => {
       if (this.room === room) this.setSpeaker(speakers[0]?.identity ?? null)
@@ -179,6 +208,17 @@ export class LiveKitRoomProvider implements RoomProvider {
     })
   }
 
+  private async publishCamera(track: MediaStreamTrack | null) {
+    const { room, lk } = this
+    if (!room || !lk || !room.localParticipant.permissions?.canPublish) return
+    const source = lk.Track.Source.Camera
+    const current = room.localParticipant.getTrackPublication(source)?.track
+    if (current?.mediaStreamTrack === track) return
+    // useCamera opens and stops the camera itself, so only stop sending it.
+    if (current) await room.localParticipant.unpublishTrack(current.mediaStreamTrack, false)
+    if (track) await room.localParticipant.publishTrack(track, { source })
+  }
+
   /** Turn the microphone on or off; false when the browser refused it. */
   private async microphone(room: Room, on: boolean): Promise<boolean> {
     try {
@@ -195,6 +235,8 @@ export class LiveKitRoomProvider implements RoomProvider {
     if (!room) return []
     const view = (p: Participant, isLocal: boolean): LiveParticipant => {
       const listener = p.permissions ? !p.permissions.canPublish : false
+      const camera =
+        !isLocal && this.lk ? p.getTrackPublication(this.lk.Track.Source.Camera) : undefined
       return {
         id: p.identity,
         name: p.name || p.identity,
@@ -202,6 +244,7 @@ export class LiveKitRoomProvider implements RoomProvider {
         listener,
         isLocal,
         joinedAt: (p.joinedAt ?? new Date()).toISOString(),
+        video: camera && !camera.isMuted ? (camera.track?.mediaStreamTrack ?? null) : null,
       }
     }
     return [

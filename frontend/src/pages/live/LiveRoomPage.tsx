@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { userMessage } from '../../api/errors'
 import { endMeeting, getMeeting, issueJoinToken } from '../../api/meetings'
@@ -52,6 +52,32 @@ function statusText(p: LiveParticipant, speaking: boolean, hostId: string) {
   return parts.join(' · ')
 }
 
+/** Someone's camera in their tile. Sound plays on its own, so the video is muted. */
+function CameraView({
+  track,
+  label,
+  mirrored = false,
+}: {
+  track: MediaStreamTrack
+  label: string
+  mirrored?: boolean
+}) {
+  const video = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    if (video.current) video.current.srcObject = new MediaStream([track])
+  }, [track])
+  return (
+    <video
+      ref={video}
+      className={mirrored ? `${styles.tileVideo} ${styles.mirrored}` : styles.tileVideo}
+      aria-label={label}
+      autoPlay
+      muted
+      playsInline
+    />
+  )
+}
+
 /** Shown after the meeting ends, for the host and for everyone else. */
 function EndedView({
   meeting,
@@ -60,13 +86,16 @@ function EndedView({
   meeting: Meeting
   status: RecordingStatusResponse | null
 }) {
+  // The server already knows at the end when nothing was recorded.
+  const nothingRecorded = status?.status === 'FAILED'
   return (
     <div className={styles.message}>
-      <h1>Processing started</h1>
+      <h1>{nothingRecorded ? 'The meeting has ended' : 'Processing started'}</h1>
       <p>
-        {status
-          ? 'You ended the meeting for everyone. The recording is being transcribed and analyzed.'
-          : 'The host ended the meeting. The recording is being transcribed and analyzed.'}
+        {status ? 'You ended the meeting for everyone.' : 'The host ended the meeting.'}{' '}
+        {nothingRecorded
+          ? 'There is no recording to transcribe.'
+          : 'The recording is being transcribed and analyzed.'}
       </p>
       {status && <ProcessingStatus recordingId={status.recordingId} initial={status} canManage />}
       <div className={styles.messageActions}>
@@ -88,8 +117,8 @@ interface RoomProps {
 /** SC-16 The live room: tiles, people, recording indicator and controls. */
 function Room({ meeting, user, entry }: RoomProps) {
   const isHost = meeting.organizer.id === user.id
-  // SC-16 camera toggle: shows your own camera in your tile. Video is never
-  // recorded; other people's video arrives with the real RTC provider (B-03).
+  // SC-16 camera toggle: shows your camera in your tile and sends it to the
+  // others. Video is never recorded (FR-MM-22).
   const [cameraOn, setCameraOn] = useState(false)
   const camera = useCamera(cameraOn)
   const listener = entry.joinToken.listener
@@ -110,6 +139,12 @@ function Room({ meeting, user, entry }: RoomProps) {
     microphoneId: entry.microphoneId,
     fetchToken,
   })
+  // Send the camera while in the room, and again after a rejoin.
+  const cameraTrack = camera.stream?.getVideoTracks()[0] ?? null
+  const { sendCamera, phase } = room
+  useEffect(() => {
+    if (phase === 'in-room') sendCamera(cameraTrack)
+  }, [sendCamera, phase, cameraTrack])
   const elapsed = useElapsed(meeting.startedAt)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [ending, setEnding] = useState(false)
@@ -131,6 +166,14 @@ function Room({ meeting, user, entry }: RoomProps) {
     }
   }
 
+  // LiveKit closes the room a moment before the server answers the host.
+  if (room.phase === 'ended' && ending) {
+    return (
+      <div className={styles.message}>
+        <p role="status">Ending the meeting…</p>
+      </div>
+    )
+  }
   if (room.phase === 'ended') return <EndedView meeting={meeting} status={endStatus} />
 
   if (room.phase === 'left' || room.phase === 'failed') {
@@ -198,23 +241,18 @@ function Room({ meeting, user, entry }: RoomProps) {
         <ul className={styles.tiles} aria-label="Video tiles">
           {people.map((p) => {
             const speaking = room.activeSpeaker === p.id
+            const video = p.isLocal ? cameraTrack : p.video
             return (
               <li
                 key={p.id}
                 className={speaking ? `${styles.tile} ${styles.speaking}` : styles.tile}
                 aria-label={`${p.name}${p.isLocal ? ' (you)' : ''}${speaking ? ', speaking' : ''}`}
               >
-                {p.isLocal && camera.stream?.active ? (
-                  <video
-                    className={styles.tileVideo}
-                    aria-label="Your camera"
-                    autoPlay
-                    muted
-                    playsInline
-                    ref={(video) => {
-                      if (video && video.srcObject !== camera.stream)
-                        video.srcObject = camera.stream
-                    }}
+                {video ? (
+                  <CameraView
+                    track={video}
+                    label={p.isLocal ? 'Your camera' : `Camera of ${p.name}`}
+                    mirrored={p.isLocal}
                   />
                 ) : (
                   <Avatar name={p.name} size={72} />
@@ -280,10 +318,13 @@ function Room({ meeting, user, entry }: RoomProps) {
           type="button"
           className={`${styles.roundButton} ${styles.cameraButton}`}
           aria-pressed={cameraOn}
+          disabled={!canTalk}
           onClick={() => setCameraOn((on) => !on)}
         >
           <Icon name={cameraOn ? 'camera' : 'cameraOff'} size={20} />
-          <span className="visually-hidden">Camera</span>
+          <span className="visually-hidden">
+            {canTalk ? 'Camera' : 'Listening only, no camera'}
+          </span>
         </button>
         <Button variant="secondary" onClick={() => void room.leave()}>
           Leave
