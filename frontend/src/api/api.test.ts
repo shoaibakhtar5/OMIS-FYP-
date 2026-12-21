@@ -7,7 +7,14 @@ import { ENDPOINTS } from './endpoints'
 import { ApiRequestError } from './errors'
 import { getMeeting, getTranscript, listMeetings } from './meetings'
 import { userDirectory } from './users'
-import { approveTask, myTasks, rejectTask, reviewQueue, updateTaskStatus } from './tasks'
+import {
+  allMyTasks,
+  approveTask,
+  myTasks,
+  rejectTask,
+  reviewQueue,
+  updateTaskStatus,
+} from './tasks'
 import { clearTokens, getAccessToken, setTokens } from './tokens'
 
 beforeEach(async () => {
@@ -123,6 +130,16 @@ describe('mock API: tasks (Table 16)', () => {
     await logout()
     await login('ceo@omis.test', 'x')
     expect((await reviewQueue()).map((t) => t.id).sort()).toEqual(['t-1', 't-4'])
+  })
+
+  it('reads all tasks of the caller, page by page (EP-33)', async () => {
+    await login('employee@omis.test', 'x')
+    const { items, total } = await myTasks()
+    expect(total).toBeGreaterThan(1)
+    expect((await allMyTasks(1)).map((t) => t.id)).toEqual(items.map((t) => t.id))
+    // The server refuses more than 100 per page, so the default must stay within it.
+    await expect(myTasks({ pageSize: 101 })).rejects.toMatchObject({ status: 422 })
+    expect(await allMyTasks()).toHaveLength(total)
   })
 
   it('keeps suggested and rejected tasks out of My tasks (BR-02)', async () => {

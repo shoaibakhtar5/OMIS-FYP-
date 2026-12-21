@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiRequestError, userMessage } from '../../api/errors'
 import { getMeeting } from '../../api/meetings'
-import { myTasks, taskHistory, updateTaskStatus } from '../../api/tasks'
+import { allMyTasks, taskHistory, updateTaskStatus } from '../../api/tasks'
 import Badge from '../../components/Badge/Badge'
 import Button from '../../components/Button/Button'
 import Notice from '../../components/Notice/Notice'
@@ -123,15 +123,14 @@ function TaskDetail({ task, userId }: { task: Task; userId: string }) {
 export default function MyTasksPage() {
   const { user } = useCurrentUser()
   const { showToast } = useToast()
-  const load = useCallback(() => myTasks({ pageSize: 200 }), [])
-  const tasks = useAsync(load)
+  const tasks = useAsync(allMyTasks)
   const [group, setGroup] = useState<Group>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   if (!user) return null
-  const all = [...(tasks.data?.items ?? [])].sort(byUrgency)
+  const all = [...(tasks.data ?? [])].sort(byUrgency)
   const shown = group === 'all' ? all : all.filter((t) => t.status === group)
   const selected = all.find((t) => t.id === selectedId) ?? shown[0] ?? null
   const count = (g: Group) => (g === 'all' ? all.length : all.filter((t) => t.status === g).length)
@@ -141,10 +140,7 @@ export default function MyTasksPage() {
     setBusyId(task.id)
     try {
       const updated = await updateTaskStatus(task.id, to)
-      tasks.setData((page) => ({
-        ...page!,
-        items: page!.items.map((t) => (t.id === updated.id ? updated : t)),
-      }))
+      tasks.setData((list) => list!.map((t) => (t.id === updated.id ? updated : t)))
       const verb = label === 'Start' ? 'started' : label === 'Reopen' ? 'reopened' : 'completed'
       showToast(`“${task.title}” ${verb}.`, 'success')
     } catch (err) {
