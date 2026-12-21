@@ -77,7 +77,6 @@ export const mockSettings = {
 const LOCK_AFTER_FAILURES = 5
 const LOCK_MINUTES = 15
 const CHUNK_SIZE = 5 * 1024 * 1024
-const START_EARLY_MINUTES = 10
 
 /**
  * An upload in progress (EP-17). The meeting it describes is created only
@@ -1692,7 +1691,8 @@ export async function handleMockRequest(
       }
       if (m.status !== 'SCHEDULED')
         fail(400, 'INVALID_STATE', 'Only a scheduled meeting can be started.')
-      if (new Date(m.scheduledStart).getTime() - START_EARLY_MINUTES * 60_000 > Date.now()) {
+      // FR-MM-16, as the server: at or after the scheduled time, never earlier.
+      if (new Date(m.scheduledStart).getTime() > Date.now()) {
         fail(400, 'TOO_EARLY', 'This meeting can be started at its scheduled time.')
       }
       m.status = 'IN_PROGRESS'
