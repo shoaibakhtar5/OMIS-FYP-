@@ -6,6 +6,8 @@ import Button from '../components/Button/Button'
 import Input from '../components/Input/Input'
 import Logo from '../components/Logo/Logo'
 import Notice from '../components/Notice/Notice'
+import { LanguageIcon, MicIcon, ReviewIcon } from '../components/SunsetScene/SceneIcons'
+import SunsetScene from '../components/SunsetScene/SunsetScene'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import {
   focusFirstInvalid,
@@ -16,6 +18,7 @@ import {
 } from '../lib/validation'
 import { landingPath } from '../routes/landing'
 import styles from './auth.module.css'
+import ForgotPasswordDialog from './ForgotPasswordDialog'
 
 const SUSPENDED_MESSAGE =
   "Your organization's access to OMIS is suspended. Contact the OMIS administrator."
@@ -56,12 +59,15 @@ export default function LoginPage() {
   const { user, checking, endReason, signIn } = useCurrentUser()
   const navigate = useNavigate()
   const location = useLocation()
-  const from = (location.state as { from?: string } | null)?.from
+  const state = location.state as { from?: string; forgotPassword?: boolean } | null
+  const from = state?.from
 
   const [form, setForm] = useState<LoginForm>({ email: '', password: '' })
   const [errors, setErrors] = useState<FormErrors<keyof LoginForm>>({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  // The old /forgot-password address and "Send a new link" open the popup straight away.
+  const [forgotOpen, setForgotOpen] = useState(state?.forgotPassword === true)
 
   // Already signed in (e.g. restored session): go straight to the app.
   if (!checking && user && !submitting) {
@@ -72,6 +78,12 @@ export default function LoginPage() {
     setForm((current) => ({ ...current, [field]: value }))
     // Clear a field's error as soon as the user edits it.
     if (errors[field]) setErrors((current) => ({ ...current, [field]: undefined }))
+  }
+
+  function closeForgot() {
+    setForgotOpen(false)
+    // Forget the "open the popup" note, so a reload of the page does not open it again.
+    if (state?.forgotPassword) navigate('/login', { replace: true, state: from ? { from } : null })
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -95,93 +107,109 @@ export default function LoginPage() {
   }
 
   return (
-    <div className={styles.split}>
-      <aside className={styles.brandPanel}>
+    <div className={styles.scenePage}>
+      <SunsetScene />
+      <div className={styles.sceneInner}>
         <div className={styles.brandRow}>
           <Logo />
           OMIS
         </div>
-        <div className={styles.pitch}>
-          <h2>
-            Every meeting leaves <span className={styles.gold}>something behind.</span>
-          </h2>
-          <p>Decisions, risks and tasks, with the person responsible and the moment it was said.</p>
-          <div className={styles.quote} aria-hidden="true">
-            <div className={styles.quoteMeta}>
-              <span>00:12:40</span>
-              <span>Hamza Raza</span>
-            </div>
-            <p className={styles.quoteText}>
-              “I can draft the OpenAPI spec for the top-up endpoints by Friday.”
+
+        <div className={styles.sceneBody}>
+          <section className={styles.sceneIntro}>
+            <h2>
+              {/* The space keeps "Welcome back" two words for screen readers. */}
+              Welcome <br />
+              back
+            </h2>
+            <p>
+              Your meetings, turned into decisions, risks and tasks your team can track. Pick up
+              where your last meeting left off.
             </p>
-            <div className={styles.quoteTask}>
-              <span className={styles.taskPill}>Task</span>
-              Draft OpenAPI spec · Hamza Raza · Fri 27 Nov
-            </div>
-          </div>
-        </div>
-      </aside>
+            <ul className={styles.scenePoints}>
+              <li>
+                <MicIcon />
+                Live or uploaded
+              </li>
+              <li>
+                <LanguageIcon />
+                English · اردو · Mixed
+              </li>
+              <li>
+                <ReviewIcon />
+                Reviewed by a person
+              </li>
+            </ul>
+          </section>
 
-      {/* The form side is always the light cream theme, as in the brand artwork. */}
-      <main className={styles.formSide} data-theme="light">
-        <div className={styles.formBox}>
-          <h1>Log in</h1>
-          <p className={styles.lead}>Use the account your administrator created.</p>
+          <main className={styles.sceneForm}>
+            <h1>Log in</h1>
 
-          <form className={styles.form} onSubmit={handleSubmit} noValidate>
-            {endReason === 'expired' && !submitError && (
-              <Notice tone="warning">Your session expired. Log in again to continue.</Notice>
-            )}
-            {endReason === 'suspended' && !submitError && (
-              <Notice tone="danger">{SUSPENDED_MESSAGE}</Notice>
-            )}
-            {submitError && <Notice tone="danger">{submitError}</Notice>}
+            <form className={styles.sceneFields} onSubmit={handleSubmit} noValidate>
+              {endReason === 'expired' && !submitError && (
+                <Notice tone="warning">Your session expired. Log in again to continue.</Notice>
+              )}
+              {endReason === 'suspended' && !submitError && (
+                <Notice tone="danger">{SUSPENDED_MESSAGE}</Notice>
+              )}
+              {submitError && <Notice tone="danger">{submitError}</Notice>}
 
-            <Input
-              label="E-mail address"
-              type="email"
-              autoComplete="username"
-              value={form.email}
-              error={errors.email}
-              onChange={(event) => update('email', event.target.value)}
-              autoFocus
-            />
-            <div>
+              <Input
+                label="E-mail address"
+                type="email"
+                autoComplete="username"
+                placeholder="name@company.com"
+                value={form.email}
+                error={errors.email}
+                onChange={(event) => update('email', event.target.value)}
+                autoFocus
+              />
               <Input
                 label="Password"
                 type="password"
                 autoComplete="current-password"
                 value={form.password}
                 error={errors.password}
+                hint="At least 8 characters"
                 onChange={(event) => update('password', event.target.value)}
-                aria-describedby={errors.password ? undefined : 'password-hint'}
               />
-              <div className={styles.passwordRow}>
-                <span id="password-hint">{errors.password ? '' : 'At least 8 characters'}</span>
-                <Link to="/forgot-password" className={styles.linkButton}>
+
+              <div className={styles.sceneActions}>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  className={styles.sceneSubmit}
+                  loading={submitting}
+                >
+                  Log in
+                </Button>
+                <button
+                  type="button"
+                  className={styles.sceneLink}
+                  onClick={() => setForgotOpen(true)}
+                >
                   Forgot password?
-                </Link>
+                </button>
               </div>
-            </div>
 
-            <Button type="submit" className={styles.submit} loading={submitting}>
-              Log in
-            </Button>
+              {MOCK_FLAGS.auth && (
+                <Notice tone="info">
+                  Mock mode: use admin@, ceo@, pm@, employee@, hr@ or marketing@omis.test with any
+                  password of 8 or more characters.
+                </Notice>
+              )}
+            </form>
 
-            {MOCK_FLAGS.auth && (
-              <Notice tone="info">
-                Mock mode: use admin@, ceo@, pm@, employee@, hr@ or marketing@omis.test with any
-                password of 8 or more characters.
-              </Notice>
-            )}
-          </form>
-
-          <div className={styles.separator} />
-          <p className={styles.footer}>
-            New organization? <Link to="/request-access">Request access</Link>
-          </p>
+            <p className={styles.sceneFooter}>
+              New organization?{' '}
+              <Link to="/request-access" className={styles.sceneLink}>
+                Request access
+              </Link>
+            </p>
+          </main>
         </div>
-      </main>
+      </div>
+      <ForgotPasswordDialog open={forgotOpen} initialEmail={form.email} onClose={closeForgot} />
     </div>
   )
 }

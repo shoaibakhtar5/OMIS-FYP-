@@ -41,7 +41,14 @@ describe('DashboardPage (SC-03): the widgets of each role (SRS Table 17)', () =>
   it.each([
     [
       'ceo@omis.test',
-      ['Latest meetings', 'Decisions', 'Review overdue', 'Tasks by status', 'Open risks'],
+      [
+        'Latest summary',
+        'Tasks by status',
+        'Review overdue',
+        'Decisions',
+        'Open risks',
+        'Latest meetings',
+      ],
     ],
     [
       'pm@omis.test',
@@ -68,10 +75,10 @@ describe('DashboardPage (SC-03): the widgets of each role (SRS Table 17)', () =>
     await openAs('ceo@omis.test')
     expect(screen.getByRole('heading', { name: 'Good afternoon, Ayesha' })).toBeInTheDocument()
     const chart = widget('Tasks by status')
-    expect(chart.getByText('Suggested').nextSibling).toHaveTextContent('2')
-    expect(chart.getByText('Approved').nextSibling).toHaveTextContent('2')
-    expect(chart.getByText('In progress').nextSibling).toHaveTextContent('1')
-    expect(chart.getByText('Completed').nextSibling).toHaveTextContent('1')
+    expect(chart.getByText('Suggested').previousSibling).toHaveTextContent('2')
+    expect(chart.getByText('Approved').previousSibling).toHaveTextContent('2')
+    expect(chart.getByText('In progress').previousSibling).toHaveTextContent('1')
+    expect(chart.getByText('Completed').previousSibling).toHaveTextContent('1')
     // Each item opens its detail page (FR-DB-06).
     const risk = widget('Open risks').getByRole('link', { name: /Zarai Bank pilot slips/ })
     expect(risk.getAttribute('href')).toMatch(/^\/meetings\/m-\d+\?tab=risks$/)
@@ -79,6 +86,22 @@ describe('DashboardPage (SC-03): the widgets of each role (SRS Table 17)', () =>
     expect(decision.getAttribute('href')).toMatch(/^\/meetings\/m-\d+\?tab=decisions$/)
     const meeting = widget('Latest meetings').getAllByRole('link')[1]
     expect(meeting.getAttribute('href')).toMatch(/^\/meetings\/m-\d+$/)
+    expect(widget('Review overdue').getByText('0')).toBeInTheDocument()
+  })
+
+  it('puts the newest meeting that has a summary in the big card', async () => {
+    await openAs('ceo@omis.test')
+    const card = widget('Latest summary')
+    const withSummary = widget('Latest meetings')
+      .getAllByRole('listitem')
+      .map((li) => within(li).getByRole('link').textContent)
+    // The card shows one of the listed meetings, with its summary and a link to it.
+    const title = card.getByRole('heading', { level: 3 }).textContent
+    expect(withSummary).toContain(title)
+    expect(card.getByRole('link', { name: 'Open the meeting →' }).getAttribute('href')).toMatch(
+      /^\/meetings\/m-\d+$/,
+    )
+    expect(card.getByText('AI-generated')).toBeInTheDocument()
   })
 
   it('filters the CEO decisions by date and says when there are none', async () => {
@@ -139,6 +162,7 @@ describe('DashboardPage: widgets load on their own (FR-DB-07)', () => {
     // The other widgets are not affected.
     expect(widget('Tasks by status').getByText('Approved')).toBeInTheDocument()
     expect(widget('Latest meetings').getAllByRole('link').length).toBeGreaterThan(0)
+    expect(widget('Latest summary').getByRole('heading', { level: 3 })).toBeInTheDocument()
 
     mockSettings.failWidgets = []
     fireEvent.click(widget('Open risks').getByRole('button', { name: 'Retry Open risks' }))

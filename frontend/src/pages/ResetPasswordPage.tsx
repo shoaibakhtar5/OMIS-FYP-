@@ -85,7 +85,9 @@ export default function ResetPasswordPage() {
                 This link is no longer valid. Links work once and expire after 30 minutes.
               </Notice>
               <p className={styles.centeredFooter}>
-                <Link to="/forgot-password">Send a new link</Link>
+                <Link to="/login" state={{ forgotPassword: true }}>
+                  Send a new link
+                </Link>
               </p>
             </>
           ) : (

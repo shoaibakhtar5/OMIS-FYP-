@@ -40,10 +40,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-5);
+  min-width: 0;
+  padding: 22px var(--space-6);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--color-surface);
+  container-type: inline-size;
 }
 
 .panelHead {
@@ -130,15 +132,19 @@
   height: var(--control-height);
   padding: 0 var(--space-4);
   border-radius: var(--radius-md);
-  background: var(--color-primary);
-  color: var(--color-primary-contrast);
-  font-weight: var(--weight-medium);
+  background: var(--color-accent);
+  background-image: var(--gradient-gold);
+  color: var(--color-accent-contrast);
+  font-weight: var(--weight-bold);
   white-space: nowrap;
+  box-shadow: var(--shadow-xs);
 }
 
+/* Royal gold, like the accent button. */
 .buttonLink:hover {
-  background: var(--color-primary-hover);
+  box-shadow: var(--shadow-gold);
   text-decoration: none;
+  transform: translateY(-1px);
 }
 
 .table {
@@ -197,4 +203,247 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+}
+
+/* ---- CEO bento grid: cards of different sizes on 12 columns ---- */
+
+.bento {
+  /* The layout follows the room the dashboard has, not the window. */
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.span5 {
+  grid-column: span 5;
+}
+
+.span7 {
+  grid-column: span 7;
+}
+
+.span12 {
+  grid-column: span 12;
+}
+
+/* The newest summary: the big card, two rows tall, with a soft gold glow. */
+.feature {
+  grid-row: span 2;
+  background:
+    radial-gradient(120% 90% at 100% 0%, var(--color-accent-soft), transparent 55%),
+    var(--color-surface);
+}
+
+.featureBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.featureHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.featureTitle {
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 1.2;
+}
+
+.featureTitle a {
+  color: var(--color-text);
+}
+
+.featureText {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+  line-height: 1.65;
+}
+
+.featureLink {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  font-weight: var(--weight-semibold);
+}
+
+/* Tasks as workflow steps, joined by arrows. */
+.pipeline {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 10px;
+  border-top: 3px solid;
+  border-radius: 14px;
+  background: var(--color-surface-muted);
+}
+
+.stage:not(:last-child)::after {
+  position: absolute;
+  top: 50%;
+  right: -14px;
+  color: var(--color-text-muted);
+  content: '→' / '';
+  transform: translateY(-50%);
+}
+
+.stageValue {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+
+.stageLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* Review overdue: the number in a ring. */
+.ringRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.ring {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border: 6px solid var(--color-success);
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  box-sizing: border-box;
+}
+
+.ringAlert {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.ringNote {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+/* Decisions: a numbered list with gold numbers. */
+.numbered {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.numberedItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.numberedItem:first-child {
+  border-top: 0;
+}
+
+.number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--color-accent-soft);
+  /* The warning gold is dark enough to read in the light theme too. */
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+/* Risks: small tiles. */
+.tiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+/* Latest meetings: one card per meeting. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface-muted);
+}
+
+/* Too narrow for two cards side by side: one column. */
+@container (max-width: 860px) {
+  .span5,
+  .span7 {
+    grid-column: span 12;
+  }
+
+  .feature {
+    grid-row: auto;
+  }
+}
+
+/* A narrow card: the four task steps in two rows, without arrows. */
+@container (max-width: 380px) {
+  .pipeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .stage::after {
+    display: none;
+  }
 }

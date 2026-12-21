@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import Badge from '../../components/Badge/Badge'
-import { formatMeetingDate, meetingBadge, processingLabel } from '../../lib/meetings'
+import type { Segment } from '../../components/Charts/Charts'
+import { meetingStatus } from '../../lib/dashboard'
+import { formatMeetingDate } from '../../lib/meetings'
 import { dueState, formatDue, taskBadge } from '../../lib/tasks'
 import type { MeetingSummary, TaskSummary } from '../../types'
 import styles from './dashboard.module.css'
@@ -25,16 +27,50 @@ export function Count({ value, note, alert = false }: CountProps) {
   )
 }
 
+/**
+ * Tasks as the steps of their workflow, Suggested to Completed, each with
+ * its number. The colours follow the chart order; the labels carry the
+ * meaning, so nothing depends on colour alone.
+ */
+export function Pipeline({ label, segments }: { label: string; segments: Segment[] }) {
+  return (
+    <ol className={styles.pipeline} aria-label={label}>
+      {segments.map((s) => (
+        <li key={s.label} className={styles.stage} style={{ borderTopColor: s.color }}>
+          <span className={styles.stageValue}>{s.value}</span>
+          <span className={styles.stageLabel}>{s.label}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** A number inside a ring: green when it is 0, red when something waits too long. */
+export function Ring({ value, note }: { value: number; note: string }) {
+  return (
+    <div className={styles.ringRow}>
+      <span className={value > 0 ? `${styles.ring} ${styles.ringAlert}` : styles.ring}>
+        {value}
+      </span>
+      <p className={styles.ringNote}>{note}</p>
+    </div>
+  )
+}
+
 interface PanelProps {
   title: string
   action?: ReactNode
+  className?: string
   children: ReactNode
 }
 
 /** A titled card on the dashboard. */
-export function Panel({ title, action, children }: PanelProps) {
+export function Panel({ title, action, className, children }: PanelProps) {
   return (
-    <section className={styles.panel} aria-label={title}>
+    <section
+      className={className ? `${styles.panel} ${className}` : styles.panel}
+      aria-label={title}
+    >
       <div className={styles.panelHead}>
         <h2 className={styles.panelTitle}>{title}</h2>
         {action}
@@ -42,15 +78,6 @@ export function Panel({ title, action, children }: PanelProps) {
       {children}
     </section>
   )
-}
-
-function statusOf(m: MeetingSummary) {
-  return m.processingStatus
-    ? processingLabel({
-        status: m.status,
-        recording: { id: '', source: 'LIVE', status: m.processingStatus, failedStage: null },
-      })
-    : meetingBadge(m.status)
 }
 
 /**
@@ -61,7 +88,7 @@ export function MeetingRows({ meetings }: { meetings: MeetingSummary[] }) {
   return (
     <ul className={styles.rows}>
       {meetings.map((m) => {
-        const status = statusOf(m)
+        const status = meetingStatus(m)
         return (
           <li key={m.id} className={styles.row}>
             <div className={styles.rowMain}>
