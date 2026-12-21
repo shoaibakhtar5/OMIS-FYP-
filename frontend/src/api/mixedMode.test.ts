@@ -3,6 +3,7 @@ import { handleMockRequest, mockSettings, resetMockData } from '../mocks/handler
 import type { Meeting, Paginated, RoomState } from '../types'
 import { createApiClient } from './client'
 import { groupOf, isMocked, type MockFlags } from './config'
+import { ENDPOINTS } from './endpoints'
 import { clearTokens, setTokens } from './tokens'
 
 /** An access token shaped like the real server's JWT (the mock does not check the signature). */
@@ -159,15 +160,23 @@ describe('which endpoints use the real server', () => {
     for (const [method, path] of real) expect(isMocked(method, path, ALL_REAL), path).toBe(false)
   })
 
-  it('keeps every endpoint the backend has not built on the mock, even under /meetings', () => {
-    // EP-38 to EP-41 wait for the LiveKit room in the browser.
-    const mocked: [string, string][] = [
+  it('sends the live room (EP-38 to EP-41) to the server', () => {
+    const real: [string, string][] = [
       ['POST', '/meetings/m-1/start'],
       ['POST', '/meetings/m-1/join-token'],
       ['POST', '/meetings/m-1/end'],
       ['GET', '/meetings/m-1/room'],
     ]
-    for (const [method, path] of mocked) expect(isMocked(method, path, ALL_REAL), path).toBe(true)
+    for (const [method, path] of real) expect(isMocked(method, path, ALL_REAL), path).toBe(false)
+  })
+
+  it('sends every contract endpoint to the server once all groups are real', () => {
+    for (const [name, e] of Object.entries(ENDPOINTS)) {
+      const path = e.path.replace(/\{[^}]+\}/g, 'x-1')
+      expect(isMocked(e.method, path, ALL_REAL), name).toBe(false)
+    }
+    // A path that is no endpoint of the contract stays on the mock.
+    expect(isMocked('GET', '/not-an-endpoint', ALL_REAL)).toBe(true)
   })
 
   it('sends the dashboard, search and notifications (EP-35 to EP-37) to the server', () => {
@@ -186,7 +195,8 @@ describe('which endpoints use the real server', () => {
       .fn()
       .mockResolvedValue(new Response(JSON.stringify({ id: 'real-pm' }), { status: 200 }))
     const { request } = createApiClient({
-      useMocks: (method, path) => isMocked(method, path, ALL_REAL),
+      // Meetings switched back to the mock; everything else on the server.
+      useMocks: (method, path) => isMocked(method, path, { ...ALL_REAL, meetings: true }),
       baseUrl: 'http://api.test',
       fetchFn,
     })
