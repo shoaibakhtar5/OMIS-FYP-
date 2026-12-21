@@ -91,6 +91,11 @@ export const REAL_ENDPOINTS: readonly string[] = [
   'EP-35',
   'EP-36',
   'EP-37',
+  // B-03 (PRs #51 to #53): live meetings on LiveKit; EP-42 is LiveKit's own webhook
+  'EP-38',
+  'EP-39',
+  'EP-40',
+  'EP-41',
   // Platform model (PR #29): access requests are EP-01 above; Super Admin screens
   'EP-43',
   'EP-44',

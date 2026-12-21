@@ -68,8 +68,8 @@ VITE_MOCK_DASHBOARD=false
 
 Restart `npm run dev` after changing `.env`. The step-by-step guide, with a checklist per group, is [docs/integration.md](../docs/integration.md).
 
-- **What goes to the server:** each group whose flag is `false` sends the endpoints the backend already serves. They are listed by number in `REAL_ENDPOINTS` in `src/api/config.ts`, and each endpoint's group is set by `groupOf`. Each request is matched to its endpoint, so `GET /meetings/{id}` (EP-15) can be real while `POST /meetings/{id}/start` (EP-38) is still mocked. While `VITE_MOCK_AUTH` is `true`, every group stays on the mock, because the real server does not accept the mock's sign-in tokens.
-- **What stays on the mock:** the groups whose flag is `true`, and every endpoint the backend has not built yet (today: the live room, EP-38 to EP-41). When a backend package is merged, add its EP numbers to `REAL_ENDPOINTS`.
+- **What goes to the server:** each group whose flag is `false` sends the endpoints the backend already serves. They are listed by number in `REAL_ENDPOINTS` in `src/api/config.ts`, and each endpoint's group is set by `groupOf`. Each request is matched to its endpoint, so one group can stay on the mock while the others use the server. While `VITE_MOCK_AUTH` is `true`, every group stays on the mock, because the real server does not accept the mock's sign-in tokens.
+- **What stays on the mock:** the groups whose flag is `true`, and every endpoint the backend has not built yet (today: none). When a backend package is merged, add its EP numbers to `REAL_ENDPOINTS`.
 - **Mixed screens:** on a mocked screen, the user signed in on the real server takes the place of the demo user with the same role. Mocked screens such as the dashboard still show demo meetings; their links open "This meeting does not exist", because the real server does not know the demo ids. Starting a real meeting or uploading to it waits for the matching backend endpoints.
 - **Demo accounts:** the `@omis.test` accounts exist only in the mock. On the real server (until it has the platform model, ISSUES #23), register an organization through the API docs and invite users (the server refuses reserved domains such as `.test` and `.local`).
 - **Backend not running:** the backend must allow `http://localhost:5173` in `CORS_ORIGINS`, which is the default. To start it, run `docker compose up --build` from the repo root; if a local PostgreSQL already uses port 5432, set `DB_HOST_PORT=5433` in `.env`. The API docs are at `http://localhost:8000/api/v1/docs`.
@@ -96,7 +96,7 @@ frontend/
     hooks/            useAsync, useCurrentUser, useTheme, useMediaCheck
     layouts/          app shell: sidebar, top bar, menu per role (navigation.ts)
     lib/              plain logic with unit tests: validation, task rules, processing steps, dates
-    live/             live room behind a RoomProvider interface, with a mock provider
+    live/             live room behind a RoomProvider interface: LiveKit (real) and a mock provider
     mocks/            mock backend and demo data
     pages/            one folder per area: admin, dashboard, live, meetings, record, search, tasks
     routes/           routes, role guard (RequireRole), route table with roles per screen

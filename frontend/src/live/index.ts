@@ -1,3 +1,5 @@
+import { isMocked } from '../api/config'
+import { LiveKitRoomProvider } from './LiveKitRoomProvider'
 import { MockRoomProvider } from './MockRoomProvider'
 import type { RoomProvider } from './RoomProvider'
 
@@ -27,15 +29,20 @@ const mockFactory: RoomProviderFactory = ({ invited }) => {
   return new MockRoomProvider({ people })
 }
 
-let factory: RoomProviderFactory = mockFactory
-
 /**
- * Swap the room provider, e.g. a LiveKit one once the backend is ready:
- *   setRoomProviderFactory(() => new LiveKitRoomProvider())
- * Tests use it to get hold of the mock.
+ * The real room when the live endpoints go to the server (EP-38 and EP-39 give
+ * a LiveKit token), the pretend room when they are mocked.
  */
+const defaultFactory: RoomProviderFactory = (room) =>
+  isMocked('POST', `/meetings/${room.meetingId}/join-token`)
+    ? mockFactory(room)
+    : new LiveKitRoomProvider()
+
+let factory: RoomProviderFactory = defaultFactory
+
+/** Swap the room provider. Tests use it to get hold of the mock. */
 export function setRoomProviderFactory(next: RoomProviderFactory | null) {
-  factory = next ?? mockFactory
+  factory = next ?? defaultFactory
 }
 
 export function createRoomProvider(room: RoomContext): RoomProvider {

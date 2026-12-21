@@ -2,10 +2,9 @@ import type { JoinToken } from '../types'
 
 /*
   The live room behind an interface, so the screen does not depend on one
-  RTC library. The mock provider (MockRoomProvider.ts) is used until the
-  backend runs a real room server; Member B can then add a LiveKit provider
-  that implements the same interface and register it with
-  setRoomProviderFactory() in ./index.ts. Nothing else has to change.
+  RTC library. LiveKitRoomProvider.ts joins the real LiveKit room; the mock
+  provider (MockRoomProvider.ts) is used while the live endpoints are mocked
+  and in tests. ./index.ts picks one.
 
   Rules the provider must keep (SRS):
   - One audio track per participant is recorded; video is never recorded.
